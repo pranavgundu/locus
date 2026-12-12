@@ -398,7 +398,7 @@ pub(super) fn split_restrictions(source: &str) -> Result<(&str, Vec<String>), St
         let body = &source[start + 1..end - 1];
         let operand = source[..before]
             .trim_end()
-            .ends_with(['=', '+', '-', '*', '/', '^', '(', ',', '<', '>', '['])
+            .ends_with(['=', '+', '-', '±', '∓', '*', '/', '^', '(', ',', '<', '>', '['])
             || top_level_colon(body);
         if operand {
             break;

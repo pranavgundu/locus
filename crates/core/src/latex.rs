@@ -292,6 +292,7 @@ impl Translator<'_> {
                         }
                         depth -= 1;
                     }
+                    "pm" | "mp" if depth == 0 && i != first => return i,
                     "le" | "leq" | "ge" | "geq" | "lt" | "gt" | "ne" | "neq" | "to"
                     | "rightarrow"
                         if depth == 0 =>
@@ -311,7 +312,7 @@ impl Translator<'_> {
                     }
                     depth -= 1;
                 }
-                '+' | '-' if depth == 0 && i != first => return i,
+                '+' | '-' | '±' | '∓' if depth == 0 && i != first => return i,
                 ',' | '=' | '<' | '>' | ':' if depth == 0 => return i,
                 _ => {}
             }
@@ -796,6 +797,9 @@ impl Translator<'_> {
             "sgn" => word(out, "sign"),
             "cdot" | "ast" => out.push('*'),
             "times" => out.push('×'),
+            // `a \pm b` is the list [a+b, a-b] (see the parser), so `y=\pm\sqrt{x}` draws both halves.
+            "pm" => out.push('±'),
+            "mp" => out.push('∓'),
             "div" => out.push('/'),
             "le" | "leq" | "leqslant" => out.push_str("<="),
             "ge" | "geq" | "geqslant" => out.push_str(">="),
@@ -907,6 +911,7 @@ impl Translator<'_> {
                         }
                         depth -= 1;
                     }
+                    "pm" | "mp" if depth == 0 && i != first => return i,
                     "le" | "leq" | "ge" | "geq" | "lt" | "gt" | "ne" | "neq" | "to"
                     | "rightarrow" | "sim" | "," | ";" | " " | "quad" | "qquad"
                         if depth == 0 && i != first =>
@@ -939,7 +944,7 @@ impl Translator<'_> {
                     }
                     depth -= 1;
                 }
-                '+' | '-' if depth == 0 && i != first => return i,
+                '+' | '-' | '±' | '∓' if depth == 0 && i != first => return i,
                 ',' | '=' | '<' | '>' | ':' | '|' | '~' | ';' if depth == 0 => return i,
                 _ => {}
             }

@@ -72,6 +72,8 @@ pub(super) fn normalize_latex(source: &str) -> Result<String, String> {
                     out.push(')');
                 }
                 "cdot" | "times" => out.push('*'),
+                "pm" => out.push('±'),
+                "mp" => out.push('∓'),
                 "pi" => out.push_str("pi"),
                 "theta" => out.push_str("theta"),
                 "alpha" => out.push_str("alpha"),
@@ -367,7 +369,7 @@ pub(super) fn normalize_domain_restriction(source: &str) -> Result<String, Strin
     if condition.is_empty() {
         // `x\{\}` restricts nothing; a bare `{}` is the empty piecewise, 1.
         let body = trimmed_end[..start].trim_end();
-        if body.is_empty() || body.ends_with(['+', '-', '*', '/', '^', '(', ',', '=', '<', '>']) {
+        if body.is_empty() || body.ends_with(['+', '-', '±', '∓', '*', '/', '^', '(', ',', '=', '<', '>']) {
             return Ok(source.to_string());
         }
         return Ok(format!("{body}{}", &source[trimmed_end.len()..]));

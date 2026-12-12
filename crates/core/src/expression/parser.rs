@@ -87,6 +87,12 @@ fn lex(source: &str) -> Result<Vec<Token>, String> {
             } else if b.get(i..i + 2) == Some(&[0xc3, 0x97]) {
                 i += 2;
                 TokenKind::Cross
+            } else if b.get(i..i + 2) == Some(&[0xc2, 0xb1]) {
+                i += 2;
+                TokenKind::PlusMinus
+            } else if b.get(i..i + 3) == Some(&[0xe2, 0x88, 0x93]) {
+                i += 3;
+                TokenKind::MinusPlus
             } else if b.get(i..i + 2) == Some(&[0xc2, 0xb7]) {
                 i += 2;
                 TokenKind::DotProduct
@@ -223,6 +229,11 @@ impl Parser {
             TokenKind::Ident(s) => Expr::Var(s),
             TokenKind::Plus | TokenKind::Minus | TokenKind::Bang => {
                 Expr::Unary(t, Box::new(self.expr(6, depth + 1)?))
+            }
+            // `±x` is the list [x, -x] and `∓x` is [-x, x].
+            TokenKind::PlusMinus | TokenKind::MinusPlus => {
+                let x = self.expr(6, depth + 1)?;
+                plus_minus(&t, None, x)
             }
             TokenKind::LParen => {
                 let x = self.expr(0, depth + 1)?;
@@ -386,7 +397,9 @@ impl Parser {
                 | TokenKind::Le
                 | TokenKind::Gt
                 | TokenKind::Ge => (self.peek().clone(), 3, false),
-                TokenKind::Plus | TokenKind::Minus => (self.peek().clone(), 4, false),
+                TokenKind::Plus | TokenKind::Minus | TokenKind::PlusMinus | TokenKind::MinusPlus => {
+                    (self.peek().clone(), 4, false)
+                }
                 TokenKind::Star
                 | TokenKind::Slash
                 | TokenKind::Percent
@@ -446,6 +459,8 @@ impl Parser {
                         )),
                         Box::new(rhs),
                     )
+                } else if matches!(op, TokenKind::PlusMinus | TokenKind::MinusPlus) {
+                    plus_minus(&op, Some(lhs), rhs)
                 } else {
                     Expr::Binary(op, Box::new(lhs), Box::new(rhs))
                 };
@@ -783,4 +798,17 @@ pub fn implicit_products(source: &str, callable: &dyn Fn(&str) -> bool) -> Strin
     }
     out.push_str(&source[last..]);
     out
+}
+
+/// `a ± b` is `a + [b, -b]` and `a ∓ b` is `a + [-b, b]`; with no `a`, just the list. Lists
+/// broadcast item by item, so the signs pair up the usual way (`a ± b ∓ c` is
+/// [a+b-c, a-b+c]) and a graph such as `y=±√x` draws one curve per sign.
+fn plus_minus(op: &TokenKind, lhs: Option<Expr>, rhs: Expr) -> Expr {
+    let negated = Expr::Unary(TokenKind::Minus, Box::new(rhs.clone()));
+    let items = if matches!(op, TokenKind::PlusMinus) { vec![rhs, negated] } else { vec![negated, rhs] };
+    let list = Expr::List(items);
+    match lhs {
+        Some(lhs) => Expr::Binary(TokenKind::Plus, Box::new(lhs), Box::new(list)),
+        None => list,
+    }
 }

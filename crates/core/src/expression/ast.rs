@@ -4,6 +4,9 @@ pub(super) enum TokenKind {
     Ident(String),
     Plus,
     Minus,
+    /// `±` and `∓`. The parser rewrites them into lists, so they never reach an `Expr`.
+    PlusMinus,
+    MinusPlus,
     Star,
     Slash,
     Percent,
