@@ -596,7 +596,7 @@ try {
     await fixture([a({ playing: true })], { title: 'Persisted graph', settings: { ...(await state()).settings, grid: false } });
     await page.getByRole('button', { name: 'Pause', exact: true }).click();
     await page.waitForFunction(() => {
-      const saved = JSON.parse(localStorage.getItem('locus:autosave:v1') || 'null');
+      const saved = JSON.parse(sessionStorage.getItem('locus:autosave:v1') || 'null');
       return saved?.title === 'Persisted graph' && saved.rows[0]?.playing === false;
     });
     const before = await state();

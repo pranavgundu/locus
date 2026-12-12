@@ -114,7 +114,7 @@ export function App() {
             )}
           </div>
           {failure && <div className="border-t border-rule bg-chrome px-4 py-2 text-[13px] italic text-accent">The calculation engine stopped: {failure}</div>}
-          {saveState.status !== "idle" && <div role="alert" className="border-t border-rule bg-chrome px-4 py-2 text-[13px] italic text-accent">Autosave could not save this graph: {saveState.message ?? "storage full"}. {saveState.status === "error" && <button className="ml-2 underline" onClick={retry}>Retry save</button>}</div>}
+          {saveState.status !== "idle" && <div role="alert" className="border-t border-rule bg-chrome px-4 py-2 text-[13px] italic text-accent">Autosave could not save this graph: {saveState.message ?? "storage full"}. <button className="ml-2 underline" onClick={retry}>Retry save</button></div>}
           {!mobile && <div role="separator" aria-orientation="vertical" aria-label="Resize expression list" aria-controls="expression-panel"
             tabIndex={0} aria-valuemin={listMin} aria-valuemax={maxListWidth()} aria-valuenow={Math.round(clampListWidth(listWidth))}
             onKeyDown={e => {

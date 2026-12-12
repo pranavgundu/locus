@@ -5,15 +5,17 @@ import { DEFAULT_CAMERA, DEFAULT_SETTINGS, DEFAULT_VIEW, expression, newImage, t
 
 const key = "locus:autosave:v1";
 const original = useGraph.getState();
-const descriptors = new Map(["localStorage", "window"].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
-let storage: Map<string, string>, timers: Map<number, () => void>, windowEvents: EventTarget;
+const descriptors = new Map(["sessionStorage", "localStorage", "window"].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]));
+let storage: Map<string, string>, legacy: Map<string, string>, timers: Map<number, () => void>, windowEvents: EventTarget;
 let nextTimer: number;
 const doc = () => ({ title: "Saved", rows: [expression("a=1", "ink", { id: "a", playing: true })], settings: { ...DEFAULT_SETTINGS }, view: { ...DEFAULT_VIEW }, camera: { ...DEFAULT_CAMERA, zoom: 2 }, mode: "3d" });
 const write = (value: unknown) => storage.set(key, JSON.stringify(value));
 beforeEach(() => {
   useGraph.setState({ ...original, title: "Fresh", rows: [expression("", "ink", { id: "fresh" })], past: [], future: [], lastEdit: null });
   storage = new Map(); timers = new Map(); nextTimer = 0; windowEvents = new EventTarget();
-  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v) } });
+  legacy = new Map();
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v) } });
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k: string) => legacy.get(k) ?? null, removeItem: (k: string) => legacy.delete(k) } });
   Object.defineProperty(globalThis, "window", { configurable: true, value: {
     setTimeout: (fn: () => void) => { timers.set(++nextTimer, fn); return nextTimer; },
     clearTimeout: (id: number) => timers.delete(id),
@@ -44,6 +46,7 @@ test.each([null, [], 42, "x", {}, { rows: [] }].map(value => [value]))("ignores 
 });
 test("ignores invalid JSON and unavailable storage", () => {
   storage.set(key, "{broken"); restore(); expect(useGraph.getState().title).toBe("Fresh");
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, get: () => { throw new Error("Unavailable"); } });
   Object.defineProperty(globalThis, "localStorage", { configurable: true, get: () => { throw new Error("Unavailable"); } });
   expect(restore).not.toThrow();
 });
@@ -83,14 +86,14 @@ test("recovers the document when finite endpoints produce an infinite span", () 
 test("failed autosave preserves the prior snapshot and clears its error after retry", () => {
   write(doc());
   const stop = startAutosave();
-  const setItem = globalThis.localStorage.setItem;
+  const setItem = globalThis.sessionStorage.setItem;
   try {
-    globalThis.localStorage.setItem = () => { throw new Error("Storage full"); };
+    globalThis.sessionStorage.setItem = () => { throw new Error("Storage full"); };
     useGraph.getState().setTitle("Pending");
     windowEvents.dispatchEvent(new Event("pagehide"));
     expect(JSON.parse(storage.get(key)!).title).toBe("Saved");
     expect(useGraph.getState().saveState).toEqual({ status: "error", message: "Storage full" });
-    globalThis.localStorage.setItem = setItem;
+    globalThis.sessionStorage.setItem = setItem;
     retry();
     expect(JSON.parse(storage.get(key)!).title).toBe("Pending");
     expect(useGraph.getState().saveState.status).toBe("idle");
@@ -122,23 +125,14 @@ test("selection changes do not save and disposal cancels pending work", () => {
   useGraph.getState().setTitle("Pending"); stop();
   expect(timers.size).toBe(0);
 });
-test("unchanged tabs do not rewrite a newer autosave, and stale dirty tabs lose revision conflicts", () => {
-  const stop = startAutosave();
-  try {
-    // Seed a save made by another tab after this tab initialized.
-    const newer = { ...doc(), revision: 2, title: "Newer tab" };
-    write(newer);
-    windowEvents.dispatchEvent(new Event("pagehide"));
-    expect(JSON.parse(storage.get(key)!).title).toBe("Newer tab");
-    // If this tab has a pending local edit, it still must not replace that revision.
-    useGraph.getState().setTitle("Stale edit");
-    windowEvents.dispatchEvent(new Event("pagehide"));
-    expect(JSON.parse(storage.get(key)!).title).toBe("Newer tab");
-    expect(useGraph.getState().saveState).toMatchObject({ status: "conflict" });
-    useGraph.getState().setTitle("Another stale edit");
-    windowEvents.dispatchEvent(new Event("pagehide"));
-    expect(JSON.parse(storage.get(key)!).title).toBe("Newer tab");
-  } finally { stop(); }
+test("the first tab after the update adopts the old shared graph, and only once", () => {
+  legacy.set(key, JSON.stringify(doc())); restore();
+  expect(useGraph.getState().title).toBe("Saved");
+  expect(legacy.has(key)).toBe(false);
+});
+test("a tab's own graph wins over the old shared graph", () => {
+  write({ ...doc(), title: "This tab" }); legacy.set(key, JSON.stringify(doc())); restore();
+  expect(useGraph.getState().title).toBe("This tab");
 });
 test("AVIF data URLs remain valid saved image rows", () => {
   const image = { ...newImage("data:image/avif;base64,AAAA", "photo", 1), id: "avif" };

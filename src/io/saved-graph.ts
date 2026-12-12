@@ -1,7 +1,7 @@
 import { IMAGE_FIELDS, INKS, LABEL_ANCHORS, MAX_MATRIX_SIZE, PLAY_MODES, POINT_SHAPES, DEFAULT_SETTINGS, DEFAULT_VIEW, DEFAULT_CAMERA, isAxisArrowMode, validView, type Camera3D, type GraphSettings, type Row, type View2D } from "../state/model";
 import { MAX_CONTOURS } from "../graph/contours3d";
 
-export type SavedGraph = { title: string; rows: Row[]; settings?: Partial<GraphSettings>; view: View2D; mode?: "2d" | "3d"; camera?: Camera3D; revision?: number };
+export type SavedGraph = { title: string; rows: Row[]; settings?: Partial<GraphSettings>; view: View2D; mode?: "2d" | "3d"; camera?: Camera3D };
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const integer = (v: unknown, lo: number, hi: number): v is number => finite(v) && Number.isInteger(v) && v >= lo && v <= hi;

@@ -4,14 +4,25 @@ import { recoverSavedGraph, validSavedGraph, type SavedGraph } from "./saved-gra
 
 const KEY = "locus:autosave:v1";
 
-/** Restore the last session in this browser, if any. Runs before the first render. */
+/** Restore this tab's graph after a reload, if any. Runs before the first render.
+ *  Each tab keeps its own graph in sessionStorage, so tabs never overwrite each other. */
 export function restore() {
   let saved: unknown = null;
-  try { saved = JSON.parse(localStorage.getItem(KEY) ?? "null"); } catch { return; }
+  try { saved = JSON.parse(sessionStorage.getItem(KEY) ?? takeLegacy() ?? "null"); } catch { return; }
   // A save with a sound document but an unrestorable viewport recovers its rows and
   // title with default bounds, instead of dropping the graph for one bad field.
   const parsed = readSavedGraph(saved);
   if (parsed) applySavedGraph(parsed);
+}
+
+/** Earlier builds kept one graph shared by every tab in localStorage. The first tab
+ *  to open after the update adopts it, and the shared copy is removed. */
+function takeLegacy() {
+  try {
+    const legacy = localStorage.getItem(KEY);
+    localStorage.removeItem(KEY);
+    return legacy;
+  } catch { return null; }
 }
 
 /** A sound document, or the rows and title of a damaged one with default bounds. */
@@ -34,35 +45,16 @@ export function applySavedGraph(parsed: SavedGraph) {
 let timer = 0;
 let stopped = false;
 let dirty = false;
-let lastRevision = 0;
 
-function readRevision() {
-  try {
-    const value = JSON.parse(localStorage.getItem(KEY) ?? "null");
-    return value && Number.isSafeInteger(value.revision) && value.revision >= 0 ? value.revision : 0;
-  } catch { return 0; }
-}
-
-/** Save shortly after every change. Browser storage only: this is per-device, not sync.
+/** Save this tab's graph shortly after every change, so a reload keeps it.
  *  A failed write keeps the last successful snapshot and reports the failure. */
 function save() {
   window.clearTimeout(timer); timer = 0;
   if (!dirty) return;
   const s = useGraph.getState();
-  // Another tab may have saved since this tab's last successful write. Do not
-  // replace its newer document with an older dirty snapshot.
-  const currentRevision = readRevision();
-  if (currentRevision !== lastRevision) {
-    if (s.saveState.status !== "conflict") {
-      useGraph.setState({ saveState: { status: "conflict", message: "Another tab saved a newer graph. This tab’s changes were not saved." } });
-    }
-    return;
-  }
-  const revision = lastRevision + 1;
-  const snapshot: SavedGraph = { title: s.title, rows: s.rows, settings: s.settings, view: s.view, mode: s.mode, camera: s.camera, revision };
+  const snapshot: SavedGraph = { title: s.title, rows: s.rows, settings: s.settings, view: s.view, mode: s.mode, camera: s.camera };
   try {
-    localStorage.setItem(KEY, JSON.stringify(snapshot));
-    lastRevision = revision;
+    sessionStorage.setItem(KEY, JSON.stringify(snapshot));
     dirty = false;
     if (s.saveState.status !== "idle") useGraph.setState({ saveState: { status: "idle", message: null } });
   } catch (e) {
@@ -78,15 +70,13 @@ export function retry() {
   save();
 }
 
-/** Save shortly after every change. Browser storage only: this is per-device, not sync. */
+/** Save this tab's graph shortly after every change. */
 export function startAutosave() {
   stopped = false;
   dirty = false;
-  lastRevision = readRevision();
   const saveNow = () => { window.clearTimeout(timer); save(); };
   const unsubscribe = useGraph.subscribe((s, prev) => {
-    // Opening or resizing an aspect-locked tab adjusts its view to the canvas.
-    // A layout-only adjustment must not race with edits in another tab.
+    // Opening or resizing an aspect-locked tab adjusts its view to the canvas; that is not an edit.
     const viewEdited = s.view !== prev.view && s.view !== s.layoutView;
     if (s.rows === prev.rows && s.settings === prev.settings && s.title === prev.title && !viewEdited && s.mode === prev.mode && s.camera === prev.camera) return;
     dirty = true;

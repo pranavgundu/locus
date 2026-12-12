@@ -27,7 +27,7 @@ type GraphState = Snapshot & {
   future: Snapshot[];
   lastEdit: { key: string; at: number } | null;
   /** Outcome of the latest autosave write; a failed quota write stays visible until a retry succeeds. */
-  saveState: { status: "idle" | "error" | "conflict"; message: string | null };
+  saveState: { status: "idle" | "error"; message: string | null };
 
   /** Every undoable change goes through here. Same `coalesce` key within 600 ms merges into one step. */
   commit: (change: (s: Snapshot) => Partial<Snapshot>, coalesce?: string) => void;

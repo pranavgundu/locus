@@ -11,26 +11,24 @@ const browser = await chromium.launch({ headless: true });
 try {
   const context = await browser.newContext();
   const first = await context.newPage();
-  const stale = await context.newPage();
+  const second = await context.newPage();
   await first.goto(url);
-  await stale.goto(url);
-  await findTitle(stale).waitFor();
+  await second.goto(url);
+  await findTitle(second).waitFor();
 
   await first.bringToFront();
   await findTitle(first).fill(title);
-  await first.waitForFunction(({ key, title }) => JSON.parse(localStorage.getItem(key))?.title === title, { key, title }, { polling: 100 });
-  // Navigate away rather than close the target: this deterministically exercises
-  // pagehide in Chromium, which may skip it when an automation target is closed.
-  await stale.evaluate(() => addEventListener('pagehide', () => localStorage.setItem('locus:test:pagehide', 'yes'), { once: true }));
-  await stale.goto('about:blank');
-  assert.equal(await first.evaluate(() => localStorage.getItem('locus:test:pagehide')), 'yes');
-  assert.equal(await first.evaluate(key => JSON.parse(localStorage.getItem(key)).title, key), title);
+  await first.waitForFunction(({ key, title }) => JSON.parse(sessionStorage.getItem(key))?.title === title, { key, title }, { polling: 100 });
+  await findTitle(second).fill('Second tab');
+  await second.waitForFunction(key => JSON.parse(sessionStorage.getItem(key))?.title === 'Second tab', key, { polling: 100 });
   await first.reload();
+  await second.reload();
   assert.equal(await findTitle(first).inputValue(), title);
-  console.log('PASS LOC-046: leaving an unchanged tab preserves the newer autosave');
+  assert.equal(await findTitle(second).inputValue(), 'Second tab');
+  console.log('PASS LOC-046: each tab keeps its own graph across a reload');
 
   await first.locator('input[type=file][accept="image/*"]').setInputFiles({ name: 'picture.avif', mimeType: 'image/avif', buffer: avif });
-  await first.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.rows.some(row => row.kind === 'image'), key);
+  await first.waitForFunction(key => JSON.parse(sessionStorage.getItem(key))?.rows.some(row => row.kind === 'image'), key);
   await first.reload();
   assert.equal(await findTitle(first).inputValue(), title);
   await first.waitForFunction(() => [...document.images].some(image => image.complete && image.naturalWidth === 16 && image.naturalHeight === 16));
