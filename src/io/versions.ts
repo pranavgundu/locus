@@ -1,0 +1,182 @@
+/**
+ * Version history: copies of the graph kept in IndexedDB, so earlier states survive closing
+ * the tab, opening another file or clearing the graph, and every tab can bring back any of them.
+ *
+ * A version is saved while a graph is being edited (at most every two minutes), when the tab
+ * is hidden or closed, and just before anything replaces the whole graph: clearing it,
+ * opening a file, importing, opening an example or restoring another version. Saving is best
+ * effort and never gets in the way of editing or of the tab's own autosave; what is kept is
+ * thinned over time (see version-policy.ts).
+ */
+import { DEFAULT_TITLE, onBeforeReplace, useGraph } from "../state/store";
+import { DEFAULT_SETTINGS } from "../state/model";
+import { readSavedGraph } from "./autosave";
+import type { SavedGraph } from "./saved-graph";
+import { hashText, isStarter, previewOf, versionsToDrop, type VersionMeta } from "./version-policy";
+
+export type { VersionMeta } from "./version-policy";
+
+const DB = "locus-versions", META = "meta", GRAPHS = "graphs";
+/** This tab's document id lives with its autosave, so a reload continues the same history. */
+const DOC_KEY = "locus:doc:v1";
+export const VERSION_INTERVAL_MS = 2 * 60_000;
+
+let database: Promise<IDBDatabase> | null = null;
+function open(): Promise<IDBDatabase> {
+  database ??= new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open(DB, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      db.createObjectStore(META, { keyPath: "id", autoIncrement: true }).createIndex("doc", "doc");
+      db.createObjectStore(GRAPHS);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error("version history is open in an older tab"));
+  }).catch((error) => { database = null; throw error; });
+  return database;
+}
+const done = (tx: IDBTransaction) => new Promise<void>((resolve, reject) => {
+  tx.oncomplete = () => resolve();
+  tx.onerror = tx.onabort = () => reject(tx.error ?? new Error("version history write failed"));
+});
+const result = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => {
+  request.onsuccess = () => resolve(request.result);
+  request.onerror = () => reject(request.error);
+});
+
+const newDocId = () => (crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
+let docId = "";
+function currentDoc(): string {
+  if (docId) return docId;
+  try { docId = sessionStorage.getItem(DOC_KEY) || ""; } catch { /* storage blocked: this page only */ }
+  if (!docId) setDoc(newDocId());
+  return docId;
+}
+function setDoc(id: string) {
+  docId = id;
+  try { sessionStorage.setItem(DOC_KEY, id); } catch { /* storage blocked: this page only */ }
+}
+
+const documentOf = (): SavedGraph => {
+  const s = useGraph.getState();
+  return { title: s.title, rows: s.rows, settings: s.settings, view: s.view, mode: s.mode, camera: s.camera };
+};
+
+/** The newest text saved for each graph in this tab, so an unchanged graph is not saved twice. */
+const lastSaved = new Map<string, string>();
+/** Writes run one after another, so a later version never lands before an earlier one. */
+let queue: Promise<unknown> = Promise.resolve();
+let lastAt = 0;
+let dirty = false;
+
+/**
+ * Save the graph as it is now, unless it is untouched or the same as its newest version.
+ * The document is read at once; only the write is asynchronous.
+ */
+export function saveVersion(): Promise<void> {
+  const graph = documentOf();
+  dirty = false;
+  if (isStarter(graph, DEFAULT_TITLE)) return queue.then(() => undefined);
+  const text = JSON.stringify(graph), hash = hashText(text), doc = currentDoc();
+  if (lastSaved.get(doc) === hash) return queue.then(() => undefined);
+  lastSaved.set(doc, hash);
+  lastAt = Date.now();
+  const meta: Omit<VersionMeta, "id"> = { doc, at: lastAt, title: graph.title, rows: graph.rows.length, preview: previewOf(graph.rows), bytes: text.length * 2, hash };
+  const write = async () => {
+    const db = await open();
+    // The newest version of this graph may come from before a reload.
+    const newest = await newestOf(db, doc);
+    if (newest?.hash === hash) return;
+    const put = async () => {
+      const tx = db.transaction([META, GRAPHS], "readwrite");
+      const id = await result(tx.objectStore(META).add(meta));
+      tx.objectStore(GRAPHS).put(text, id);
+      await done(tx);
+    };
+    try { await put(); }
+    catch (error) {
+      // Out of space: make room by thinning harder, then try once more.
+      if ((error as DOMException)?.name !== "QuotaExceededError") throw error;
+      await prune(db, true);
+      await put();
+    }
+    await prune(db);
+  };
+  const run = queue.then(write).catch((error) => { console.warn("Version history:", error); });
+  queue = run;
+  return run;
+}
+
+async function newestOf(db: IDBDatabase, doc: string): Promise<VersionMeta | undefined> {
+  const metas = await result<VersionMeta[]>(db.transaction(META).objectStore(META).index("doc").getAll(doc));
+  return metas.reduce<VersionMeta | undefined>((a, b) => (!a || b.at > a.at || (b.at === a.at && b.id > a.id) ? b : a), undefined);
+}
+
+async function prune(db: IDBDatabase, harder = false) {
+  const metas = await result<VersionMeta[]>(db.transaction(META).objectStore(META).getAll());
+  const drop = versionsToDrop(metas, Date.now());
+  // Out of space: also let go of the oldest quarter of what would be kept.
+  if (harder) for (const m of metas.filter((m) => !drop.has(m.id)).sort((a, b) => a.at - b.at).slice(0, Math.ceil(metas.length / 4))) drop.add(m.id);
+  if (!drop.size) return;
+  const tx = db.transaction([META, GRAPHS], "readwrite");
+  for (const id of drop) { tx.objectStore(META).delete(id); tx.objectStore(GRAPHS).delete(id); }
+  await done(tx);
+}
+
+/** Every saved version, newest first. */
+export async function listVersions(): Promise<VersionMeta[]> {
+  await queue;
+  const db = await open();
+  const metas = await result<VersionMeta[]>(db.transaction(META).objectStore(META).getAll());
+  return metas.sort((a, b) => b.at - a.at || b.id - a.id);
+}
+
+/**
+ * Replace the graph with a saved version, as one step that Undo takes back. The current
+ * graph is saved first, and later edits continue the restored graph's own history.
+ */
+export async function restoreVersion(id: number): Promise<string | null> {
+  const db = await open();
+  const tx = db.transaction([META, GRAPHS]);
+  const [meta, text] = await Promise.all([result<VersionMeta | undefined>(tx.objectStore(META).get(id)), result<string | undefined>(tx.objectStore(GRAPHS).get(id))]);
+  let graph: SavedGraph | null = null;
+  try { graph = text ? readSavedGraph(JSON.parse(text)) : null; } catch { graph = null; }
+  if (!meta || !graph) return "That version could not be read.";
+  // `load` saves the current graph first (see startVersionHistory).
+  useGraph.getState().load({ ...graph, settings: { ...DEFAULT_SETTINGS, ...graph.settings },
+    rows: graph.rows.map((r) => (r.kind === "expression" ? { ...r, playing: false } : r)) });
+  setDoc(meta.doc);
+  lastSaved.set(meta.doc, meta.hash);
+  dirty = false;
+  return null;
+}
+
+/** Save versions while the graph is edited and before it is replaced. Returns a stop function. */
+export function startVersionHistory() {
+  if (typeof indexedDB === "undefined") return () => {};
+  currentDoc();
+  lastAt = Date.now();
+  let timer = 0;
+  const save = () => { window.clearTimeout(timer); timer = 0; if (dirty) void saveVersion(); };
+  const unsubscribe = useGraph.subscribe((s, prev) => {
+    const viewEdited = s.view !== prev.view && s.view !== s.layoutView;
+    if (s.rows === prev.rows && s.settings === prev.settings && s.title === prev.title && !viewEdited && s.mode === prev.mode && s.camera === prev.camera) return;
+    dirty = true;
+    if (!timer) timer = window.setTimeout(save, Math.max(0, lastAt + VERSION_INTERVAL_MS - Date.now()));
+  });
+  // Whatever replaces the graph is a new document with its own history.
+  onBeforeReplace(() => {
+    window.clearTimeout(timer); timer = 0;
+    void saveVersion();
+    setDoc(newDocId());
+  });
+  // Hidden rather than only unloading: a write started while the page unloads may never finish.
+  const hidden = () => { if (document.visibilityState === "hidden") save(); };
+  document.addEventListener("visibilitychange", hidden);
+  window.addEventListener("pagehide", save);
+  return () => {
+    unsubscribe(); onBeforeReplace(null); window.clearTimeout(timer);
+    document.removeEventListener("visibilitychange", hidden); window.removeEventListener("pagehide", save);
+  };
+}

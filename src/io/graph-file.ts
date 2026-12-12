@@ -1,4 +1,4 @@
-import { useGraph } from "../state/store";
+import { replacingDocument, useGraph } from "../state/store";
 import { applySavedGraph, readSavedGraph } from "./autosave";
 import type { SavedGraph } from "./saved-graph";
 
@@ -34,6 +34,8 @@ export async function openGraphFile(file: File): Promise<string | null> {
   try { parsed = JSON.parse(await file.text()); } catch { return "That file is not a Locus graph."; }
   const graph = readSavedGraph(parsed);
   if (!graph) return "That file is not a Locus graph.";
+  // Undo cannot reach back past an opened file, so version history keeps the graph it replaces.
+  replacingDocument();
   applySavedGraph(graph);
   // The opened document starts a fresh history rather than undoing into the old one.
   useGraph.setState({ past: [], future: [] });

@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { ready, retry } from "./mathfield";
 import { App } from "./App";
 import { restore, startAutosave } from "./io/autosave";
+import { startVersionHistory } from "./io/versions";
 import { initTheme } from "./state/theme";
 import { useGraph } from "./state/store";
 import { cubeHalf, useScene } from "./engine/scene";
@@ -26,6 +27,7 @@ if (new URLSearchParams(location.search).has("perf")) Object.assign(window, { __
 initTheme();
 restore();
 startAutosave();
+startVersionHistory();
 openExampleFromAddress();
 
 /** `?example=<id>` (the guide's gallery links) opens that example over the restored graph as one

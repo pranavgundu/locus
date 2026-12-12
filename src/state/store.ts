@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import {
-  DEFAULT_CAMERA, DEFAULT_SETTINGS, DEFAULT_VIEW, containAspect, expression, fieldRowId, nextInk, validView,
+  DEFAULT_CAMERA, DEFAULT_SETTINGS, DEFAULT_VIEW, containAspect, expression, fieldRowId, nextInk, squareUnits, validView,
   type Camera3D, type GraphSettings, type Row, type View2D,
 } from "./model";
 
@@ -77,6 +77,12 @@ function liveUI(s: GraphState, rows: Row[]) {
 }
 
 const starter = (): Row[] => [expression("", "prussian")];
+
+/** Called just before a whole new document replaces the current one (version history keeps it). */
+let beforeReplace: (() => void) | null = null;
+export function onBeforeReplace(callback: (() => void) | null) { beforeReplace = callback; }
+/** For paths that replace the document without `load` (opening a file). */
+export function replacingDocument() { beforeReplace?.(); }
 export const DEFAULT_TITLE = "Untitled graph";
 
 export const useGraph = create<GraphState>()((set, get) => ({
@@ -196,14 +202,16 @@ export const useGraph = create<GraphState>()((set, get) => ({
   setActive: (active) => set({ active }),
   toggleKeypad: () => set((s) => ({ keypad: !s.keypad })),
   load(doc) {
+    beforeReplace?.();
     set({ tickerRunning: false, tickerError: null });
     // A view saved on another screen keeps all of its box in sight; with square
     // axes the shorter side grows so circles stay round.
     const { width, height } = get().graphSize;
-    const view = doc.view && doc.settings.lockAspect ? containAspect(doc.view, width, height) : doc.view;
+    const view = doc.view && squareUnits(doc.settings) ? containAspect(doc.view, width, height) : doc.view;
     get().commit(() => ({ title: doc.title, rows: doc.rows.length ? doc.rows : starter(), settings: doc.settings, view: view ?? DEFAULT_VIEW, mode: doc.mode ?? "2d", camera: doc.camera ?? DEFAULT_CAMERA }));
   },
   clearAll() {
+    beforeReplace?.();
     set({ tickerRunning: false, tickerError: null, layoutView: undefined });
     get().commit(() => ({ title: DEFAULT_TITLE, rows: starter(), settings: DEFAULT_SETTINGS, view: DEFAULT_VIEW, mode: "2d", camera: DEFAULT_CAMERA }));
   },

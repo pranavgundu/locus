@@ -16,6 +16,7 @@ import { runSource } from "./engine/actions";
 import { match } from "./lib/shortcuts";
 import { runShortcut } from "./lib/shortcut-actions";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
+import { VersionHistoryDialog } from "./components/VersionHistoryDialog";
 
 const LIST_KEY = "locus:list-width";
 const readWidth = () => {
@@ -136,6 +137,7 @@ export function App() {
         {keypad && <Keypad mobile={mobile} />}
       </div>
       <ShortcutsDialog />
+      <VersionHistoryDialog />
     </TooltipProvider>
   );
 }

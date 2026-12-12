@@ -85,6 +85,7 @@ export function Toolbar() {
           <MenuItem onSelect={saveGraphFile} hint={keysFor("save")} aria-keyshortcuts={ariaKeys("save")}>Save graph to file</MenuItem>
           <MenuItem onSelect={() => fileInput.current?.click()} hint={keysFor("open")} aria-keyshortcuts={ariaKeys("open")}>Open graph file…</MenuItem>
           <MenuItem onSelect={() => setImporting(true)}>Import from Desmos…</MenuItem>
+          <MenuItem onSelect={() => runCommand("history")}>Version history…</MenuItem>
           <MenuSeparator />
           <MenuItem onSelect={() => setClearing(true)} hint={keysFor("clear")} aria-keyshortcuts={ariaKeys("clear")}>Clear graph…</MenuItem>
           {mobile && <MenuItem onSelect={openGuideWindow}>Guide</MenuItem>}

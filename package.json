@@ -26,6 +26,7 @@
     "test:interactions": "node scripts/check/app-interactions.mjs",
     "test:shortcuts": "node scripts/check/shortcuts.mjs",
     "test:log-axes": "node scripts/check/log-axes.mjs",
+    "test:versions": "node scripts/check/version-history.mjs",
     "test:graph-ui": "node scripts/check/graph-ui.mjs",
     "test:shaders": "node scripts/check/expression-shaders.mjs",
     "bench:simd": "node scripts/bench/simd-block.mjs",

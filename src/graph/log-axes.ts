@@ -8,7 +8,7 @@
  * from the real value 10ᵘ.
  */
 import type { GraphSettings, View2D } from "../state/model";
-import { DEFAULT_VIEW } from "../state/model";
+import { DEFAULT_VIEW, squareUnits } from "../state/model";
 import { gridStep, gridValues, parseTickStep, tickLabel } from "./ticks";
 
 export type LogAxes = { x: boolean; y: boolean };
@@ -23,8 +23,7 @@ export const realValue = (log: boolean, v: number) => (log ? 10 ** v : v);
 export const viewValue = (log: boolean, v: number) => (!log ? v : v > 0 ? Math.log10(v) : NaN);
 export const realPoint = (p: Pt, a: LogAxes): Pt => ({ x: realValue(a.x, p.x), y: realValue(a.y, p.y) });
 
-/** Square units only make sense when both axes measure the same way. */
-export const squareUnits = (s: Pick<GraphSettings, "lockAspect" | "xLog" | "yLog">) => s.lockAspect && !s.xLog === !s.yLog;
+export { squareUnits };
 
 /** A log axis opens on 0.1 to 1000. */
 const LOG_RANGE: [number, number] = [-1, 3];

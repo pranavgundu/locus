@@ -281,6 +281,9 @@ export const afterField = (id: string) => `${id}:after`;
 export const fieldRowId = (id: string) => id.endsWith(":after") ? id.slice(0, -6) : id;
 
 /** The smallest view with square units that contains `v` on a `width`×`height` canvas, centred on it. */
+/** Square units only make sense when both axes measure the same way (see graph/log-axes.ts). */
+export const squareUnits = (s: Pick<GraphSettings, "lockAspect" | "xLog" | "yLog">) => s.lockAspect && !s.xLog === !s.yLog;
+
 export function containAspect(v: View2D, width: number, height: number): View2D {
   if (!(width > 0 && height > 0)) return v;
   const w = v.xMax - v.xMin, h = v.yMax - v.yMin;
