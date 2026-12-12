@@ -1,11 +1,11 @@
-import { engine } from "../src/engine/backend";
-import { build2D } from "../src/graph/layers";
-import { Renderer2D } from "../src/graph/renderers/2d";
-import { Renderer3D, project } from "../src/graph/renderers/3d";
-import { prepareStrokes } from "../src/graph/strokes";
-import type { SceneResult } from "../src/engine/scene";
-import type { SceneRow } from "../src/lib/types";
-import type { Bounds } from "../src/engine/viewport";
+import { engine } from "../../src/engine/backend";
+import { build2D } from "../../src/graph/layers";
+import { Renderer2D } from "../../src/graph/renderers/2d";
+import { Renderer3D, project } from "../../src/graph/renderers/3d";
+import { prepareStrokes } from "../../src/graph/strokes";
+import type { SceneResult } from "../../src/engine/scene";
+import type { SceneRow } from "../../src/lib/types";
+import type { Bounds } from "../../src/engine/viewport";
 
 const origin = { x_min: -10, x_max: 10, y_min: -4, y_max: 4 };
 const far = 1e12;

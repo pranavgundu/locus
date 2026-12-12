@@ -14,7 +14,7 @@ import { chromium } from "playwright";
 import init, { engine as wasmEngine } from "../../src/wasm/locus_wasm.js";
 
 const PORT = 5199;
-const HARNESS = `http://127.0.0.1:${PORT}/dev/math-input-harness.html`;
+const HARNESS = `http://127.0.0.1:${PORT}/tests/harness/math-input-harness.html`;
 
 await init({ module_or_path: await readFile(new URL("../../src/wasm/locus_wasm_bg.wasm", import.meta.url)) });
 const call = (request) => JSON.parse(wasmEngine(JSON.stringify(request)));

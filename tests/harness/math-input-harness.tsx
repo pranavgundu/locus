@@ -1,9 +1,9 @@
 /** Standalone test fixture for the preserved MathInput editor. */
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { MathInput, type MathInputHandle } from "../src/components/MathInput";
-import { ready } from "../src/mathfield";
-import "../src/mathfield/editor.css";
+import { MathInput, type MathInputHandle } from "../../src/components/MathInput";
+import { ready } from "../../src/mathfield";
+import "../../src/mathfield/editor.css";
 
 declare global {
   interface Window {

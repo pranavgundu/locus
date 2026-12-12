@@ -100,7 +100,7 @@ try {
     await page.waitForFunction(() => !window.__locusScene.useScene.getState().busy);
     checks.push(stats);
   }
-  await page.goto(new URL('/dev/rendering-harness.html', page.url()).href);
+  await page.goto(new URL('/tests/harness/rendering-harness.html', page.url()).href);
   await page.waitForFunction(() => document.querySelector('#status')?.textContent.includes('checks'), null, { timeout: 60000 });
   const rendering = await page.locator('#status').innerText();
   assert.match(rendering, /^All .* rendering checks passed$/);
