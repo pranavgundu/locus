@@ -1,5 +1,6 @@
+import type { SceneRow } from "../lib/types";
 import type { Color, ExpressionRow, ImageField, ImageRow, MatrixGrid, ParametricDomain, Row, TableRow } from "../state/model";
-import { IMAGE_FIELDS, hiddenFolderIds } from "../state/model";
+import { IMAGE_FIELDS, folderPath, hiddenFolderIds } from "../state/model";
 
 export type EngineExpression = { id: string; source: string; disabled?: boolean };
 
@@ -21,6 +22,9 @@ export type GraphStyle = {
   connectPoints?: boolean;
   fillOpacity?: number;
   hideLines?: boolean;
+  /** Ids of the show-when conditions this graph depends on: its row's and its folders'.
+   *  While any is false it is not drawn (see `withConditions` in scene.ts). */
+  when?: string[];
 };
 
 type Shade = { pdf: string; lo: number; hi: number; owner: string; color: Color };
@@ -147,6 +151,41 @@ export function rowSource(row: ExpressionRow) {
 /** Engine row id for one placement field of an image row. */
 export const imageFieldId = (row: string, field: ImageField) => `${row}#${field}`;
 
+/**
+ * Whether a show-when condition lets its rows draw: true, or a number other than 0. False,
+ * 0 and undefined hide them. A condition still being worked out, or one with an error, hides
+ * nothing; the error shows where the condition is typed.
+ */
+export function conditionHolds(row: SceneRow | undefined): boolean {
+  if (!row || row.error || !row.value) return true;
+  const v = row.value;
+  if (v.type === "bool") return v.value === true;
+  if (v.type === "number") return typeof v.value === "number" && Number.isFinite(v.value) && v.value !== 0;
+  return v.type !== "undefined";
+}
+
+/** The result with every graph whose show-when conditions do not all hold marked hidden. */
+export function withConditions<T extends { rows: Map<string, SceneRow>; doc: BuiltDocument }>(result: T): T {
+  let styles: Map<string, GraphStyle> | null = null;
+  for (const [id, style] of result.doc.styles) {
+    if (style.hidden || !style.when || style.when.every((c) => conditionHolds(result.rows.get(c)))) continue;
+    styles ??= new Map(result.doc.styles);
+    styles.set(id, { ...style, hidden: true });
+  }
+  return styles ? { ...result, doc: { ...result.doc, styles } } : result;
+}
+
+/** The hidden expression that evaluates a row's show-when condition. */
+export const conditionId = (row: string) => `${row}#when`;
+
+/** The conditions a row depends on: its own and every enclosing folder's, innermost first. */
+export function conditionsFor(rows: Row[] | Map<string, Row>, row: Row): string[] {
+  const byId = rows instanceof Map ? rows : new Map(rows.map((r) => [r.id, r]));
+  return [row.id, ...folderPath(byId, row)]
+    .filter((id) => byId.get(id)?.showWhen?.trim() && byId.get(id)?.kind !== "note")
+    .map(conditionId);
+}
+
 /** An image's placement fields are ordinary expressions (they may use sliders), evaluated
  *  without being drawn. */
 function imageExpressions(row: ImageRow, out: BuiltDocument) {
@@ -247,6 +286,22 @@ export function buildDocument(rows: Row[], options: { threeD?: boolean } = {}): 
     const m = CDF.exec(row.latex.trim());
     const pdf = m && pdfOf.get(m[1]);
     if (m && pdf) out.shades.push({ pdf, lo: Number(m[2]), hi: Number(m[3]), owner: row.id, color: out.styles.get(pdf)!.color });
+  }
+  // Show-when conditions are evaluated as hidden rows, and every graph that draws lists the
+  // conditions it depends on, so a folder's condition reaches everything inside it.
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  for (const row of rows) {
+    const source = row.showWhen?.trim();
+    if (!source || row.kind === "note") continue;
+    const id = conditionId(row.id);
+    out.expressions.push({ id, source: `\\left(${source}\\right)` });
+    out.styles.set(id, { owner: row.id, color: "ink", hidden: true, lineStyle: "solid", lineWidth: 2.5, opacity: 1 });
+  }
+  for (const style of out.styles.values()) {
+    const owner = byId.get(style.owner);
+    if (style.hidden || !owner) continue;
+    const when = conditionsFor(byId, owner);
+    if (when.length) style.when = when;
   }
   return out;
 }

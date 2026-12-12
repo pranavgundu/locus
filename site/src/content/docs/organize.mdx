@@ -19,6 +19,12 @@ The **+** at the bottom of the list adds a **note** (plain text, for explanation
 
 Folders can go inside folders, as deep as you like; each level is indented a step. Drag a row or a folder by its number column onto a folder to put it inside, or press the new-folder shortcut while you are in a folder to make one there. Collapsing, hiding, moving, duplicating or deleting a folder does the same to everything inside it, at every level. Graphs imported from Desmos keep their folders, which Desmos never nests.
 
+## Showing rows when a condition holds
+
+A row or a folder can draw only while a condition is true. For a row, open its style (click its color) and fill in **Show when**, such as `a > 2` or `1 < t < 5`; for a folder, click **if** beside its eye. While the condition is false, or 0, or undefined, the row (or everything in the folder, at every level) draws nothing, and its color turns hollow. A condition with a mistake in it hides nothing and shows what is wrong.
+
+The condition is evaluated like any other row, so sliders, tickers and actions that change its variables show and hide things. With `s=0`, an action `s→1−s` and a folder of answers shown when `s=1`, clicking the action reveals the answers and clicking it again hides them. Rows that are hidden still define their variables for the rest of the graph.
+
 ## Images and tickers
 
 The same **+** menu adds an **image**: a picture placed on the 2D graph, 10 units wide at the origin. Its center, width, height, angle and opacity are fields you can type into, and they can use sliders, so a picture can move or fade.

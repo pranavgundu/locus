@@ -73,7 +73,7 @@ function soundFolders(rows: Row[], folders: Set<string>): boolean {
 }
 
 function validRow(v: unknown): v is Row {
-  if (!record(v) || !text(v.id) || !v.id || !optional(v.folder, text)) return false;
+  if (!record(v) || !text(v.id) || !v.id || !optional(v.folder, text) || !optional(v.showWhen, text)) return false;
   switch (v.kind) {
     case "note": return text(v.text);
     case "image": return text(v.src) && imageSource(v.src) && text(v.name) && IMAGE_FIELDS.every(k => text(v[k]))

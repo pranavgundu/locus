@@ -75,7 +75,13 @@ type RegressionMeta = {
   residualsRow?: string;
 };
 
-type Base = { id: string; folder?: string };
+type Base = {
+  id: string;
+  folder?: string;
+  /** A condition, such as `a>2`: while it is false (or 0, or undefined) the row draws nothing,
+   *  and a folder's condition applies to everything inside it. Blank or absent always draws. */
+  showWhen?: string;
+};
 export type ExpressionRow = Base & {
   kind: "expression";
   latex: string;

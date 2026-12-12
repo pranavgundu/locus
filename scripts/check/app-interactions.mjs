@@ -262,6 +262,29 @@ try {
     await page.locator('[data-row="f"]').getByText('= [1, 2, 3, 4, 5]').waitFor();
     await page.waitForFunction(() => window.__audit.useScene.getState().result?.rows.get('g')?.graph?.segments.length === 5);
   });
+  await check('show-when conditions hide rows and folders, and sliders and actions bring them back', async () => {
+    await fixture([
+      { id: 's', latex: 's=0', slider: { min: 0, max: 1, step: 1 } },
+      { id: 'flip', latex: 's\\to1-s' },
+      { id: 'f', kind: 'folder', title: 'Answers', collapsed: false, hidden: false, showWhen: 's=1' },
+      { id: 'in', latex: 'y=2x', folder: 'f' },
+      { id: 'own', latex: 'y=-x', showWhen: 's<1' },
+    ]);
+    const drawn = id => page.evaluate(id => { const r = window.__audit.useScene.getState().result; return !!r && !r.doc.styles.get(id)?.hidden; }, id);
+    const settled = () => page.waitForFunction(() => !window.__audit.useScene.getState().busy && window.__audit.useScene.getState().result);
+    await page.waitForFunction(() => window.__audit.useScene.getState().result?.doc.styles.get('in')?.hidden === true);
+    assert.equal(await drawn('own'), true);
+    await page.locator('[data-row="f"]').getByText('False now, so hidden.').waitFor();
+    // The action flips s: the folder's row appears and the other disappears.
+    await page.locator('[data-row="flip"]').getByRole('button', { name: 'Run' }).click();
+    await page.waitForFunction(() => window.__audit.useScene.getState().result?.doc.styles.get('in')?.hidden === false);
+    await settled();
+    assert.equal(await drawn('own'), false);
+    // Editing the condition shows a typo's error and hides nothing.
+    await page.locator('[data-row="f"]').getByRole('textbox', { name: 'Show folder when' }).fill('q=1');
+    await page.locator('[data-row="f"]').getByRole('alert').waitFor();
+    await page.waitForFunction(() => window.__audit.useScene.getState().result?.doc.styles.get('in')?.hidden === false);
+  });
   await check('a new folder takes its title and Enter starts expressions inside it', async () => {
     await fixture([{ id: 'g', latex: 'y=x' }]);
     await page.getByRole('button', { name: 'Add an expression, note, folder, table, image or ticker', exact: true }).click();

@@ -3,7 +3,7 @@ import { engine } from "./backend";
 import type { GraphOutput, SceneRow } from "../lib/types";
 import { useGraph } from "../state/store";
 import type { Row, View2D } from "../state/model";
-import { buildDocument, type BuiltDocument, type EngineExpression, type EngineRegression } from "./document";
+import { buildDocument, type BuiltDocument, type EngineExpression, type EngineRegression, withConditions } from "./document";
 
 import { needsSampling, tierHalf, sampleHalf, cubeNeedsSample, lodScale, type Bounds } from "./viewport";
 import { needsRefinement, refineScene, TileStore } from "./refinement";
@@ -324,7 +324,7 @@ async function run() {
       const parts = cover.map(t => tileRows.get(stamp + tileKey(t)));
       if (parts.some(p => !p)) return false;
       const rows = composeRows(parts as SceneRow[][], (tileBounds(cover[0]).x_max - tileBounds(cover[0]).x_min) / tileDensity.samples / 4);
-      useScene.setState({ result: { rows, doc, bounds: unionBounds(cover), mode, seq: id, documentKey, interim: true }, busy: false, failure: null });
+      useScene.setState({ result: withConditions({ rows, doc, bounds: unionBounds(cover), mode, seq: id, documentKey, interim: true }), busy: false, failure: null });
       return true;
     };
     const shown = useScene.getState().result;
@@ -333,7 +333,7 @@ async function run() {
     if (tilesPass && await tilePass()) {
       // interim frame published; the settle timer schedules the exact pass
     } else if (cached) {
-      useScene.setState({ result: { ...cached, doc, seq: id, documentKey }, busy: false, failure: null });
+      useScene.setState({ result: withConditions({ ...cached, doc, seq: id, documentKey }), busy: false, failure: null });
     } else {
       useScene.setState({ busy: true });
       try {
@@ -353,7 +353,7 @@ async function run() {
         if (id === seq) {
           pinResidualNames(out.rows);
           const previous = useScene.getState().result;
-          const initial: SceneResult = { rows: warmStartRows(out.rows, previous, documentKey), doc, bounds, mode, seq: id, documentKey, ...(settledPass ? {} : { live: true }) };
+          const initial: SceneResult = withConditions({ rows: warmStartRows(out.rows, previous, documentKey), doc, bounds, mode, seq: id, documentKey, ...(settledPass ? {} : { live: true }) });
           useScene.setState({ result: initial, failure: null });
           // A preview is replaced by the full pass; refining it would be wasted work.
           if (preview) useScene.setState({ busy: true });
@@ -365,7 +365,7 @@ async function run() {
               // Tile batches can land several times per frame; each publication
               // rebuilds and uploads the picture, so show at most one per frame.
               const published = latestPerFrame<Map<string, SceneRow>>(refined => {
-                if (!cancelled()) useScene.setState({ result: { rows: refined, doc, bounds, mode, seq: id, documentKey } });
+                if (!cancelled()) useScene.setState({ result: withConditions({ rows: refined, doc, bounds, mode, seq: id, documentKey }) });
               });
               const prepared = await prepare(documentKey, request);
               // Everything besides tile bounds/resolution that shapes a tile's samples.

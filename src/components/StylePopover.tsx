@@ -6,6 +6,7 @@ import { css } from "../graph/colors";
 import { MAX_CONTOURS } from "../graph/contours3d";
 import { sliderParts } from "../graph/points";
 import { extendableTo3d } from "../engine/document";
+import { ShowWhenField } from "./ShowWhenField";
 import { Check, cn, Icon, Popover, PopoverTrigger, PopoverContent, Range, navigateRadios } from "./ui";
 
 /** The default point radius follows the line thickness, as the renderer draws it. */
@@ -165,6 +166,9 @@ export function StylePopover({ row, open, onOpenChange, children }: { row: Expre
           onChange={(e) => apply({ colorField: e.target.value || undefined }, `colorfield:${row.id}`)}
           className="w-full rounded border border-rule bg-graph px-1.5 py-0.5 outline-none placeholder:text-muted/60 focus:border-text" />
         <div className="mt-1 text-[12px] italic text-muted">Paints the graph by position. Name a row such as C=rgb(x,y,z), or write the color here.</div>
+        <div className="mb-1.5 mt-3 border-t border-rule-2 pt-2.5 text-[13px] italic text-muted">Show when</div>
+        <ShowWhenField row={row} />
+        <div className="mt-1 text-[12px] italic text-muted">Draws only while this is true, such as a &gt; 2 or 1 &lt; t &lt; 5. Sliders and actions that change its variables show and hide it.</div>
         <div className="mb-1.5 mt-3 border-t border-rule-2 pt-2.5 text-[13px] italic text-muted">Point label</div>
         <input value={row.label ?? ""} placeholder="({x:.2f}, {y:.2f})" aria-label="Point label template"
           onChange={(e) => apply({ label: e.target.value }, `label:${row.id}`)}

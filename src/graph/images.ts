@@ -1,4 +1,4 @@
-import { imageFieldId } from "../engine/document";
+import { conditionHolds, conditionsFor, imageFieldId } from "../engine/document";
 import type { ImageField, ImageRow, Row } from "../state/model";
 import { hiddenFolderIds } from "../state/model";
 import type { SceneRow, Value } from "../lib/types";
@@ -13,8 +13,11 @@ const number = (v: Value | null | undefined) => v?.type === "number" && Number.i
  *  takes the Desmos default; a field that is undefined (or still evaluating) hides the image. */
 export function imagePlacements(rows: Row[], scene: Map<string, SceneRow> | undefined, degrees: boolean): ImagePlacement[] {
   const hiddenFolders = hiddenFolderIds(rows);
+  const byId = new Map(rows.map((r) => [r.id, r]));
   return rows.flatMap((row) => {
     if (row.kind !== "image" || row.hidden || !row.src || (row.folder && hiddenFolders.has(row.folder))) return [];
+    // A show-when condition on the image or a folder around it that is false hides it.
+    if (!conditionsFor(byId, row).every((id) => conditionHolds(scene?.get(id)))) return [];
     const value = (field: ImageField) => row[field].trim() ? scene?.get(imageFieldId(row.id, field))?.value ?? undefined : null;
     const center = value("center");
     const [x, y] = center === null ? [0, 0] : center?.type === "point" ? center.value as [number, number] : [NaN, NaN];
