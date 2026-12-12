@@ -2,7 +2,7 @@
 
 Locus is a graphing calculator for 2D and 3D that accepts Desmos-style input. It runs in the browser and as a desktop app. A Rust engine does the math; a React and WebGL2 frontend draws it.
 
-- [User guide](guide.html) (also behind the **?** button in the toolbar)
+- [User guide](site/src/content/docs/) (published beside the calculator at `guide/`, and behind the **?** button in the toolbar)
 - [Engine reference](docs/HELP.md): syntax, the JSON API, numerical limits
 - [Agent and contributor notes](AGENTS.md): architecture, every command, conventions
 
@@ -11,11 +11,12 @@ Locus is a graphing calculator for 2D and 3D that accepts Desmos-style input. It
 Needs [Bun](https://bun.sh), Rust with the `wasm32-unknown-unknown` target, and [wasm-pack](https://rustwasm.github.io/wasm-pack/).
 
 ```sh
-bun install
+bun install && bun install --cwd site
 bun run wasm            # engine (rerun after changes under crates/core)
 bun run wasm:mathfield  # math editor
 bun run dev             # http://localhost:1420
 bun run tauri dev       # desktop app
+bun run site:dev        # the guide, http://localhost:4321/guide/
 ```
 
 ## Layout
@@ -27,7 +28,8 @@ bun run tauri dev       # desktop app
 | `crates/mathfield`, `crates/mathfield-wasm` | The math editor |
 | `crates/shader` | Scalar expression to GLSL compiler |
 | `src-tauri` | Desktop host |
-| `src` | The app: `components`, `graph` (renderers), `engine`, `state`, `io`, `mathfield`, `guide` |
+| `src` | The app: `components`, `graph` (renderers), `engine`, `state`, `io`, `mathfield`, `guide` (the example graphs) |
+| `site` | The user guide, an Astro Starlight site built into `dist/guide/` (`bun run site:dev`) |
 | `docs` | Reference and design notes |
 
 ## Test

@@ -1,0 +1,18 @@
+---
+title: Calculus
+description: Derivatives, integrals, sums and products, slope fields and gradients.
+---
+import Examples from '../../components/Examples.astro';
+
+| Type | Result |
+| --- | --- |
+| `d/dx`, <kbd>→</kbd>, `(x^3)` | Draws the derivative, 3x². Also `f'(x)` or `f''(x)` for a defined f. |
+| `int` `0` <kbd>Tab</kbd> `2` <kbd>Tab</kbd> `x^2` <kbd>Tab</kbd> `dx` | The definite integral ∫₀² x² dx = 2.667. |
+| `int` <kbd>Tab</kbd> <kbd>Tab</kbd> `x^2` <kbd>Tab</kbd> `dx` | Leaving both bounds empty makes it indefinite: Locus draws a family of antiderivatives with their slope field. |
+| `sum` `1` <kbd>Tab</kbd> `10` <kbd>Tab</kbd> `n^2` | Σ n² for n = 1 to 10 = 385. `prod` works the same way. |
+| `slopefield(x-y)` | The slope field of y′ = x − y. |
+| `gradient(x^2+y^2)` | The gradient vector field. |
+
+The keypad's functions panel also has **∫ f dx**, which places the cursor right after an empty integral sign, and `antiderivative(f,x)`.
+
+<Examples section="calculus" />

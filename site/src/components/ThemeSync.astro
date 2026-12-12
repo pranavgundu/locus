@@ -1,0 +1,27 @@
+---
+// Starlight's theme menu, kept in step with the calculator's theme setting (`locus:theme`,
+// "system" | "light" | "dark"; both pages share an origin): picking a theme here sets the
+// calculator's, and a change made in an open calculator tab follows here. The head script in
+// astro.config.mjs applies the calculator's choice before the first paint.
+import Default from '@astrojs/starlight/components/ThemeSelect.astro';
+---
+
+<Default />
+
+<script>
+	const KEY = 'locus:theme';
+	const selects = () => document.querySelectorAll<HTMLSelectElement>('starlight-theme-select select');
+	for (const select of selects()) {
+		select.addEventListener('change', () => {
+			try { localStorage.setItem(KEY, select.value === 'auto' ? 'system' : select.value); } catch { /* storage unavailable */ }
+		});
+	}
+	addEventListener('storage', (e) => {
+		if (e.key !== KEY) return;
+		const value = e.newValue === 'light' || e.newValue === 'dark' ? e.newValue : 'auto';
+		const first = selects()[0];
+		if (!first || first.value === value) return;
+		first.value = value;
+		first.dispatchEvent(new Event('change'));
+	});
+</script>

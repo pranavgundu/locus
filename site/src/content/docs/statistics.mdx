@@ -1,0 +1,21 @@
+---
+title: Lists & statistics
+description: Lists, summary statistics, plots, distributions and inference.
+---
+import Examples from '../../components/Examples.astro';
+
+Square brackets make a list: `L=[2,4,4,7,9]`. Then `mean(L)`, `median(L)`, `stdev(L)`, `var(L)`, `min(L)`, `max(L)`, `sort(L)`, `unique(L)` and many more work on it. `stats(L)` gives a full summary. For paired data, use `corr`, `spearman` and `cov`.
+
+## Plots
+
+`histogram(L,1)` draws a histogram with bins of width 1. `dotplot(L)` and `boxplot(L)` work the same way.
+
+## Distributions
+
+`normaldist(0,1).cdf(1.96)` gives 0.975. Other distributions are `tdist`, `chisqdist`, `uniformdist`, `binomialdist`, `poissondist` and `geodist`. Each has `.pdf(x)`, `.cdf(x)`, `.inversecdf(p)`, `.mean` and `.stdev`. A distribution on its own row is drawn as its density.
+
+## Inference
+
+`ttest(L)` shows a one-sample t-test with its confidence interval. Add `.p` for just the p-value, and `.null(5)` to test against a mean of 5: `ttest(L).null(5).p`. Also available: `ztest`, `zproptest`, `chisqtest` and `chisqgof`, for example `chisqgof([30,20,25,25]).p`.
+
+<Examples section="stats" />

@@ -20,6 +20,7 @@ import { missingBaseCase } from "../lib/expr";
 import { DEFAULT_DOMAIN, DEFAULT_SLIDER, IMAGE_FIELDS, MAX_MATRIX_SIZE, afterField, expression, matrixHalves, newId, newImage, newMatrix, nextInk, resizeMatrix, type ExpressionRow, type FolderRow, type ImageField, type ImageRow, type NoteRow, type ParametricDomain, type Row, type TableRow } from "../state/model";
 import { imageSource } from "../io/saved-graph";
 import { imageFieldId } from "../engine/document";
+import { GUIDE } from "../lib/guide";
 
 
 
@@ -447,7 +448,7 @@ function ExpressionBody({ row, error }: { row: ExpressionRow; error: string | nu
       )}
       {scene?.complexHelp === "height" && !error && !missing.length && (
         <div className="-mt-0.5 mb-1 ml-0.5 text-[13px] italic text-muted">
-          For complex output, <a className="underline hover:text-text" href="guide.html#complex" target="_blank" rel="noopener">choose a real height</a>.
+          For complex output, <a className="underline hover:text-text" href={`${GUIDE}complex/`} target="_blank" rel="noopener">choose a real height</a>.
         </div>
       )}
       {baseCase && (

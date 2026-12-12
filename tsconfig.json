@@ -21,7 +21,7 @@
   },
   "include": [
     "src",
-    "dev"
+    "tests/harness"
   ],
   "references": [
     {

@@ -1,0 +1,39 @@
+---
+title: Variables, functions & sliders
+description: Sliders, functions, actions and clickable points.
+---
+import Examples from '../../components/Examples.astro';
+
+## Sliders
+
+A row such as `a=1.5` becomes a **slider**. Drag it, and everything that uses `a` updates. Type `y=ax` underneath and watch the line turn as you slide.
+
+- Click the numbers under a slider to change its minimum, step and maximum.
+- The play button sweeps the slider through its range and loops. Select several sliders first (see [Selecting rows](../organize/#selecting-rows)) and play one to move them together.
+- When a row uses a letter that has no value yet, as in `y=mx+b`, Locus offers **add slider: m b** buttons below it.
+- To keep a number as a plain constant, open the row's style menu and choose **Keep as a constant**.
+
+## Functions
+
+Define a function once and use it anywhere. With `f(x)=x^3-x` in one row, `f(2)` in another shows 6, and `f'(2)` shows the derivative there, 11. Definitions can appear in any order, and can refer to each other.
+
+`with` substitutes a value just for one row: `x^2+1 with x=3` gives 10.
+
+A recursive definition such as `f(n)=f(n-1)+2` shows an **Add base case** button that adds `f(1)=1` below it, ready to change.
+
+## Actions
+
+A row with an arrow, such as `a->a+1`, is an **action**. It gets a **Run** button; each press updates `a` (here, adds 1).
+
+Give an action a name by writing it as a definition: `I=a->a+2`. Several updates go in one action, separated by commas (`a->a+1,b->0`), and an action can run another by name. A variable can only be set once per action.
+
+## Clickable points
+
+Any point can run an action when you click it on the graph. Open the point row's style menu and type into **On click**: either the name of an action row (`I`) or an action itself (`a->a+2`). For example, with `a=0`, `I=a->a+2` and `(1,1)` in separate rows, set the point's **On click** to `I`. Each click on the point now adds 2 to `a`, and the whole run is one undo step.
+
+- The pointer becomes a hand over a clickable point. A clickable point runs its action instead of selecting its row; to select it, click its row in the list.
+- Dragging still works for a point whose coordinates are numbers or sliders. Only a click that does not move runs the action.
+- If the action fails (for example an unknown name), the message appears at the bottom of the graph.
+- Clickable points work in the 2D graph.
+
+<Examples section="sliders" />

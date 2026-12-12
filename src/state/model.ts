@@ -4,8 +4,10 @@ import type { LineStyle } from "../lib/types";
 /** Shaded-region opacity when a row sets none; the row's line opacity does not scale it. */
 export const DEFAULT_INEQUALITY_FILL = 0.22;
 export const DEFAULT_POLYGON_FILL = 0.18;
-export const INKS = ["oxblood", "prussian", "ochre", "forest", "ink", "plum"] as const;
+export const INKS = ["prussian", "ochre", "forest", "oxblood", "plum", "ink"] as const;
 export type Ink = (typeof INKS)[number];
+/** What each ink is called in the interface. */
+export const INK_NAMES: Record<Ink, string> = { prussian: "Blue", ochre: "Orange", forest: "Green", oxblood: "Red", plum: "Purple", ink: "Black" };
 export type Color = Ink | `#${string}`;
 
 export type SliderBounds = { min: number; max: number; step: number };
@@ -254,7 +256,9 @@ export const DEFAULT_CAMERA: Camera3D = { azimuth: -0.75, elevation: 0.5, zoom: 
 let counter = 0;
 export const newId = (prefix = "r") => `${prefix}${Date.now().toString(36)}${(counter++).toString(36)}`;
 
-const CYCLE: Ink[] = ["oxblood", "prussian", "forest", "ochre", "plum", "ink"];
+// Ink names are stored in saved graphs, so they keep their original names; the theme
+// maps them to blue, orange, green, red, purple and black, the usual order in paper figures.
+const CYCLE: Ink[] = ["prussian", "ochre", "forest", "oxblood", "plum", "ink"];
 export const nextInk = (rows: Row[]): Ink => CYCLE[rows.filter((r) => r.kind !== "note" && r.kind !== "folder").length % CYCLE.length];
 
 /** A new image 10 units wide at the origin, keeping the picture's aspect ratio (height / width). */

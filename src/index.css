@@ -2,7 +2,7 @@
 @import "./mathfield/editor.css";
 @import "./mobile.css";
 /* The palette. Swap for ./themes/classic.css to restore the original cream-paper theme. */
-@import "./themes/catppuccin.css";
+@import "./themes/standard.css";
 
 @theme inline {
   --font-serif: "Latin Modern", serif;

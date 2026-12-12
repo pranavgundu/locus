@@ -1,6 +1,6 @@
 # Locus engine reference
 
-This is the detailed reference for the calculation engine: syntax, the JSON API and numerical behavior. For a friendlier introduction to using the calculator, read the [user guide](../guide.html) (the **?** button in the toolbar). The examples work in the expression editor and through the JSON API.
+This is the detailed reference for the calculation engine: syntax, the JSON API and numerical behavior. For a friendlier introduction to using the calculator, read the [user guide](../site/src/content/docs/) (the **?** button in the toolbar). The examples work in the expression editor and through the JSON API.
 
 ## Requests and definitions
 

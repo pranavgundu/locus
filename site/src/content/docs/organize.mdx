@@ -1,0 +1,33 @@
+---
+title: Styling & organizing
+description: Colors and line styles, notes, folders, images, tickers and selecting rows.
+---
+import Examples from '../../components/Examples.astro';
+
+## Color and style
+
+Click a row's number to open its style menu. There you can choose its color, a solid, dashed or dotted line, thickness and opacity, the fill opacity of a shaded region, add a point label, or hide it from the graph. Point labels accept templates: `({x:.2f}, {y:.2f})` shows each point's coordinates to two decimals, and `{n}` numbers them.
+
+- **Points:** eight marks (dot, open, cross, square, plus, triangle, diamond, star), a size, an outline, and joining a list of points with a line.
+- **Labels:** place a label on any side of its point, change its size and angle, or show it only while the pointer is over the point.
+- **Color field:** an expression in `x`, `y` and `z` that colors the graph point by point, such as `rgb(255*abs(sin(x)),40,200)`.
+- **Sliders:** playback speed (0.05× to 20×), and what happens at the end: loop, bounce back, stop, or keep going.
+
+## Notes and folders
+
+The **+** at the bottom of the list adds a **note** (plain text, for explanations) or a **folder** (to group rows). Click a folder's arrow to collapse it.
+
+## Images and tickers
+
+The same **+** menu adds an **image**: a picture placed on the 2D graph, 10 units wide at the origin. Its center, width, height, angle and opacity are fields you can type into, and they can use sliders, so a picture can move or fade.
+
+It also adds a **ticker**: an action such as `a->a+1` that runs over and over while its play button is on, no sooner than its interval in milliseconds. A graph has one ticker, and it always opens paused.
+
+## Selecting rows
+
+- Drag a row's number to move it, or several selected rows at once.
+- <kbd>Shift</kbd>-click row numbers to select a range; <kbd>⌘</kbd>-click (<kbd>Ctrl</kbd>-click on Windows and Linux) to add or remove one.
+- With rows selected, the style menu changes them all, and <kbd>Delete</kbd> removes them.
+- Drag the divider between the list and the graph to make the list wider.
+
+<Examples section="organize" />

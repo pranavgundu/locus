@@ -1,0 +1,22 @@
+---
+title: Graphing
+description: Anything with x and y and a relation between them is drawn.
+---
+import Examples from '../../components/Examples.astro';
+
+Anything with `x` and `y` and a relation between them is drawn.
+
+| Type | Draws |
+| --- | --- |
+| `y=x^2` | A function of x. |
+| `x=y^2` | A function of y, opening sideways. |
+| `x^2+y^2=16` | Any equation in x and y, here a circle of radius 4. |
+| `y<x^2` | An inequality, shaded. Strict inequalities draw a dashed boundary. |
+| `y=2x{0<x<2}` | A restriction in braces: only the part where 0 &lt; x &lt; 2. |
+| `y={x<0:-x,x}` | A piecewise function: −x when x &lt; 0, otherwise x. |
+| `(1,2)` | A point. |
+| `[(1,1),(2,4),(3,9)]` | A list of points. |
+
+If you type something in both x and y with no relation, such as `x+y`, Locus suggests adding an equals sign.
+
+<Examples section="graphs" />

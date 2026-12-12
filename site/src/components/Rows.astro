@@ -1,0 +1,30 @@
+---
+// One example's rows as an ordered list; folders nest. Rows are drawn by the editor's
+// typesetter when it is available, and otherwise shown as what you would type.
+export type Item =
+	| { kind: 'note'; text: string }
+	| { kind: 'folder'; title: string; rows: Item[] }
+	| { kind: 'table'; text: string }
+	| { kind: 'row'; text: string; html: string | null; notes: string };
+
+interface Props { items: Item[] }
+const { items } = Astro.props;
+---
+
+<ol>
+	{items.map((item) => (
+		<li>
+			{item.kind === 'note' && <><span class="muted">Note: </span>{item.text}</>}
+			{item.kind === 'folder' && <><span class="muted">Folder: </span>{item.title}<Astro.self items={item.rows} /></>}
+			{item.kind === 'table' && item.text}
+			{item.kind === 'row' && (
+				<>
+					{item.html !== null
+						? <span class="mf-field typeset" role="img" aria-label={item.text} title={item.text}><span class="mf-content" set:html={item.html} /></span>
+						: <code>{item.text}</code>}
+					{item.notes && <> <span class="muted">{item.notes}</span></>}
+				</>
+			)}
+		</li>
+	))}
+</ol>

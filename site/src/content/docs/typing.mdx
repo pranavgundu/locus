@@ -1,0 +1,30 @@
+---
+title: Typing math
+description: Locus turns what you type into written mathematics as you go.
+---
+import Examples from '../../components/Examples.astro';
+
+Locus turns what you type into written mathematics as you go. You never type LaTeX or backslashes.
+
+| Type | You get |
+| --- | --- |
+| `^` | An exponent. Keep typing to fill it; an operator such as `+` or <kbd>Tab</kbd> or <kbd>→</kbd> steps back out. |
+| `/` | A fraction, with what you typed before it on top. Use <kbd>→</kbd> to leave the denominator. |
+| `x1` or `x_1` | A subscript, x₁. Digits straight after a letter become its subscript. |
+| `sqrt`, `cbrt`, `nthroot` | Square, cube and nth roots. |
+| `pi`, `theta`, `alpha` … | Greek letters by name. `gamma` stays a word, because `gamma(5)` is the gamma function. |
+| `<=`, `>=` | ≤ and ≥. |
+| `sum`, `prod`, `int` | Σ, ∏ and ∫ with empty bounds to fill in (see [Calculus](../calculus/)). |
+| `sin`, `ln`, `mean` … | Function names are recognised and set upright. |
+
+<kbd>Tab</kbd> moves to the next blank: the next bound of an integral, the other half of a template, or out of an exponent.
+
+## The keypad
+
+The keyboard button at the bottom left of the expression list opens an on-screen keypad. It has a number pad, letters (**ABC**), Greek letters, and a **functions** panel that lists every function by category: trigonometry, calculus, statistics, distributions, inference, lists, matrices, vectors, polar &amp; parametric, number theory, geometry and colors. Keys never steal the cursor, so you can mix the keypad with typing.
+
+:::note
+A few function names contain a typing shortcut: `integral` contains `int`, for instance, so typing it letter by letter produces ∫. Insert those from the functions panel, which always inserts the whole name.
+:::
+
+<Examples section="typing" />

@@ -47,13 +47,16 @@ describe("example gallery", () => {
   });
 
   test("each example has one place in the guide, and every section slot has examples", async () => {
-    const guide = await Bun.file(new URL("../guide.html", import.meta.url)).text();
-    const slots = [...guide.matchAll(/data-examples="([a-z]+)"/g)].map((m) => m[1]);
+    // Each guide page (site/src/content/docs) shows its examples with <Examples section="…" />.
+    const pages = new Bun.Glob("*.mdx").scanSync({ cwd: new URL("../site/src/content/docs/", import.meta.url).pathname, absolute: true });
+    const guide = (await Promise.all([...pages].map((page) => Bun.file(page).text()))).join("\n");
+    const slots = [...guide.matchAll(/<Examples section="([a-z]+)" \/>/g)].map((m) => m[1]);
+    expect(guide).toContain("<Examples gallery />");
     for (const e of EXAMPLES) {
       expect(Boolean(e.group) !== Boolean(e.section)).toBe(true);
       if (e.section) expect(slots).toContain(e.section);
     }
-    for (const slot of slots) expect(guide).toContain(`<section id="${slot}">`);
+    expect(new Set(slots).size).toBe(slots.length);
     for (const slot of slots) expect(EXAMPLES.some((e) => e.section === slot)).toBe(true);
   });
 

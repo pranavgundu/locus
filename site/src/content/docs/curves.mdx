@@ -1,0 +1,30 @@
+---
+title: Parametric & polar curves
+description: Parametric curves, polar curves, and their area, slope and arc length.
+---
+import Examples from '../../components/Examples.astro';
+
+## Parametric curves
+
+Write a point whose coordinates depend on a parameter: `(cos(t),sin(t))`. A bounds field appears inside the row so you can set where t starts and ends. It starts at 0 ≤ t ≤ 1; set the upper bound to `2pi` for the whole circle. Bounds can be numbers, expressions or slider names.
+
+You can also type the bounds yourself: `(cos(t),sin(t)) for 0<=t<=2pi`. To reuse a curve, define it as a function: `P(t)=(t^2,t^3)`, then plot `P(t)` in another row.
+
+## Polar curves
+
+Use `r` and `theta`: `r=1+cos(theta)` draws a cardioid. `polar(2,pi/2)` converts polar coordinates to the point (0, 2), and `polarcoords((3,4))` goes the other way.
+
+To name a polar curve so you can work with it, declare it with `polar(…)` around the left side:
+
+| | |
+| --- | --- |
+| `polar(R(theta))=sin(theta)` | Draws the polar curve r = sin θ and defines R, which you can evaluate, differentiate (`R'(0)`) and integrate. |
+| `R(theta)=sin(theta)` | Without `polar`, this is an ordinary function of θ. It is defined but not drawn. |
+
+## Area, slope and arc length
+
+Type `polararea`, `polarslope` or `polararclength` and the word is replaced by the formula, with blanks for the radius, bounds and angle. The cursor starts in the first blank, and <kbd>Tab</kbd> moves through the rest. For example, polar area with bounds 0 and 2π and radius `1+cos(theta)` gives 3π/2. In degrees mode the formulas include the π/180 conversion.
+
+For parametric curves: `parametricslope(P(t),t) with t=2` gives the tangent slope 3, `parametricarea((t^2,t^3),t,0,1)` gives 0.4, and `arclength((3t,4t),t,0,2)` gives 10.
+
+<Examples section="curves" />

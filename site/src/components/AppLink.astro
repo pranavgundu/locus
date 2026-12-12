@@ -1,0 +1,19 @@
+---
+// In the header where Starlight puts social links: the way back to the calculator.
+import { app } from '../lib/app';
+---
+
+<a class="locus-app-link" href={app}>Open the calculator</a>
+
+<style>
+	.locus-app-link {
+		font-size: var(--sl-text-sm);
+		color: var(--sl-color-white);
+		text-decoration: none;
+		white-space: nowrap;
+		padding: 0.2rem 0.7rem;
+		border: 1px solid var(--sl-color-hairline);
+		border-radius: 6px;
+	}
+	.locus-app-link:hover { background: var(--sl-color-gray-6); }
+</style>

@@ -4,7 +4,7 @@
 //
 // The mark is the rose r = sin 3θ: a locus is the path a point traces under a rule. It writes
 //   docs/brand/logo.svg            the mark on its tile, full bleed
-//   docs/brand/mark.svg            the mark alone, for dark backgrounds
+//   docs/brand/mark.svg            the mark alone, without its tile
 //   docs/banner.png                the README banner (2×)
 //   public/favicon.svg, favicon.ico, apple-touch-icon.png
 //   src-tauri/icons/source.svg     the desktop icon (macOS margins), and every size from it
@@ -20,17 +20,19 @@ import { chromium } from 'playwright';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const at = (...p) => join(root, ...p);
 
-// Catppuccin Mocha, as in the app's dark theme.
-const INK = [[0, '#f5c2e7'], [0.3, '#cba6f7'], [0.68, '#89b4fa'], [1, '#74c7ec']]; // pink, mauve, blue, sapphire
-const TILE = ['#2c3150', '#151827'];
-const TEXT = '#cdd6f4';
+// The app's standard theme: a plot on white, as in a paper figure. The rose is the
+// first curve color (matplotlib's tab10 blue); the tile is the white page with its gray grid.
+const INK = [[0, '#1f77b4'], [1, '#1f77b4']];
+const TILE = ['#ffffff', '#f3f3f3'];
+const TEXT = '#1f1f1f';
+const EDGE = '#d6d6d6';
 
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const mix = (a, b, u) => a.map((v, k) => v + (b[k] - v) * u);
 
 /**
  * The mark in a 1024 box.
- * tile:  draw the rounded tile (otherwise just the mark, for dark backgrounds)
+ * tile:  draw the rounded tile (otherwise just the mark)
  * inset: margin around the tile (the macOS icon grid wants about 100)
  * small: the cut for 16–48 px, with a heavier stroke and no grid
  * round: corner radius as a fraction of the tile (0 for iOS, which rounds icons itself)
@@ -73,8 +75,9 @@ export function mark({ tile = true, inset = 0, small = false, round = 0.225 } = 
     for (let j = 1; j < 8; j++) { const v = inset + size * j / 8; grid.push(`M${v} ${inset}V${inset + size}M${inset} ${v}H${inset + size}`); }
     back = `<g clip-path="url(#tile)">
     <rect x="${inset}" y="${inset}" width="${size}" height="${size}" fill="url(#bg)"/>${small ? '' : `
-    <path d="${grid.join('')}" stroke="${TEXT}" stroke-opacity=".05" stroke-width="${4 * k}"/>
-    <path d="M${inset} ${f(C.y)}H${inset + size}M${C.x} ${inset}V${inset + size}" stroke="${TEXT}" stroke-opacity=".16" stroke-width="${6 * k}"/>`}
+    <path d="${grid.join('')}" stroke="${TEXT}" stroke-opacity=".09" stroke-width="${4 * k}"/>
+    <path d="M${inset} ${f(C.y)}H${inset + size}M${C.x} ${inset}V${inset + size}" stroke="${TEXT}" stroke-opacity=".55" stroke-width="${6 * k}"/>`}
+    <rect x="${inset}" y="${inset}" width="${size}" height="${size}" rx="${f(rx)}" fill="none" stroke="${EDGE}" stroke-width="${(small ? 40 : 16) * k}"/>
   </g>`;
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${S} ${S}">
@@ -112,13 +115,13 @@ function bannerHtml() {
   for (let k = 0; k < 5; k++) curves.push({ d: path(t => [t, 70 + k * 8 - (14 + k * 4) * Math.sin((t - 700) / (50 + k * 8))], 640, W, 800), c: 'url(#g2)', w: 1.1, o: 0.12 + k * 0.05 });
   const art = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
 <defs>
-  <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f5c2e7"/><stop offset=".5" stop-color="#cba6f7"/><stop offset="1" stop-color="#89b4fa"/></linearGradient>
-  <linearGradient id="g2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#89b4fa" stop-opacity="0"/><stop offset=".35" stop-color="#89b4fa"/><stop offset="1" stop-color="#74c7ec"/></linearGradient>
-  <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse" x="10" y="5"><path d="M40 0H0V40" fill="none" stroke="${TEXT}" stroke-opacity=".06"/></pattern>
-  <pattern id="minor" width="8" height="8" patternUnits="userSpaceOnUse" x="10" y="5"><path d="M8 0H0V8" fill="none" stroke="${TEXT}" stroke-opacity=".025"/></pattern>
+  <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f77b4"/><stop offset="1" stop-color="#1f77b4"/></linearGradient>
+  <linearGradient id="g2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff7f0e" stop-opacity="0"/><stop offset=".35" stop-color="#ff7f0e"/><stop offset="1" stop-color="#ff7f0e"/></linearGradient>
+  <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse" x="10" y="5"><path d="M40 0H0V40" fill="none" stroke="${TEXT}" stroke-opacity=".10"/></pattern>
+  <pattern id="minor" width="8" height="8" patternUnits="userSpaceOnUse" x="10" y="5"><path d="M8 0H0V8" fill="none" stroke="${TEXT}" stroke-opacity=".045"/></pattern>
 </defs>
 <rect width="${W}" height="${H}" fill="url(#minor)"/><rect width="${W}" height="${H}" fill="url(#grid)"/>
-<path d="M0 ${oy + 0.5}H${W}M${ox + 0.5} 0V${H}" stroke="${TEXT}" stroke-opacity=".14"/>
+<path d="M0 ${oy + 0.5}H${W}M${ox + 0.5} 0V${H}" stroke="${TEXT}" stroke-opacity=".6"/>
 ${curves.map(c => `<path d="${c.d}" fill="none" stroke="${c.c}" stroke-width="${c.w}" stroke-opacity="${c.o}" stroke-linejoin="round"/>`).join('\n')}
 </svg>`;
   return { W, H, html: `<!doctype html><html><head><style>
@@ -126,13 +129,13 @@ ${curves.map(c => `<path d="${c.d}" fill="none" stroke="${c.c}" stroke-width="${
 @font-face { font-family: LM; font-style: italic; src: url(${font('lmroman10-italic.woff2')}); }
 html, body { margin: 0; }
 .b { position: relative; width: ${W}px; height: ${H}px; overflow: hidden; border-radius: 22px; font-family: LM, serif; color: ${TEXT};
-  background: radial-gradient(120% 140% at 0% 0%, #2c3150 0%, #1b1f33 55%, #141726 100%); }
+  background: #ffffff; box-shadow: inset 0 0 0 2px ${EDGE}; }
 .art { position: absolute; inset: 0; -webkit-mask-image: linear-gradient(90deg, transparent 50%, #000 75%); mask-image: linear-gradient(90deg, transparent 50%, #000 75%); }
 .lockup { position: absolute; left: 70px; top: 0; bottom: 0; display: flex; align-items: center; gap: 30px; }
 .mark { width: 190px; height: 190px; margin-top: -6px; }
 h1 { margin: 0; font-weight: normal; font-size: 118px; line-height: .9; letter-spacing: -1px; }
-p { margin: 16px 0 0 4px; font-style: italic; font-size: 25px; color: #a6adc8; }
-.tags { display: flex; gap: 34px; margin-top: 12px; font-size: 19px; color: #7f849c; font-style: normal; letter-spacing: .3px; }
+p { margin: 16px 0 0 4px; font-style: italic; font-size: 25px; color: #6b6b6b; }
+.tags { display: flex; gap: 34px; margin-top: 12px; font-size: 19px; color: #8a8a8a; font-style: normal; letter-spacing: .3px; }
 </style></head><body><div class="b">
 <img class="art" src="${dataUrl(art)}">
 <div class="lockup"><img class="mark" src="${dataUrl(mark({ tile: false }))}"><div>
@@ -171,7 +174,7 @@ try {
 
   const logo = mark(), small = mark({ small: true });
   write(at('docs/brand/logo.svg'), logo);
-  write(at('docs/brand/mark.svg'), mark({ tile: false })); // for dark backgrounds
+  write(at('docs/brand/mark.svg'), mark({ tile: false }));
   // Browsers draw an SVG favicon at 16–32 px, so it is the small cut.
   write(at('public/favicon.svg'), small);
   write(at('public/favicon.ico'), ico(await Promise.all([16, 32, 48].map(async size => ({ size, data: await raster(small, size) })))));

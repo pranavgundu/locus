@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && bun run site:build",
+    "site:dev": "bun run --cwd site dev",
+    "site:build": "bun run --cwd site build",
     "preview": "vite preview",
     "tauri": "tauri",
     "wasm": "wasm-pack build crates/wasm --target web --out-dir ../../src/wasm --release --no-pack",

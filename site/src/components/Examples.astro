@@ -1,0 +1,76 @@
+---
+// Example cards, built from the same list the calculator opens with `?example=<id>`
+// (src/guide/examples.ts): a gallery group, or one guide page's own examples ("Try it").
+import { EXAMPLES, GROUPS, type Example, type ExampleRow } from '../../../src/guide/examples';
+import { typeset } from '../lib/typeset';
+import { app, appFiles } from '../lib/app';
+import Rows, { type Item } from './Rows.astro';
+
+interface Props {
+	/** A guide page's examples, shown as smaller cards under "Try it". */
+	section?: string;
+	/** The whole gallery, by group. */
+	gallery?: boolean;
+}
+const { section, gallery } = Astro.props;
+
+const groups: { title: string; examples: Example[] }[] = gallery
+	? GROUPS.map((g) => ({ title: g, examples: EXAMPLES.filter((e) => e.group === g) }))
+	: [{ title: 'Try it', examples: EXAMPLES.filter((e) => e.section === section) }].filter((g) => g.examples.length);
+
+// Typed bounds such as `2\pi b` read as 2πb.
+const plain = (latex: string) => latex.replace(/\\pi/g, 'π').replace(/\s+/g, '');
+const number = (v: number) => (Math.abs(v - 2 * Math.PI) < 1e-4 ? '2π' : Math.abs(v - 4 * Math.PI) < 1e-4 ? '4π' : String(v));
+
+/** The rows in order, with what the style menu or slider needs beside each; folders nest. */
+function items(rows: ExampleRow[]): Item[] {
+	return rows.map((row): Item => {
+		if ('note' in row) return { kind: 'note', text: row.note };
+		if ('rows' in row) return { kind: 'folder', title: row.folderTitle, rows: items(row.rows) };
+		if ('table' in row) return { kind: 'table', text: `A table with columns ${row.table.map((c) => c.latex.replace(/_\{(\w+)\}/, '$1')).join(' and ')} (the example has the data).` };
+		const notes: string[] = [];
+		if (row.slider) notes.push(`slider ${number(row.slider.min)} to ${number(row.slider.max)}`);
+		if (row.domain) notes.push(`bounds ${plain(row.domain.min)} ≤ t ≤ ${plain(row.domain.max)}`);
+		if (row.surfaceDomain) notes.push(`bounds ${plain(row.surfaceDomain.u.min)} ≤ u ≤ ${plain(row.surfaceDomain.u.max)}, ${plain(row.surfaceDomain.v.min)} ≤ v ≤ ${plain(row.surfaceDomain.v.max)}`);
+		if (row.matrix) notes.push(`a ${row.matrix.rows}×${row.matrix.cols} grid: ${row.matrix.cells.map((r) => r.join(', ')).join('; ')}`);
+		if (row.colorField) notes.push(`Color field ${row.colorField}`);
+		if (row.contours) notes.push(`${row.contours} contours`);
+		if (row.verticalContours) notes.push(`${row.verticalContours} vertical lines`);
+		if (row.label) notes.push(`label ${row.label}`);
+		if (row.click) notes.push(`On click ${row.click}`);
+		if (row.lineStyle && row.lineStyle !== 'solid') notes.push(row.lineStyle);
+		if (row.hideLines) notes.push('lines off');
+		if (row.noSlider) notes.push('kept as a constant');
+		return { kind: 'row', text: row.show ?? row.latex, html: typeset(row.latex), notes: notes.join('; ') };
+	});
+}
+---
+
+{groups.map((group) => (
+	<>
+		<h2>{group.title}</h2>
+		<div class:list={['locus-examples', 'not-content', { compact: !gallery }]}>
+			{group.examples.map((example) => {
+				const href = `${app}?example=${example.id}`;
+				return (
+					<article class="locus-example" id={`example-${example.id}`}>
+						<a class="shot" href={href} target="_blank" rel="noopener" title={`Open “${example.title}” in the calculator`}>
+							{['light', 'dark'].map((theme) => (
+								<img class={theme} src={`${appFiles}gallery/${example.id}-${theme}.webp`} alt={`${example.title}, as drawn by Locus`} loading="lazy" width="1280" height="800" />
+							))}
+						</a>
+						<h4>
+							<a href={href} target="_blank" rel="noopener">{example.title}</a>
+							{example.mode === '3d' && <span class="badge">3D</span>}
+						</h4>
+						<p>{example.about}</p>
+						<details>
+							<summary>The expressions</summary>
+							<Rows items={items(example.rows)} />
+						</details>
+					</article>
+				);
+			})}
+		</div>
+	</>
+))}

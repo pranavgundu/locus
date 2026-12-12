@@ -16,9 +16,6 @@ export default defineConfig(() => ({
 
   clearScreen: false,
 
-  // The calculator and its user guide are separate pages.
-  build: { rollupOptions: { input: { main: "index.html", guide: "guide.html" } } },
-
   server: {
     port: 1420,
     strictPort: true,

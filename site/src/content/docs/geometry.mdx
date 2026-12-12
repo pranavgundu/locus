@@ -1,0 +1,13 @@
+---
+title: Geometry
+description: Polygons, segments, circles and other shapes, and moving them.
+---
+import Examples from '../../components/Examples.astro';
+
+`polygon((0,0),(2,0),(1,2))` draws a filled triangle; `segment((0,0),(3,1))` draws a line segment. Also available: `circle`, `line`, `ray`, `arc`, `angle`, `parallel`, `perpendicular`, `intersection`, `area` and `perimeter`. `circle` takes a radius, a point on the circle, or a segment whose length is the radius: `circle((0,0),(3,4))` has radius 5.
+
+Shapes move like points. `P+(2,3)` slides a polygon `P` (or a segment, circle, triangle or sphere), `2P` scales it from the origin, and `M*P` applies a matrix. `translate`, `rotate`, `reflect` and `dilate` do the same with a center or mirror line: `rotate(P,(0,0),pi/2)` turns `P` a quarter turn. The angle follows the radians/degrees setting.
+
+A point written with numbers or slider names, such as `(1,2)` or `(a,2)`, can be dragged on the graph. Its row, or its slider, updates as you drag.
+
+<Examples section="geometry" />

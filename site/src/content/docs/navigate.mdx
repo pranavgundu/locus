@@ -1,0 +1,12 @@
+---
+title: Exploring the graph
+description: Panning, zooming, tracing curves and key points.
+---
+import Examples from '../../components/Examples.astro';
+
+- **Move around:** drag the graph to pan. Scroll or pinch to zoom.
+- **Buttons:** the controls at the top right zoom in and out, reset the view, and zoom to fit your data.
+- **Trace:** hover over a curve to read coordinates along it.
+- **Key points:** click a curve, or select its row, to show its intercepts, turning points and intersections with other curves as grey dots. Hover one for its coordinates, or click to keep its label showing. In radians, coordinates that are multiples of π are written that way, such as (−π, 0) or (π/2, 1). On `y = f(x)` curves the points are solved exactly, so they stay precise however far you zoom out.
+
+<Examples section="navigate" />

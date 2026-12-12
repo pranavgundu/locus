@@ -1,0 +1,15 @@
+---
+title: Matrices & vectors
+description: Matrix grids, matrix functions, transformations and vectors.
+---
+import Examples from '../../components/Examples.astro';
+
+Type `M=matrix` and the word becomes a 2×2 grid of cells. Type into a cell, then use <kbd>Tab</kbd>, <kbd>Enter</kbd> or the arrow keys to move between cells. Drag the grip at the grid's bottom-right corner to add or remove rows and columns (up to 12 each), or click the grip and use the arrow keys; the cells you already filled are kept. Each cell is lightly shaded so the entries stand apart, and cells are math: they may hold expressions such as `1/2` (shown as a fraction), `sqrt(2)`, `2pi` or a slider name. A blank cell is 0. Then `det(M)`, `rref(M)` and `adj(M)` work on it like any other matrix. You can also write a matrix as text:
+
+`M=matrix([[1,2],[3,4]])`. Then `det(M)` gives −2, and `inverse(M)`, `transpose(M)`, `rref(M)`, `rank(M)`, `trace(M)`, `eigenvalues(M)` and `eigenvectors(M)` all work. Matrix results are shown as a grid. As in Desmos, typing `#` and two digits makes a grid of that size: `A=#24` is a 2×4 matrix.
+
+A matrix times a point transforms it: with `M=matrix([[0,-1],[1,0]])`, `M*(1,2)` is `(-2,1)`. A 3×3 matrix does the same for 3D points.
+
+For vectors there are `dot`, `cross`, `distance`, `midpoint` and `speed`.
+
+<Examples section="matrices" />

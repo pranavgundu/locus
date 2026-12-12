@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { DEFAULT_INEQUALITY_FILL, INKS, LABEL_ANCHORS, PLAY_SPEEDS, POINT_SHAPES, type Color, type ExpressionRow, type LabelAnchor, type PlayMode, type PointShape } from "../state/model";
+import { DEFAULT_INEQUALITY_FILL, INK_NAMES, INKS, LABEL_ANCHORS, PLAY_SPEEDS, POINT_SHAPES, type Color, type ExpressionRow, type LabelAnchor, type PlayMode, type PointShape } from "../state/model";
 import { useGraph } from "../state/store";
 import { useScene } from "../engine/scene";
 import { css } from "../graph/colors";
@@ -76,7 +76,7 @@ export function StylePopover({ row, open, onOpenChange, children }: { row: Expre
         {targetCount > 1 && <div className="mb-2 text-[13px] italic text-muted">{targetCount} rows selected</div>}
         <div className="flex gap-2">
           {[...INKS, ...(isCustom ? [row.color] : [])].map((c) => (
-            <button key={c} aria-label={c} onClick={() => apply({ color: c as Color })}
+            <button key={c} aria-label={INK_NAMES[c as keyof typeof INK_NAMES] ?? c} title={INK_NAMES[c as keyof typeof INK_NAMES]} onClick={() => apply({ color: c as Color })}
               className={cn("h-[26px] w-[26px] rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.1)]", row.color === c && "ring-[1.5px] ring-text ring-offset-2 ring-offset-paper")}
               style={{ background: css(c as Color) }} />
           ))}

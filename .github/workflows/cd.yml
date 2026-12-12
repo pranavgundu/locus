@@ -53,7 +53,13 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: |
+          bun install --frozen-lockfile
+          bun install --frozen-lockfile --cwd site
+
+      - name: Configure GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
 
       - name: Build engine WASM
         run: bun run wasm
@@ -68,6 +74,8 @@ jobs:
         run: bun run build
         env:
           LOCUS_BASE: ./
+          # The guide is served at <pages path>/guide/, beside the calculator.
+          LOCUS_SITE_BASE: ${{ steps.pages.outputs.base_path }}/guide
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5

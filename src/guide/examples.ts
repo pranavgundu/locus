@@ -1,4 +1,4 @@
-// Example graphs for the guide (guide.html): the gallery's, grouped by `group`, and smaller
+// Example graphs for the guide (site/, `<Examples />`): the gallery's, grouped by `group`, and smaller
 // ones shown in the guide section named by `section`. The calculator opens any of them when
 // its address ends in `?example=<id>`. Each row's `latex` is exactly what
 // the editor holds; `show` is how the guide writes it (what you would type), when that

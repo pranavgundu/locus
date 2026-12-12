@@ -76,7 +76,7 @@ function liveUI(s: GraphState, rows: Row[]) {
   };
 }
 
-const starter = (): Row[] => [expression("", "oxblood")];
+const starter = (): Row[] => [expression("", "prussian")];
 export const DEFAULT_TITLE = "Untitled graph";
 
 export const useGraph = create<GraphState>()((set, get) => ({

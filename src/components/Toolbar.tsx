@@ -10,6 +10,7 @@ import {
 } from "./ui";
 import { evaluateNumericInput } from "../engine/numeric-input";
 import { parseTickStep } from "../graph/ticks";
+import { GUIDE } from "../lib/guide";
 import { copyLatex as writeLatexToClipboard } from "../io/clipboard";
 import { DEFAULT_PERSPECTIVE, DEFAULT_SETTINGS, GRID_SPACING, validView, type GraphSettings, type View2D } from "../state/model";
 import { setTheme, useTheme } from "../state/theme";
@@ -78,7 +79,7 @@ export function Toolbar() {
           {mobile && <MenuItem onSelect={openGuideWindow}>Guide</MenuItem>}
         </MenuContent>
       </Menu>
-      {!mobile && <Tip label="Guide"><a href="guide.html" target="_blank" rel="noopener" aria-label="Guide" onClick={openGuide}
+      {!mobile && <Tip label="Guide"><a href={GUIDE} target="_blank" rel="noopener" aria-label="Guide" onClick={openGuide}
         className="grid h-8 w-8 place-items-center rounded-md text-muted transition-colors hover:bg-hover hover:text-text"><Icon name="help" /></a></Tip>}
       <input ref={fileInput} type="file" accept={`${GRAPH_FILE_EXTENSION},application/json`} className="hidden" aria-label="Open graph file"
         onChange={(e) => { void openFile(e.target.files?.[0]); e.target.value = ""; }} />
@@ -97,13 +98,13 @@ function openGuide(e: MouseEvent) {
 
 async function openGuideWindow() {
   if (!isTauri()) {
-    window.open("guide.html", "_blank", "noopener");
+    window.open(GUIDE, "_blank", "noopener");
     return;
   }
   const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
   const open = await WebviewWindow.getByLabel("guide");
   if (open) return open.setFocus();
-  new WebviewWindow("guide", { url: "guide.html", title: "Locus Guide", width: 1000, height: 760 });
+  new WebviewWindow("guide", { url: GUIDE, title: "Locus Guide", width: 1000, height: 760 });
 }
 
 const Sep = () => <div className="hidden min-[440px]:block mx-2 h-5 w-px bg-rule" />;

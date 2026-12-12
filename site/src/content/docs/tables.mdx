@@ -1,0 +1,29 @@
+---
+title: Tables & regression
+description: Tables of data, and fitting any model to them with ~.
+---
+import Examples from '../../components/Examples.astro';
+
+Choose **+ → Table** at the bottom of the expression list, or type `table` into an empty row and the row becomes a table. A table starts with columns x₁ and y₁; its points are plotted as you fill it in.
+
+- Cells are math, like the expression list: `1/2` becomes a fraction, and a cell can hold an expression such as `sqrt(2)` or a slider name.
+- Move between cells with <kbd>Tab</kbd>, <kbd>Enter</kbd> or the arrow keys.
+- Paste a block of cells straight from a spreadsheet (up to 2,000 rows and 32 columns).
+- Rename a column by editing its header. Add columns with the + beside the table; hover a column header to remove it, or a row number to delete that row.
+- The dot in a column header shows or hides that column's points.
+
+## Fitting a model
+
+Write a regression with `~`: with lists `x1` and `y1`, the row `y1~mx1+b` fits a line and draws it, and any model works, such as `y1~a e^(kx1)` or `y1~a sin(bx1+c)+d`. **Add regression** under a table puts `y1~` below it with the cursor after the `~`, ready for your model.
+
+Under a regression row you will find the fitted parameters, the fit quality (r for straight lines, R² otherwise, and RMSE), and controls to plot the residuals, switch on log mode, or **Export to expression list** as an ordinary function. To try another model, edit the row. The fitted parameters become variables you can use anywhere. Regressions made from a preset model, such as those in imported Desmos graphs, also get a menu to switch the model or the column.
+
+- Turn on **Drag points** to move a table's points on the graph; the fit updates as you drag.
+- The **Zoom fit** button on the graph frames your data.
+- A restriction after a model keeps a parameter in range: `{1<b<5}`.
+
+:::note
+Models that are not linear in their parameters are fitted numerically and can land on a poor fit. If that happens, restrict the parameters, rescale the data, or rewrite the model in a linear form.
+:::
+
+<Examples section="tables" />

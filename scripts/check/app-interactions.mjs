@@ -234,7 +234,7 @@ try {
   await check('style controls change ink and dash, hide geometry and undo the hide', async () => {
     await fixture([{ id: 'g', latex: 'y=x' }]);
     await page.locator('[data-row="g"] [title="Style, drag to reorder"]').click();
-    await page.getByRole('button', { name: 'prussian', exact: true }).click();
+    await page.getByRole('button', { name: 'Blue', exact: true }).click();
     await page.getByRole('button', { name: 'dotted', exact: true }).click();
     assert.equal((await state()).rows[0].color, 'prussian');
     assert.equal((await state()).rows[0].lineStyle, 'dotted');
@@ -249,8 +249,9 @@ try {
     const style = page.getByRole('button', { name: 'Style expression 1', exact: true });
     await style.focus();
     await page.keyboard.press('Enter');
-    await page.getByRole('button', { name: 'oxblood', exact: true }).waitFor();
-    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'oxblood');
+    // Focus lands on the first swatch.
+    await page.getByRole('button', { name: 'Blue', exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Blue');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Style expression 1');
   });

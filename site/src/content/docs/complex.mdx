@@ -1,0 +1,11 @@
+---
+title: Complex functions in 3D
+description: Drawing a function of a complex variable over the complex plane.
+---
+import Examples from '../../components/Examples.astro';
+
+Type `f(a+bi)=a^2-b^2` and choose **View in 3D**. The complex plane sits at `z=0`. Its **Re** axis shows the real part `a`, and its **Im** axis shows the imaginary part `b`. The vertical `z` axis shows the output. To evaluate a particular input, type `f(3+4i)` on another row. To see a level curve in 2D, switch back and enter `f(x+yi)=1`.
+
+If the output is complex, choose a real value for the height. Enter `z=abs(f(x+yi))` for magnitude, `z=real(f(x+yi))` for the real part, `z=imag(f(x+yi))` for the imaginary part, or `z=arg(f(x+yi))` for the angle.
+
+<Examples section="complex" />
