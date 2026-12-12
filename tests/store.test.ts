@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { DEFAULT_TITLE, useGraph, visibleRows } from "../src/state/store";
-import { DEFAULT_CAMERA, DEFAULT_SETTINGS, DEFAULT_VIEW, expression, type Row } from "../src/state/model";
+import { DEFAULT_CAMERA, DEFAULT_SETTINGS, DEFAULT_VIEW, blockEnd, expression, hiddenFolderIds, type Row } from "../src/state/model";
 
 const original = useGraph.getState();
 const row = (id: string, folder?: string) => expression(`${id}=1`, "ink", { id, folder });
@@ -75,12 +75,12 @@ describe("document history", () => {
 });
 
 describe("folders, selection and focus", () => {
-  test("insertion inherits a folder and leaves folder headers unnested", () => {
+  test("insertion inherits a folder, and a folder added inside a folder nests", () => {
     useGraph.setState({ rows: [folder(), row("a", "f"), row("b")] });
     useGraph.getState().insertRow(row("c"), "a", false);
     expect(useGraph.getState().rows[2].folder).toBe("f");
     useGraph.getState().insertRow(folder("g"), "f", false);
-    expect(useGraph.getState().rows[1].folder).toBeUndefined();
+    expect(useGraph.getState().rows[1].folder).toBe("f");
   });
   test("an expired insertion anchor appends instead of jumping to the top", () => {
     useGraph.getState().insertRow(row("d"), "deleted", false);
@@ -103,6 +103,35 @@ describe("folders, selection and focus", () => {
     expect(ids()).toEqual(["f", "b", "c", "a"]);
     expect(useGraph.getState().rows.at(-1)?.folder).toBeUndefined();
     expect(useGraph.getState().rows[1].folder).toBe("f");
+  });
+  test("nested folders: collapse, hide, delete and move act on everything inside", () => {
+    // f ⊃ { a, g ⊃ { b, h ⊃ { c } } }, then d outside.
+    const nested = (): Row[] => [folder("f"), row("a", "f"), { ...folder("g"), folder: "f" }, row("b", "g"), { ...folder("h"), folder: "g" }, row("c", "h"), row("d")];
+    useGraph.setState({ rows: nested() });
+    useGraph.getState().updateRow("g", { collapsed: true });
+    expect(visibleRows(useGraph.getState().rows).map(r => r.id)).toEqual(["f", "a", "g", "d"]);
+    expect([...hiddenFolderIds([...nested().slice(0, 2), { ...folder("g"), folder: "f", hidden: true }, ...nested().slice(3)])].sort()).toEqual(["g", "h"]);
+    // Moving the middle folder to the end carries both levels and leaves it nested where it was asked.
+    useGraph.setState({ rows: nested() });
+    useGraph.getState().moveRows(["g"], null);
+    expect(ids()).toEqual(["f", "a", "d", "g", "b", "h", "c"]);
+    expect(useGraph.getState().rows.find(r => r.id === "g")?.folder).toBeUndefined();
+    expect(useGraph.getState().rows.find(r => r.id === "h")?.folder).toBe("g");
+    // A folder cannot move into itself or anything inside it.
+    useGraph.setState({ rows: nested(), past: [] });
+    useGraph.getState().moveRows(["f"], "c", "h");
+    expect(ids()).toEqual(nested().map(r => r.id));
+    expect(useGraph.getState().past).toHaveLength(0);
+    // Into another folder: g and all it holds join d's new folder.
+    useGraph.setState({ rows: [...nested(), folder("k")] });
+    useGraph.getState().moveRows(["g"], null, "k");
+    expect(ids()).toEqual(["f", "a", "d", "k", "g", "b", "h", "c"]);
+    expect(useGraph.getState().rows.find(r => r.id === "g")?.folder).toBe("k");
+    expect(blockEnd(useGraph.getState().rows, "k")).toBe("c");
+    // Deleting the outer folder deletes every level.
+    useGraph.setState({ rows: nested() });
+    useGraph.getState().removeRows(["f"]);
+    expect(ids()).toEqual(["d"]);
   });
   test("deleting a folder clears member selection, active editor and focus", () => {
     useGraph.setState({ rows: [folder(), row("a", "f"), row("b")], selection: ["f", "a"], active: "a", focus: { id: "a", atEnd: true, seq: 1 } });
@@ -180,4 +209,13 @@ test("selection excludes collapsed members and cannot duplicate a replacement ID
   expect(useGraph.getState().selection).toEqual(["a", "f", "c"]);
   useGraph.getState().replaceRow("c", expression("c=2", "ink", { id: "c" }));
   expect(useGraph.getState().selection).toEqual(["a", "f", "c"]);
+});
+
+test("a row deep inside a hidden folder is not drawn, but its definition still counts", async () => {
+  const { buildDocument } = await import("../src/engine/document");
+  const rows: Row[] = [{ ...folder("f"), hidden: true }, { ...folder("g"), folder: "f" }, expression("y=x", "ink", { id: "deep", folder: "g" }), expression("y=2x", "ink", { id: "out" })];
+  const doc = buildDocument(rows);
+  expect(doc.styles.get("deep")?.hidden).toBe(true);
+  expect(doc.styles.get("out")?.hidden).toBe(false);
+  expect(doc.expressions.some(e => e.id === "deep")).toBe(true);
 });

@@ -46,7 +46,7 @@ export function recoverSavedGraph(value: unknown): SavedGraph | null {
   if (!rows.every(validRow)) return null;
   const ids = new Set(rows.map((r) => r.id));
   const folders = new Set(rows.filter((r) => r.kind === "folder").map((r) => r.id));
-  if (ids.size !== rows.length || rows.some((r) => r.folder !== undefined && !folders.has(r.folder))) return null;
+  if (ids.size !== rows.length || !soundFolders(rows, folders)) return null;
   const camera = value.camera;
   return {
     title: value.title,
@@ -58,13 +58,27 @@ export function recoverSavedGraph(value: unknown): SavedGraph | null {
   };
 }
 
+/** Every row's folder exists, and folders nest without a loop (a folder inside itself). */
+function soundFolders(rows: Row[], folders: Set<string>): boolean {
+  if (rows.some((r) => r.folder !== undefined && !folders.has(r.folder))) return false;
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return rows.every((r) => {
+    const seen = new Set([r.id]);
+    for (let id = r.folder; id; id = byId.get(id)?.folder) {
+      if (seen.has(id)) return false;
+      seen.add(id);
+    }
+    return true;
+  });
+}
+
 function validRow(v: unknown): v is Row {
   if (!record(v) || !text(v.id) || !v.id || !optional(v.folder, text)) return false;
   switch (v.kind) {
     case "note": return text(v.text);
     case "image": return text(v.src) && imageSource(v.src) && text(v.name) && IMAGE_FIELDS.every(k => text(v[k]))
       && boolean(v.hidden) && optional(v.foreground, boolean);
-    case "folder": return text(v.title) && boolean(v.collapsed) && boolean(v.hidden) && v.folder === undefined;
+    case "folder": return text(v.title) && boolean(v.collapsed) && boolean(v.hidden);
     case "table": return optional(v.hidden, boolean) && Array.isArray(v.columns) && v.columns.every(c => record(c) && text(c.id) && !!c.id && text(c.latex) && color(c.color) && boolean(c.hidden) && Array.isArray(c.values) && c.values.every(text))
       && new Set(v.columns.map(c => c.id)).size === v.columns.length && optional(v.drag, boolean);
     case "expression": {
@@ -97,7 +111,7 @@ export function validSavedGraph(value: unknown): value is SavedGraph {
   if (!record(value) || !text(value.title) || !Array.isArray(value.rows) || !value.rows.length || !value.rows.every(validRow)) return false;
   const ids = new Set(value.rows.map(r => r.id));
   const folders = new Set(value.rows.filter(r => r.kind === "folder").map(r => r.id));
-  if (ids.size !== value.rows.length || value.rows.some(r => r.folder !== undefined && !folders.has(r.folder))) return false;
+  if (ids.size !== value.rows.length || !soundFolders(value.rows, folders)) return false;
   if (!validView(value.view)) return false;
   if (!optional(value.mode, m => m === "2d" || m === "3d")) return false;
   if (!optional(value.camera, c => record(c) && finite(c.azimuth) && finite(c.elevation) && finite(c.zoom) && c.zoom > 0)) return false;

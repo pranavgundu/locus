@@ -17,7 +17,7 @@ import { css } from "../graph/colors";
 import { sliderDisplay, validSliderBounds } from "../state/sliders";
 import type { Regression, SceneRow } from "../lib/types";
 import { missingBaseCase } from "../lib/expr";
-import { DEFAULT_DOMAIN, DEFAULT_SLIDER, IMAGE_FIELDS, MAX_MATRIX_SIZE, afterField, expression, matrixHalves, newId, newImage, newMatrix, nextInk, resizeMatrix, type ExpressionRow, type FolderRow, type ImageField, type ImageRow, type NoteRow, type ParametricDomain, type Row, type TableRow } from "../state/model";
+import { DEFAULT_DOMAIN, DEFAULT_SLIDER, IMAGE_FIELDS, MAX_MATRIX_SIZE, afterField, expression, matrixHalves, newId, newImage, newMatrix, nextInk, resizeMatrix, subtreeIds, type ExpressionRow, type FolderRow, type ImageField, type ImageRow, type NoteRow, type ParametricDomain, type Row, type TableRow } from "../state/model";
 import { imageSource } from "../io/saved-graph";
 import { imageFieldId } from "../engine/document";
 import { GUIDE } from "../lib/guide";
@@ -60,11 +60,12 @@ export function ExpressionList() {
       d.active = true;
       document.body.style.cursor = "grabbing";
       const allRows = useGraph.getState().rows;
-      const draggingFolder = d.ids.some((id) => allRows.find((r) => r.id === id)?.kind === "folder");
+      // What moves: the dragged rows and everything inside the dragged folders.
+      const moving = subtreeIds(allRows, d.ids);
       const over = (document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-row]") as HTMLElement | null);
       const overRow = over && allRows.find((r) => r.id === over.dataset.row);
-      if (overRow?.kind === "folder" && !draggingFolder) {
-        // Dropping anywhere on a folder header moves the row into that folder.
+      if (overRow?.kind === "folder" && !moving.has(overRow.id)) {
+        // Dropping anywhere on a folder header moves the rows into that folder; folders nest.
         const idx = allRows.findIndex((r) => r.id === overRow.id);
         const next = allRows[idx + 1];
         dropRef.current = { before: next?.id ?? null, folder: overRow.id };
@@ -72,7 +73,8 @@ export function ExpressionList() {
         const els = [...list.current!.querySelectorAll<HTMLElement>("[data-row]")];
         const target = els.find((el) => { const r = el.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
         const row = target && allRows.find((r) => r.id === target.dataset.row);
-        dropRef.current = { before: row?.id ?? null, folder: row?.kind === "folder" ? undefined : row?.folder };
+        // Before a row is beside it, in the same folder; a folder cannot go inside itself.
+        dropRef.current = row && moving.has(row.id) ? null : { before: row?.id ?? null, folder: row?.folder };
       }
       setDrop(dropRef.current);
     };
@@ -258,7 +260,12 @@ const RowBody = memo(function RowBody({ row, number, styleOpen, setStyleOpen: se
   });
   const color = row.kind === "expression" ? row.color : row.kind === "table" ? row.columns[1]?.color : undefined;
   const hidden = (row.kind === "expression" || row.kind === "table") && row.hidden;
-  const indent = !!row.folder;
+  // How many folders the row is inside; each level indents it a step.
+  const depth = useGraph((s) => {
+    let d = 0;
+    for (let id = row.folder; id && d < 32; d++) id = s.rows.find((r) => r.id === id)?.folder;
+    return d;
+  });
 
   const activate = (e: React.MouseEvent) => {
     const s = useGraph.getState();
@@ -286,7 +293,8 @@ const RowBody = memo(function RowBody({ row, number, styleOpen, setStyleOpen: se
   );
 
   return (
-    <div className={cn("group flex border-b border-rule-2 hover:bg-hover", selected && "bg-[color-mix(in_srgb,var(--highlight)_6%,transparent)] hover:bg-[color-mix(in_srgb,var(--highlight)_8%,transparent)]", indent && "pl-3")}>
+    <div className={cn("group flex border-b border-rule-2 hover:bg-hover", selected && "bg-[color-mix(in_srgb,var(--highlight)_6%,transparent)] hover:bg-[color-mix(in_srgb,var(--highlight)_8%,transparent)]")}
+      style={depth ? { paddingLeft: Math.min(depth, 8) * 12 } : undefined}>
       {row.kind === "expression" ? <StylePopover row={row} open={styleOpen} onOpenChange={setStyleOpen}>{gutter}</StylePopover> : gutter}
       <div className="min-w-0 flex-1 py-1.5 pl-3 pr-2">
         {row.kind === "expression" && <ExpressionBody row={row} error={error} />}

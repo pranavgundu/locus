@@ -60,6 +60,8 @@ const corruptRows: unknown[] = [
   { ...doc().rows[0], folder: "missing" },
   { id: "a", kind: "note", text: null },
   { id: "a", kind: "folder", title: "F", collapsed: "yes", hidden: false },
+  // A folder inside itself.
+  { id: "a", kind: "folder", title: "F", collapsed: false, hidden: false, folder: "a" },
   { id: "a", kind: "table", columns: null },
   { id: "a", kind: "table", columns: [{ id: "c", latex: "x_1", values: [null], hidden: false, color: "ink" }] },
 ];

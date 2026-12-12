@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import {
-  DEFAULT_CAMERA, DEFAULT_SETTINGS, DEFAULT_VIEW, containAspect, expression, fieldRowId, nextInk, squareUnits, validView,
+  DEFAULT_CAMERA, DEFAULT_SETTINGS, DEFAULT_VIEW, containAspect, expression, fieldRowId, nextInk, squareUnits, subtreeIds, validView,
   type Camera3D, type GraphSettings, type Row, type View2D,
 } from "./model";
 
@@ -129,9 +129,9 @@ export const useGraph = create<GraphState>()((set, get) => ({
       const index = after === null ? -1 : rows.findIndex((r) => r.id === after);
       const at = index < 0 ? rows.length : index + 1;
       const anchor = after === null ? undefined : rows.find((r) => r.id === after);
-      // A row added after a folder header or a folder member joins that folder.
+      // A row added after a folder header or a folder member joins that folder; folders nest.
       const folder = anchor?.kind === "folder" ? anchor.id : anchor?.folder;
-      rows.splice(at, 0, row.kind === "folder" ? row : { ...row, folder: row.folder ?? folder });
+      rows.splice(at, 0, { ...row, folder: row.folder ?? folder });
       return { rows };
     });
     if (focus) get().focusRow(row.id);
@@ -139,17 +139,17 @@ export const useGraph = create<GraphState>()((set, get) => ({
   replaceRow(id, row) {
     if (!get().rows.some(r => r.id === id)) return;
     const wasSelected = get().selection.includes(id);
-    get().commit((s) => ({ rows: s.rows.map((r) => (r.id === id ? (row.kind === "folder" ? row : { ...row, folder: r.folder }) : r)) }));
+    get().commit((s) => ({ rows: s.rows.map((r) => (r.id === id ? { ...row, folder: r.folder } : r)) }));
     if (wasSelected && id !== row.id && visibleRows(get().rows).some(r => r.id === row.id)) {
       set((s) => ({ selection: [...new Set([...s.selection, row.id])] }));
     }
     get().focusRow(row.id);
   },
   removeRows(ids) {
-    const drop = new Set(ids);
+    let drop = new Set(ids);
     get().commit((s) => {
-      // Deleting a folder deletes its contents too, as in Desmos.
-      for (const r of s.rows) if (r.folder && drop.has(r.folder)) drop.add(r.id);
+      // Deleting a folder deletes its contents too, at any depth, as in Desmos.
+      drop = subtreeIds(s.rows, ids);
       // A regression's plotted residuals have no meaning without it.
       for (const r of s.rows) if (drop.has(r.id) && r.kind === "expression" && r.regression?.residualsRow) drop.add(r.regression.residualsRow);
       let rows = s.rows.filter((r) => !drop.has(r.id));
@@ -160,11 +160,11 @@ export const useGraph = create<GraphState>()((set, get) => ({
   },
   moveRows(ids, before, folder) {
     get().commit((s) => {
-      const moving = new Set(ids);
-      for (const r of s.rows) if (r.folder && moving.has(r.folder)) moving.add(r.id);
-      if (before !== null && moving.has(before)) return {};
+      // A folder moves with everything inside it, and cannot move into itself.
+      const moving = subtreeIds(s.rows, ids);
+      if ((before !== null && moving.has(before)) || (folder !== undefined && moving.has(folder))) return {};
       const picked = s.rows.filter((r) => moving.has(r.id))
-        .map((r) => (ids.includes(r.id) && r.kind !== "folder" && !(r.folder && moving.has(r.folder)) && r.folder !== folder ? ({ ...r, folder } as Row) : r));
+        .map((r) => (ids.includes(r.id) && !(r.folder && moving.has(r.folder)) && r.folder !== folder ? ({ ...r, folder } as Row) : r));
       const rest = s.rows.filter((r) => !moving.has(r.id));
       const index = before === null ? -1 : rest.findIndex((r) => r.id === before);
       const at = index < 0 ? rest.length : index;
@@ -229,8 +229,8 @@ export const useGraph = create<GraphState>()((set, get) => ({
   },
 }));
 
-/** Rows visible in the list: members of collapsed folders are skipped. */
+/** Rows visible in the list: whatever is inside a collapsed folder, at any depth, is skipped. */
 export function visibleRows(rows: Row[]): Row[] {
-  const collapsed = new Set(rows.filter((r) => r.kind === "folder" && r.collapsed).map((r) => r.id));
-  return rows.filter((r) => !r.folder || !collapsed.has(r.folder));
+  const inside = subtreeIds(rows, rows.flatMap((r) => (r.kind === "folder" && r.collapsed ? [r.id] : [])));
+  return rows.filter((r) => !r.folder || !inside.has(r.folder));
 }

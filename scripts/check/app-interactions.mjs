@@ -216,6 +216,40 @@ try {
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     assert.deepEqual((await state()).rows.map(r => r.id), ['f', 'a', 'g']);
   });
+  await check('a folder dragged onto another folder nests, indents, collapses and hides with it', async () => {
+    await fixture([
+      { id: 'outer', kind: 'folder', title: 'Outer', collapsed: false, hidden: false },
+      { id: 'o1', latex: 'y=x', folder: 'outer' },
+      { id: 'inner', kind: 'folder', title: 'Inner', collapsed: false, hidden: false },
+      { id: 'i1', latex: 'y=2x', folder: 'inner' },
+    ]);
+    const box = async id => (await page.locator(`[data-row="${id}"]`).boundingBox());
+    const from = await page.locator('[data-row="inner"] .expression-gutter').boundingBox(), to = await box('outer');
+    await page.mouse.move(from.x + from.width / 2, from.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 60, to.y + to.height / 2, { steps: 8 });
+    await page.mouse.up();
+    let rows = (await state()).rows;
+    assert.deepEqual(rows.map(r => [r.id, r.folder ?? null]), [['outer', null], ['inner', 'outer'], ['i1', 'inner'], ['o1', 'outer']]);
+    // One step of indent per level.
+    const pad = id => page.locator(`[data-row="${id}"] > div`).first().evaluate(el => parseFloat(getComputedStyle(el).paddingLeft));
+    assert.deepEqual([await pad('outer'), await pad('inner'), await pad('i1')], [0, 12, 24]);
+    // Collapsing the outer folder hides both levels from the list; hiding it stops both drawing.
+    await page.getByRole('button', { name: 'Collapse folder Outer', exact: true }).click();
+    assert.equal(await page.locator('[data-row="i1"]').count(), 0);
+    await page.getByRole('button', { name: 'Expand folder Outer', exact: true }).click();
+    await page.locator('[data-row="outer"]').getByRole('button', { name: 'Hide folder', exact: true }).click();
+    await page.waitForFunction(() => window.__audit.useScene.getState().result?.doc.styles.get('i1')?.hidden);
+    // A folder cannot be dropped into its own inner folder.
+    const outer = await page.locator('[data-row="outer"] .expression-gutter').boundingBox(), into = await box('inner');
+    await page.mouse.move(outer.x + outer.width / 2, outer.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(into.x + 60, into.y + into.height / 2, { steps: 8 });
+    await page.mouse.up();
+    rows = (await state()).rows;
+    assert.equal(rows.find(r => r.id === 'outer').folder, undefined);
+    assert.equal(rows.find(r => r.id === 'inner').folder, 'outer');
+  });
   await check('a new folder takes its title and Enter starts expressions inside it', async () => {
     await fixture([{ id: 'g', latex: 'y=x' }]);
     await page.getByRole('button', { name: 'Add an expression, note, folder, table, image or ticker', exact: true }).click();

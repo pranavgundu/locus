@@ -88,7 +88,7 @@ try {
     assert.equal((await graph()).rows[3].kind, 'table');
   });
 
-  await check('a new folder from inside a folder goes after that folder, not into it', async () => {
+  await check('a new folder from inside a folder nests in it, after the current row', async () => {
     await fixture([
       { id: 'f', kind: 'folder', title: 'F', collapsed: false, hidden: false },
       { id: 'a', latex: 'a=1', folder: 'f' }, { id: 'b', latex: 'b=2', folder: 'f' }, { id: 'c', latex: 'c=3' },
@@ -96,9 +96,10 @@ try {
     await edit('a');
     await page.keyboard.press(`${K.app}+f`);
     const rows = (await graph()).rows;
-    assert.deepEqual(rows.slice(0, 3).map(r => r.id), ['f', 'a', 'b']);
-    assert.equal(rows[3].kind, 'folder');
-    assert.equal(rows[4].id, 'c');
+    assert.deepEqual(rows.map(r => r.id).filter(id => ['f', 'a', 'b', 'c'].includes(id)), ['f', 'a', 'b', 'c']);
+    assert.equal(rows[2].kind, 'folder');
+    assert.equal(rows[2].folder, 'f');
+    assert.equal(rows[3].id, 'b');
   });
 
   await check('duplicate, hide and delete act on the row being edited, each one undo step', async () => {

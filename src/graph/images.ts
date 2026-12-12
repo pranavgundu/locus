@@ -1,5 +1,6 @@
 import { imageFieldId } from "../engine/document";
 import type { ImageField, ImageRow, Row } from "../state/model";
+import { hiddenFolderIds } from "../state/model";
 import type { SceneRow, Value } from "../lib/types";
 
 /** Where an image row sits, in graph units: center, signed size (negative mirrors), angle in
@@ -11,7 +12,7 @@ const number = (v: Value | null | undefined) => v?.type === "number" && Number.i
 /** Placement of every shown image, from the engine's values of its fields. An empty field
  *  takes the Desmos default; a field that is undefined (or still evaluating) hides the image. */
 export function imagePlacements(rows: Row[], scene: Map<string, SceneRow> | undefined, degrees: boolean): ImagePlacement[] {
-  const hiddenFolders = new Set(rows.flatMap((r) => r.kind === "folder" && r.hidden ? [r.id] : []));
+  const hiddenFolders = hiddenFolderIds(rows);
   return rows.flatMap((row) => {
     if (row.kind !== "image" || row.hidden || !row.src || (row.folder && hiddenFolders.has(row.folder))) return [];
     const value = (field: ImageField) => row[field].trim() ? scene?.get(imageFieldId(row.id, field))?.value ?? undefined : null;

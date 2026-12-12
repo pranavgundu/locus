@@ -1,5 +1,5 @@
 import type { Color, ExpressionRow, ImageField, ImageRow, MatrixGrid, ParametricDomain, Row, TableRow } from "../state/model";
-import { IMAGE_FIELDS } from "../state/model";
+import { IMAGE_FIELDS, hiddenFolderIds } from "../state/model";
 
 export type EngineExpression = { id: string; source: string; disabled?: boolean };
 
@@ -60,10 +60,8 @@ function namedDistribution(latex: string): string | null {
   return null;
 }
 
-/** Folder visibility hides members without removing their definitions. */
-function hiddenFolders(rows: Row[]) {
-  return new Set(rows.filter((r) => r.kind === "folder" && r.hidden).map((r) => r.id));
-}
+/** Folder visibility hides members, at any depth, without removing their definitions. */
+const hiddenFolders = hiddenFolderIds;
 
 function tableExpressions(t: TableRow, hidden: boolean, out: BuiltDocument) {
   const [first, ...rest] = t.columns;

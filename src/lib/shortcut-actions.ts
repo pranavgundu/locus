@@ -1,6 +1,6 @@
 /** What each app-wide shortcut in src/lib/shortcuts.ts does. */
 import { useGraph, visibleRows } from "../state/store";
-import { expression, fieldRowId, newId, nextInk, type Row } from "../state/model";
+import { blockEnd, expression, fieldRowId, newId, nextInk, subtreeIds, type Row } from "../state/model";
 import { newTable } from "./table";
 import { saveGraphFile } from "../io/graph-file";
 import { setTheme } from "../state/theme";
@@ -18,24 +18,11 @@ export function currentRowId(): string | undefined {
 const rowsNow = () => useGraph.getState().rows;
 const current = () => { const id = currentRowId(); return id ? rowsNow().find((r) => r.id === id) : undefined; };
 
-/** The last row of a folder's block (its header or last member), or the row itself. */
-function blockEnd(rows: Row[], row: Row): string {
-  const folder = row.kind === "folder" ? row.id : undefined;
-  if (!folder) return row.id;
-  return rows.findLast((r) => r.id === folder || r.folder === folder)!.id;
-}
-
-/** New rows go after the current one; a folder goes after the whole folder it would land in. */
+/** New rows, folders included, go after the current one and into its folder. */
 function add(make: (rows: Row[]) => Row) {
   const s = useGraph.getState();
   const row = make(s.rows);
-  const at = current();
-  let after: string | null = at?.id ?? null;
-  if (at && row.kind === "folder") {
-    const owner = at.kind === "folder" ? at : s.rows.find((r) => r.id === at.folder);
-    after = owner ? blockEnd(s.rows, owner) : at.id;
-  }
-  s.insertRow(row, after);
+  s.insertRow(row, current()?.id ?? null);
   return row;
 }
 
@@ -46,7 +33,7 @@ function copyRow(row: Row, folder?: string): Row {
   switch (row.kind) {
     case "table": return { ...row, id, folder, columns: row.columns.map((c) => ({ ...c, id: newId("c") })) };
     case "expression": return { ...row, id, folder, ...(row.regression && { regression: { ...row.regression, residualsRow: undefined } }), playing: false };
-    default: return { ...row, id, ...(row.kind !== "folder" && { folder }) } as Row;
+    default: return { ...row, id, folder } as Row;
   }
 }
 
@@ -54,12 +41,15 @@ function duplicate() {
   const s = useGraph.getState();
   const row = current();
   if (!row) return;
-  const copies: Row[] = [];
-  if (row.kind === "folder") {
-    const header = copyRow(row);
-    copies.push(header, ...s.rows.filter((r) => r.folder === row.id).map((r) => copyRow(r, header.id)));
-  } else copies.push(copyRow(row, row.folder));
-  const end = blockEnd(s.rows, row);
+  // A folder is copied with everything inside it, nested folders getting new ids too.
+  const inside = subtreeIds(s.rows, [row.id]);
+  const ids = new Map<string, string>();
+  const copies = s.rows.filter((r) => inside.has(r.id)).map((r) => {
+    const copy = copyRow(r, r.id === row.id ? row.folder : ids.get(r.folder!) ?? r.folder);
+    ids.set(r.id, copy.id);
+    return copy;
+  });
+  const end = blockEnd(s.rows, row.id);
   s.commit((d) => {
     const rows = [...d.rows];
     rows.splice(rows.findIndex((r) => r.id === end) + 1, 0, ...copies);
@@ -73,7 +63,8 @@ function remove() {
   const s = useGraph.getState();
   const row = current();
   if (!row) return;
-  const shown = visibleRows(s.rows).filter((r) => r.id !== row.id && r.folder !== row.id);
+  const gone = subtreeIds(s.rows, [row.id]);
+  const shown = visibleRows(s.rows).filter((r) => !gone.has(r.id));
   const i = visibleRows(s.rows).findIndex((r) => r.id === row.id);
   const next = shown[Math.min(i, shown.length - 1)];
   s.removeRows([row.id]);
@@ -104,7 +95,7 @@ function move(dir: -1 | 1) {
   const focused = document.activeElement;
   if (dir < 0 && i > 0) s.moveRows([row.id], siblings[i - 1].id, row.folder);
   else if (dir > 0 && i + 1 < siblings.length) {
-    const end = blockEnd(s.rows, siblings[i + 1]);
+    const end = blockEnd(s.rows, siblings[i + 1].id);
     const j = s.rows.findIndex((r) => r.id === end);
     s.moveRows([row.id], s.rows[j + 1]?.id ?? null, row.folder);
   } else return;

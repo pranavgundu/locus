@@ -164,6 +164,43 @@ export const IMAGE_FIELDS = ["center", "width", "height", "angle", "opacity"] as
 export type ImageField = (typeof IMAGE_FIELDS)[number];
 export type Row = ExpressionRow | NoteRow | FolderRow | TableRow | ImageRow;
 
+/*
+ * Folders nest. A row's `folder` is the folder it sits in directly, and a folder's own `folder`
+ * is the folder around it. In the row list a folder header comes first and everything inside
+ * it, at any depth, follows it as one unbroken block.
+ */
+
+/** The folders around a row, innermost first. A damaged save that loops stops at the loop. */
+export function folderPath(rows: Row[] | Map<string, Row>, row: Row): string[] {
+  const byId = rows instanceof Map ? rows : new Map(rows.map((r) => [r.id, r]));
+  const path: string[] = [];
+  for (let id = row.folder; id && !path.includes(id) && id !== row.id; id = byId.get(id)?.folder) path.push(id);
+  return path;
+}
+
+/** The ids of a row and, if it is a folder, of everything inside it. */
+export function subtreeIds(rows: Row[], ids: Iterable<string>): Set<string> {
+  const out = new Set(ids);
+  // Members follow their folders, but a fixpoint does not depend on it.
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const r of rows) if (r.folder && out.has(r.folder) && !out.has(r.id)) { out.add(r.id); grew = true; }
+  }
+  return out;
+}
+
+/** Folders whose contents do not draw: hidden themselves or inside a hidden folder. */
+export function hiddenFolderIds(rows: Row[]): Set<string> {
+  const inside = subtreeIds(rows, rows.flatMap((r) => (r.kind === "folder" && r.hidden ? [r.id] : [])));
+  return new Set(rows.flatMap((r) => (r.kind === "folder" && inside.has(r.id) ? [r.id] : [])));
+}
+
+/** The last row of a row's block: the row itself, or a folder's last row at any depth. */
+export function blockEnd(rows: Row[], id: string): string {
+  const inside = subtreeIds(rows, [id]);
+  return rows.findLast((r) => inside.has(r.id))?.id ?? id;
+}
+
 const AXIS_ARROW_MODES = ["NONE", "POSITIVE", "NEGATIVE", "BOTH"] as const;
 type AxisArrowMode = (typeof AXIS_ARROW_MODES)[number];
 export function isAxisArrowMode(value: unknown): value is AxisArrowMode {
