@@ -1,4 +1,8 @@
-<p align="center"><img src="docs/banner.png" alt="Locus: a graphing calculator for the web and the desktop" width="100%"></p>
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/banner.png">
+  <img src="docs/banner-dark.png" alt="Locus: a graphing calculator for the web and the desktop" width="100%">
+</picture></p>
 
 Locus is a graphing calculator for 2D and 3D that accepts Desmos-style input. It runs in the browser and as a desktop app. A Rust engine does the math; a React and WebGL2 frontend draws it.
 

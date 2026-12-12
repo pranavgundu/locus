@@ -3,10 +3,11 @@
 //   node scripts/tools/brand.mjs
 //
 // The mark is the rose r = sin 3θ: a locus is the path a point traces under a rule. It writes
-//   docs/brand/logo.svg            the mark on its tile, full bleed
-//   docs/brand/mark.svg            the mark alone, without its tile
-//   docs/banner.png                the README banner (2×)
-//   public/favicon.svg, favicon.ico, apple-touch-icon.png
+//   docs/brand/logo.svg            the mark on its tile, full bleed (and logo-dark.svg)
+//   docs/brand/mark.svg            the mark alone, without its tile (and mark-dark.svg)
+//   docs/banner.png                the README banner (2×), and banner-dark.png
+//   public/favicon.svg             the bare mark, following the browser's light or dark scheme
+//   public/favicon.ico, apple-touch-icon.png
 //   src-tauri/icons/source.svg     the desktop icon (macOS margins), and every size from it
 //                                  through `tauri icon`, copying only the files the repo keeps.
 // Needs Playwright Chromium.
@@ -20,12 +21,17 @@ import { chromium } from 'playwright';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const at = (...p) => join(root, ...p);
 
-// The app's standard theme: a plot on white, as in a paper figure. The rose is the
-// first curve color (matplotlib's tab10 blue); the tile is the white page with its gray grid.
-const INK = [[0, '#1f77b4'], [1, '#1f77b4']];
-const TILE = ['#ffffff', '#f3f3f3'];
-const TEXT = '#1f1f1f';
-const EDGE = '#d6d6d6';
+// The app's standard theme (src/themes/standard.css): a plot on white, as in a paper figure.
+// The rose is the first curve color (matplotlib's tab10 blue); the tile is the page with its
+// grid. Dark is the same page in neutral grays, with the hues lifted to read on it.
+export const LIGHT = {
+  ink: [[0, '#1f77b4'], [1, '#1f77b4']], tile: ['#ffffff', '#f3f3f3'],
+  text: '#1f1f1f', muted: '#6b6b6b', faint: '#8a8a8a', edge: '#d6d6d6', page: '#ffffff', second: '#ff7f0e',
+};
+export const DARK = {
+  ink: [[0, '#5ea6e8'], [1, '#5ea6e8']], tile: ['#212121', '#181818'],
+  text: '#e6e6e6', muted: '#9e9e9e', faint: '#7a7a7a', edge: '#363636', page: '#181818', second: '#ffa245',
+};
 
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const mix = (a, b, u) => a.map((v, k) => v + (b[k] - v) * u);
@@ -36,13 +42,17 @@ const mix = (a, b, u) => a.map((v, k) => v + (b[k] - v) * u);
  * inset: margin around the tile (the macOS icon grid wants about 100)
  * small: the cut for 16–48 px, with a heavier stroke and no grid
  * round: corner radius as a fraction of the tile (0 for iOS, which rounds icons itself)
+ * theme: LIGHT or DARK
+ * adapt: also carry a second theme, applied under prefers-color-scheme: dark (a favicon has
+ *        no other way to follow the browser). Its ink must be one solid color.
  */
-export function mark({ tile = true, inset = 0, small = false, round = 0.225 } = {}) {
+export function mark({ tile = true, inset = 0, small = false, round = 0.225, theme = LIGHT, adapt = null } = {}) {
   const S = 1024, size = S - 2 * inset, rx = size * round;
   // Petals reach R/2 above the pole and R below it, so the pole sits R/4 above center.
-  const R = (small ? 440 : 372) * size / S, W = (small ? 92 : 54) * size / S;
+  // Without a tile the small cut has the whole box, so it grows to fill it.
+  const R = (small ? (tile ? 440 : 520) : 372) * size / S, W = (small ? (tile ? 92 : 104) : 54) * size / S;
   const C = { x: 512, y: 512 - R / 4 };
-  const stops = INK.map(([t, c]) => [t, hex(c)]);
+  const stops = theme.ink.map(([t, c]) => [t, hex(c)]);
   const ink = t => {
     let i = 0;
     while (i < stops.length - 2 && t > stops[i + 1][0]) i++;
@@ -75,19 +85,26 @@ export function mark({ tile = true, inset = 0, small = false, round = 0.225 } = 
     for (let j = 1; j < 8; j++) { const v = inset + size * j / 8; grid.push(`M${v} ${inset}V${inset + size}M${inset} ${v}H${inset + size}`); }
     back = `<g clip-path="url(#tile)">
     <rect x="${inset}" y="${inset}" width="${size}" height="${size}" fill="url(#bg)"/>${small ? '' : `
-    <path d="${grid.join('')}" stroke="${TEXT}" stroke-opacity=".09" stroke-width="${4 * k}"/>
-    <path d="M${inset} ${f(C.y)}H${inset + size}M${C.x} ${inset}V${inset + size}" stroke="${TEXT}" stroke-opacity=".55" stroke-width="${6 * k}"/>`}
-    <rect x="${inset}" y="${inset}" width="${size}" height="${size}" rx="${f(rx)}" fill="none" stroke="${EDGE}" stroke-width="${(small ? 40 : 16) * k}"/>
+    <path class="rule" d="${grid.join('')}" stroke="${theme.text}" stroke-opacity=".09" stroke-width="${4 * k}"/>
+    <path class="rule" d="M${inset} ${f(C.y)}H${inset + size}M${C.x} ${inset}V${inset + size}" stroke="${theme.text}" stroke-opacity=".55" stroke-width="${6 * k}"/>`}
+    <rect class="edge" x="${inset}" y="${inset}" width="${size}" height="${size}" rx="${f(rx)}" fill="none" stroke="${theme.edge}" stroke-width="${(small ? 40 : 16) * k}"/>
   </g>`;
   }
+  // CSS outranks presentation attributes, so the media query repaints the whole mark.
+  const style = adapt ? `
+  <style>@media (prefers-color-scheme: dark) {${tile ? `
+    #bg stop:first-child { stop-color: ${adapt.tile[0]} } #bg stop:last-child { stop-color: ${adapt.tile[1]} }
+    .rule { stroke: ${adapt.text} } .edge { stroke: ${adapt.edge} }` : ''}
+    .ink path { stroke: ${adapt.ink[0][1]} }
+  }</style>` : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${S} ${S}">
-  <!-- Generated by scripts/tools/brand.mjs: the rose r = sin 3θ. -->
+  <!-- Generated by scripts/tools/brand.mjs: the rose r = sin 3θ. -->${style}
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${TILE[0]}"/><stop offset="1" stop-color="${TILE[1]}"/></linearGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${theme.tile[0]}"/><stop offset="1" stop-color="${theme.tile[1]}"/></linearGradient>
     <clipPath id="tile"><rect x="${inset}" y="${inset}" width="${size}" height="${size}" rx="${f(rx)}"/></clipPath>
   </defs>
   ${back}
-  <g fill="none" stroke-width="${f(W)}" stroke-linecap="round">${trail}</g>
+  <g class="ink" fill="none" stroke-width="${f(W)}" stroke-linecap="round">${trail}</g>
 </svg>
 `;
 }
@@ -95,7 +112,8 @@ export function mark({ tile = true, inset = 0, small = false, round = 0.225 } = 
 const dataUrl = (svg) => 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64');
 
 /** The README banner: the mark and wordmark in the app's Latin Modern, curves from the gallery behind. */
-function bannerHtml() {
+function bannerHtml(theme) {
+  const { text: TEXT, edge: EDGE } = theme;
   const W = 1280, H = 400;
   const font = f => 'data:font/woff2;base64,' + readFileSync(at('src/fonts/latin-modern', f)).toString('base64');
   const path = (fn, t0, t1, n) => {
@@ -115,8 +133,8 @@ function bannerHtml() {
   for (let k = 0; k < 5; k++) curves.push({ d: path(t => [t, 70 + k * 8 - (14 + k * 4) * Math.sin((t - 700) / (50 + k * 8))], 640, W, 800), c: 'url(#g2)', w: 1.1, o: 0.12 + k * 0.05 });
   const art = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
 <defs>
-  <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f77b4"/><stop offset="1" stop-color="#1f77b4"/></linearGradient>
-  <linearGradient id="g2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff7f0e" stop-opacity="0"/><stop offset=".35" stop-color="#ff7f0e"/><stop offset="1" stop-color="#ff7f0e"/></linearGradient>
+  <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${theme.ink[0][1]}"/><stop offset="1" stop-color="${theme.ink[1][1]}"/></linearGradient>
+  <linearGradient id="g2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${theme.second}" stop-opacity="0"/><stop offset=".35" stop-color="${theme.second}"/><stop offset="1" stop-color="${theme.second}"/></linearGradient>
   <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse" x="10" y="5"><path d="M40 0H0V40" fill="none" stroke="${TEXT}" stroke-opacity=".10"/></pattern>
   <pattern id="minor" width="8" height="8" patternUnits="userSpaceOnUse" x="10" y="5"><path d="M8 0H0V8" fill="none" stroke="${TEXT}" stroke-opacity=".045"/></pattern>
 </defs>
@@ -129,16 +147,16 @@ ${curves.map(c => `<path d="${c.d}" fill="none" stroke="${c.c}" stroke-width="${
 @font-face { font-family: LM; font-style: italic; src: url(${font('lmroman10-italic.woff2')}); }
 html, body { margin: 0; }
 .b { position: relative; width: ${W}px; height: ${H}px; overflow: hidden; border-radius: 22px; font-family: LM, serif; color: ${TEXT};
-  background: #ffffff; box-shadow: inset 0 0 0 2px ${EDGE}; }
+  background: ${theme.page}; box-shadow: inset 0 0 0 2px ${EDGE}; }
 .art { position: absolute; inset: 0; -webkit-mask-image: linear-gradient(90deg, transparent 50%, #000 75%); mask-image: linear-gradient(90deg, transparent 50%, #000 75%); }
 .lockup { position: absolute; left: 70px; top: 0; bottom: 0; display: flex; align-items: center; gap: 30px; }
 .mark { width: 190px; height: 190px; margin-top: -6px; }
 h1 { margin: 0; font-weight: normal; font-size: 118px; line-height: .9; letter-spacing: -1px; }
-p { margin: 16px 0 0 4px; font-style: italic; font-size: 25px; color: #6b6b6b; }
-.tags { display: flex; gap: 34px; margin-top: 12px; font-size: 19px; color: #8a8a8a; font-style: normal; letter-spacing: .3px; }
+p { margin: 16px 0 0 4px; font-style: italic; font-size: 25px; color: ${theme.muted}; }
+.tags { display: flex; gap: 34px; margin-top: 12px; font-size: 19px; color: ${theme.faint}; font-style: normal; letter-spacing: .3px; }
 </style></head><body><div class="b">
 <img class="art" src="${dataUrl(art)}">
-<div class="lockup"><img class="mark" src="${dataUrl(mark({ tile: false }))}"><div>
+<div class="lockup"><img class="mark" src="${dataUrl(mark({ tile: false, theme }))}"><div>
 <h1>Locus</h1>
 <p>A graphing calculator for the web and the desktop</p>
 <p class="tags"><span>2D &amp; 3D</span><span>Calculus</span><span>Statistics</span><span>Desmos-compatible</span></p>
@@ -172,11 +190,15 @@ try {
     return page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: size, height: size } });
   };
 
-  const logo = mark(), small = mark({ small: true });
-  write(at('docs/brand/logo.svg'), logo);
+  // The favicon is the mark alone, with no tile: the tab bar is its background.
+  const small = mark({ small: true, tile: false });
+  write(at('docs/brand/logo.svg'), mark());
+  write(at('docs/brand/logo-dark.svg'), mark({ theme: DARK }));
   write(at('docs/brand/mark.svg'), mark({ tile: false }));
-  // Browsers draw an SVG favicon at 16–32 px, so it is the small cut.
-  write(at('public/favicon.svg'), small);
+  write(at('docs/brand/mark-dark.svg'), mark({ tile: false, theme: DARK }));
+  // Browsers draw an SVG favicon at 16–32 px, so it is the small cut, and its ink lifts with a
+  // dark browser. The .ico is the fallback for browsers without SVG favicons, so stays light.
+  write(at('public/favicon.svg'), mark({ small: true, tile: false, adapt: DARK }));
   write(at('public/favicon.ico'), ico(await Promise.all([16, 32, 48].map(async size => ({ size, data: await raster(small, size) })))));
   // iOS masks the icon to its own rounded square and shows transparency as black: square tile.
   write(at('public/apple-touch-icon.png'), await raster(mark({ round: 0 }), 180));
@@ -198,12 +220,14 @@ try {
     }
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 
-  const { W, H, html } = bannerHtml();
-  const bannerPage = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 2 });
-  await bannerPage.setContent(html);
-  await bannerPage.evaluate(() => document.fonts.ready);
-  await bannerPage.locator('.art').evaluate(img => img.decode());
-  write(at('docs/banner.png'), await bannerPage.locator('.b').screenshot({ omitBackground: true }));
+  for (const [theme, file] of [[LIGHT, 'docs/banner.png'], [DARK, 'docs/banner-dark.png']]) {
+    const { W, H, html } = bannerHtml(theme);
+    const bannerPage = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 2 });
+    await bannerPage.setContent(html);
+    await bannerPage.evaluate(() => document.fonts.ready);
+    await bannerPage.locator('.art').evaluate(img => img.decode());
+    write(at(file), await bannerPage.locator('.b').screenshot({ omitBackground: true }));
+  }
 } finally {
   await browser.close();
 }

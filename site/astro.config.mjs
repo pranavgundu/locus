@@ -42,7 +42,7 @@ export default defineConfig({
 		starlight({
 			title: 'Locus Guide',
 			description: 'How to use the Locus graphing calculator: typing math, graphs, sliders, calculus, statistics, tables and regression, 3D, and more.',
-			logo: { src: '../docs/brand/logo.svg', alt: 'Locus' },
+			logo: { light: '../docs/brand/logo.svg', dark: '../docs/brand/logo-dark.svg', alt: 'Locus' },
 			// Resolved against `base`, so this is the calculator's icon one level up.
 			favicon: '../favicon.svg',
 			head: [
