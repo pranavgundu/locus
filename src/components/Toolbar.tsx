@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useGraph } from "../state/store";
 import { exportPNG, exportSVG } from "../graph/exporter";
 import { readDesmos } from "../io/desmos";
@@ -16,8 +16,7 @@ import { DEFAULT_PERSPECTIVE, DEFAULT_SETTINGS, GRID_SPACING, validView, type Gr
 import { setTheme, useTheme } from "../state/theme";
 import { useMobileLayout } from "./mobile";
 import { isTauri } from "@tauri-apps/api/core";
-
-const mod = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
+import { ariaKeys, keysFor, registerCommand, runCommand, withKeys } from "../lib/shortcuts";
 
 export function Toolbar() {
   const mobile = useMobileLayout();
@@ -46,6 +45,17 @@ export function Toolbar() {
     setExportStatus(result);
     if (result) setTimeout(() => setExportStatus(null), 4000);
   };
+  const exportRef = useRef(exportImage);
+  exportRef.current = exportImage;
+  useEffect(() => {
+    const off = [
+      registerCommand("open", () => fileInput.current?.click()),
+      registerCommand("export", () => { void exportRef.current("png"); }),
+      registerCommand("clear", () => setClearing(true)),
+      registerCommand("guide", () => { void openGuideWindow(); }),
+    ];
+    return () => off.forEach((f) => f());
+  }, []);
 
   return (
     <header className="graph-toolbar col-span-full flex min-h-[46px] flex-wrap items-center gap-1 border-b border-rule bg-chrome px-2 min-[680px]:pl-4">
@@ -57,8 +67,8 @@ export function Toolbar() {
       <Segmented className="graph-mode" value={mode} onChange={(m) => useGraph.getState().setMode(m)} options={[{ value: "2d", label: "2D" }, { value: "3d", label: "3D" }]} />
       {!mobile && <>
         <Sep />
-        <Tip label={`Undo  ${mod}Z`}><IconButton label="Undo" disabled={!canUndo} onClick={() => useGraph.getState().undo()}><Icon name="undo" /></IconButton></Tip>
-        <Tip label={`Redo  ${mod}⇧Z`}><IconButton label="Redo" disabled={!canRedo} onClick={() => useGraph.getState().redo()}><Icon name="redo" /></IconButton></Tip>
+        <Tip label={withKeys("Undo", "undo")}><IconButton label="Undo" disabled={!canUndo} onClick={() => useGraph.getState().undo()}><Icon name="undo" /></IconButton></Tip>
+        <Tip label={withKeys("Redo", "redo")}><IconButton label="Redo" disabled={!canRedo} onClick={() => useGraph.getState().redo()}><Icon name="redo" /></IconButton></Tip>
         <Sep />
       </>}
       <SettingsPopover>
@@ -67,19 +77,20 @@ export function Toolbar() {
       <Menu>
         <Tip label="Export and import"><MenuTrigger asChild><IconButton label="Export and import"><Icon name="export" /></IconButton></MenuTrigger></Tip>
         <MenuContent align="end">
-          <MenuItem onSelect={() => { void exportImage("png"); }} disabled={false}>Export image</MenuItem>
+          <MenuItem onSelect={() => { void exportImage("png"); }} hint={keysFor("export")} aria-keyshortcuts={ariaKeys("export")}>Export image</MenuItem>
           <MenuItem onSelect={() => { void exportImage("svg"); }} disabled={mode === "3d"} className="data-[disabled]:opacity-40">Export SVG</MenuItem>
           <MenuItem onSelect={copyLatex}>Copy LaTeX</MenuItem>
           <MenuSeparator />
-          <MenuItem onSelect={saveGraphFile}>Save graph to file</MenuItem>
-          <MenuItem onSelect={() => fileInput.current?.click()}>Open graph file…</MenuItem>
+          <MenuItem onSelect={saveGraphFile} hint={keysFor("save")} aria-keyshortcuts={ariaKeys("save")}>Save graph to file</MenuItem>
+          <MenuItem onSelect={() => fileInput.current?.click()} hint={keysFor("open")} aria-keyshortcuts={ariaKeys("open")}>Open graph file…</MenuItem>
           <MenuItem onSelect={() => setImporting(true)}>Import from Desmos…</MenuItem>
           <MenuSeparator />
-          <MenuItem onSelect={() => setClearing(true)}>Clear graph…</MenuItem>
+          <MenuItem onSelect={() => setClearing(true)} hint={keysFor("clear")} aria-keyshortcuts={ariaKeys("clear")}>Clear graph…</MenuItem>
           {mobile && <MenuItem onSelect={openGuideWindow}>Guide</MenuItem>}
+          {!mobile && <MenuItem onSelect={() => runCommand("help")} hint={keysFor("help")} aria-keyshortcuts={ariaKeys("help")}>Keyboard shortcuts</MenuItem>}
         </MenuContent>
       </Menu>
-      {!mobile && <Tip label="Guide"><a href={GUIDE} target="_blank" rel="noopener" aria-label="Guide" onClick={openGuide}
+      {!mobile && <Tip label={withKeys("Guide", "guide")}><a href={GUIDE} target="_blank" rel="noopener" aria-label="Guide" onClick={openGuide}
         className="grid h-8 w-8 place-items-center rounded-md text-muted transition-colors hover:bg-hover hover:text-text"><Icon name="help" /></a></Tip>}
       <input ref={fileInput} type="file" accept={`${GRAPH_FILE_EXTENSION},application/json`} className="hidden" aria-label="Open graph file"
         onChange={(e) => { void openFile(e.target.files?.[0]); e.target.value = ""; }} />
@@ -113,9 +124,11 @@ function SettingsPopover({ children }: { children: ReactNode }) {
   const settings = useGraph((s) => s.settings);
   const mode = useGraph((s) => s.mode);
   const set = (patch: Partial<GraphSettings>) => useGraph.getState().setSettings(patch);
+  const [open, setOpen] = useState(false);
+  useEffect(() => registerCommand("settings", () => setOpen((o) => !o)), []);
   return (
-    <Popover>
-      <Tip label="Graph settings"><PopoverTrigger asChild>{children}</PopoverTrigger></Tip>
+    <Popover open={open} onOpenChange={setOpen}>
+      <Tip label={withKeys("Graph settings", "settings")}><PopoverTrigger asChild>{children}</PopoverTrigger></Tip>
       <PopoverContent align="end" className="w-[304px]">
         <div className="mb-2.5 text-[17px]">Graph settings</div>
         <ThemeSwitch />

@@ -46,6 +46,10 @@ const KEYS: Record<string, string> = {
   ArrowLeft: "Left", ArrowRight: "Right", ArrowUp: "Up", ArrowDown: "Down",
   Backspace: "Backspace", Delete: "Delete", Home: "Home", End: "End",
 };
+const WORD_KEYS: Record<string, string> = {
+  ArrowLeft: "WordLeft", ArrowRight: "WordRight", Backspace: "WordBackspace", Delete: "WordDelete",
+};
+const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 let nextId = 1;
 
@@ -330,6 +334,13 @@ export class MathField {
         e.preventDefault();
         this.render();
       }
+      return;
+    }
+    // By word: ⌥ on a Mac, Ctrl elsewhere, as in every text field on each platform.
+    const byWord = MAC ? e.altKey && !e.ctrlKey && !e.metaKey : e.ctrlKey && !e.altKey && !e.metaKey;
+    if (byWord && e.key in WORD_KEYS) {
+      e.preventDefault();
+      this.keystroke(WORD_KEYS[e.key], e);
       return;
     }
     const command = e.ctrlKey || e.metaKey;

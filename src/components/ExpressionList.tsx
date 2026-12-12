@@ -21,6 +21,8 @@ import { DEFAULT_DOMAIN, DEFAULT_SLIDER, IMAGE_FIELDS, MAX_MATRIX_SIZE, afterFie
 import { imageSource } from "../io/saved-graph";
 import { imageFieldId } from "../engine/document";
 import { GUIDE } from "../lib/guide";
+import { registerCommand, withKeys } from "../lib/shortcuts";
+import { currentRowId } from "../lib/shortcut-actions";
 
 
 
@@ -46,6 +48,10 @@ export function ExpressionList() {
     dragging.current = { ids: selection.includes(id) ? selection : [id], startY: y, pointerId, active: false };
   }, []);
   const setStyleOpen = useCallback((id: string, open: boolean) => setStyleFor(open ? id : null), []);
+  useEffect(() => registerCommand("style", () => {
+    const id = currentRowId();
+    if (id && useGraph.getState().rows.find((r) => r.id === id)?.kind === "expression") setStyleFor((open) => (open === id ? null : id));
+  }), []);
   useEffect(() => {
     const move = (e: PointerEvent) => {
       const d = dragging.current;
@@ -154,6 +160,7 @@ function AddRow() {
   const pick = (row: Row) => { add(row); picked.current = row.id; };
   const rows = () => useGraph.getState().rows;
   const picker = useRef<HTMLInputElement>(null);
+  useEffect(() => registerCommand("add-image", () => picker.current?.click()), []);
   const [imageError, setImageError] = useState<string | null>(null);
   const pickImage = async (file: File | undefined) => {
     if (!file) return;
@@ -171,6 +178,7 @@ function AddRow() {
         <input ref={picker} type="file" accept="image/*" hidden aria-hidden
           onChange={(e) => { void pickImage(e.target.files?.[0]); e.target.value = ""; }} />
         <button className="expression-add-primary flex-1 py-3 pl-[52px] text-left text-[15px] italic text-muted hover:text-text"
+          title={withKeys("Add expression", "add-expression")}
           onClick={() => add(expression("", nextInk(rows())))}><Icon name="plus" className="expression-add-icon hidden" />Add expression</button>
         <Menu>
           <MenuTrigger asChild><IconButton label="Add an expression, note, folder, table, image or ticker" className="mr-2"><Icon name="plus" /></IconButton></MenuTrigger>
@@ -259,19 +267,6 @@ const RowBody = memo(function RowBody({ row, number, styleOpen, setStyleOpen: se
     if (row.kind === "folder") return s.updateRow(row.id, { collapsed: !row.collapsed });
     s.select(row.id, "replace");
   };
-  const reorder = (e: React.KeyboardEvent) => {
-    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
-    e.preventDefault();
-    const s = useGraph.getState();
-    const siblings = s.rows.filter(r => r.folder === row.folder);
-    const i = siblings.findIndex(r => r.id === row.id);
-    if (e.key === "ArrowUp" && i > 0) s.moveRows([row.id], siblings[i - 1].id, row.folder);
-    if (e.key === "ArrowDown" && i + 1 < siblings.length) {
-      const next = siblings[i + 1];
-      const j = s.rows.findLastIndex(r => r.id === next.id || r.folder === next.id);
-      s.moveRows([row.id], s.rows[j + 1]?.id ?? null, row.folder);
-    }
-  };
 
   const gutter = (
     <button type="button" tabIndex={0}
@@ -283,7 +278,6 @@ const RowBody = memo(function RowBody({ row, number, styleOpen, setStyleOpen: se
       style={{ "--c": color ? css(color) : "transparent" } as CSSProperties}
       onPointerDown={(e) => { if (e.button === 0) { dragged.current = false; onGutterDown(row.id, e.clientY, e.pointerId); } }}
       onPointerUp={() => { dragged.current = wasDrag(); }}
-      onKeyDown={reorder}
       onClick={(e) => { if (e.detail && dragged.current) e.preventDefault(); else activate(e); }}>
       <span className={cn("absolute inset-y-0 left-0", styleOpen ? "w-[5px]" : "w-[3px]")}
         style={{ background: color && !hidden ? "var(--c)" : "transparent", boxShadow: color && hidden ? "inset 0 0 0 1px var(--c)" : undefined }} />

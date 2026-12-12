@@ -397,3 +397,55 @@ fn a_typed_word_can_be_taken_back_out_even_when_it_became_one_node() {
     editor.erase_letters(2);
     assert_eq!(editor.latex(), "2si");
 }
+
+#[test]
+fn words_move_over_names_numbers_and_whole_structures() {
+    let mut editor = Editor::new();
+    editor.type_text("abc+12/3");
+    editor.move_right();
+    editor.type_text("+x_1");
+    assert_eq!(editor.latex(), "abc+\\frac{12}{3}+x_{1}");
+    editor.move_to_start();
+    editor.move_word_right();
+    editor.type_text("!");
+    assert_eq!(editor.latex(), "abc!+\\frac{12}{3}+x_{1}");
+    // An operator run is one word and the fraction another; the caret never enters it.
+    editor.move_word_right();
+    editor.move_word_right();
+    editor.type_text("?");
+    assert_eq!(editor.latex(), "abc!+\\frac{12}{3}?+x_{1}");
+    // A name keeps its subscript.
+    editor.move_to_end();
+    editor.move_word_left();
+    editor.type_text("y");
+    assert_eq!(editor.latex(), "abc!+\\frac{12}{3}?+yx_{1}");
+}
+
+#[test]
+fn deleting_a_word_takes_the_run_before_the_caret() {
+    let mut editor = Editor::new();
+    editor.type_text("2+abc");
+    assert!(editor.delete_word_left());
+    assert_eq!(editor.latex(), "2+");
+    assert!(editor.delete_word_left());
+    assert_eq!(editor.latex(), "2");
+    editor.move_to_start();
+    assert!(editor.delete_word_right());
+    assert_eq!(editor.latex(), "");
+    // At the very start there is nothing before the caret.
+    assert!(!editor.delete_word_left());
+}
+
+#[test]
+fn selecting_by_word_and_to_either_end() {
+    let mut editor = Editor::new();
+    editor.type_text("ab+cd");
+    editor.move_to_start();
+    editor.select_word_right();
+    assert_eq!(editor.selected_latex().as_deref(), Some("ab"));
+    editor.select_to_end();
+    assert_eq!(editor.selected_latex().as_deref(), Some("ab+cd"));
+    editor.move_to_end();
+    editor.select_to_start();
+    assert_eq!(editor.selected_latex().as_deref(), Some("ab+cd"));
+}

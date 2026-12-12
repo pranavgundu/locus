@@ -14,12 +14,13 @@ import { chromium } from "playwright";
 import init, { engine as wasmEngine } from "../../src/wasm/locus_wasm.js";
 
 const PORT = 5199;
-const HARNESS = `http://127.0.0.1:${PORT}/tests/harness/math-input-harness.html`;
+// LOCUS_URL reuses a running Vite server, as the other browser checks do.
+const HARNESS = `${process.env.LOCUS_URL || `http://127.0.0.1:${PORT}`}/tests/harness/math-input-harness.html`;
 
 await init({ module_or_path: await readFile(new URL("../../src/wasm/locus_wasm_bg.wasm", import.meta.url)) });
 const call = (request) => JSON.parse(wasmEngine(JSON.stringify(request)));
 
-const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--port", String(PORT), "--strictPort", "--host", "127.0.0.1"], { stdio: "ignore" });
+const server = process.env.LOCUS_URL ? null : spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--port", String(PORT), "--strictPort", "--host", "127.0.0.1"], { stdio: "ignore" });
 const failures = [];
 let browser;
 const check = (name, ok, detail) => {
@@ -354,7 +355,7 @@ try {
   if (process.env.LOCUS_SCREENSHOT) await page.screenshot({ path: process.env.LOCUS_SCREENSHOT, fullPage: true });
 } finally {
   await browser?.close();
-  server.kill();
+  server?.kill();
 }
 
 if (failures.length) {

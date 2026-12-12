@@ -7,6 +7,7 @@ import { onThemeChange, rgb, themeVar } from "./colors";
 import { fieldOfView, pixelRatio, project, Renderer3D, type Curve3, type Points3, type Surface } from "./renderers/3d";
 import { gridStep, gridValues, parseTickStep, tickLabel } from "./ticks";
 import { ZoomControls } from "./Plot2D";
+import { registerCommand } from "../lib/shortcuts";
 import { registerPlot } from "./exporter";
 import { surfaceContours } from "./contours3d";
 import type { SceneResult } from "../engine/scene";
@@ -429,16 +430,33 @@ export function Plot3D() {
     const turn = turns[e.key];
     if (!turn) {
       stopSpin();
-      if (e.altKey && (e.key === "=" || e.key === "+" || e.key === "-")) { e.preventDefault(); zoom(e.key === "-" ? 1 / 1.3 : 1.3); }
+      // Alt+ and Alt− also work everywhere through the app-wide shortcuts; bare + and − here.
+      if (!e.ctrlKey && !e.metaKey && (e.key === "=" || e.key === "+" || e.key === "-")) { e.preventDefault(); zoom(e.key === "-" ? 1 / 1.3 : 1.3); }
       return;
     }
     e.preventDefault();
     stopSpin();
     if (!turnable(s.settings)) return;
     keyRate.current = e.repeat ? Math.min(KEY_MAX, keyRate.current * KEY_ACCEL) : 1;
-    const step = KEY_STEP * keyRate.current;
+    const step = KEY_STEP * keyRate.current * (e.shiftKey ? 3 : 1);
     s.setCamera({ ...s.camera, azimuth: s.camera.azimuth + turn[0] * step, elevation: clampElevation(s.camera.elevation + turn[1] * step) });
   };
+  const home = () => {
+    if (useGraph.getState().settings.lockViewport) return;
+    stopSpin();
+    useGraph.getState().setCamera(DEFAULT_CAMERA);
+  };
+  const keys = useRef({ zoom, home });
+  keys.current = { zoom, home };
+  useEffect(() => {
+    const off = [
+      registerCommand("zoom-in", () => keys.current.zoom(1.3)),
+      registerCommand("zoom-out", () => keys.current.zoom(1 / 1.3)),
+      registerCommand("zoom-home", () => keys.current.home()),
+      registerCommand("focus-graph", () => host.current?.focus()),
+    ];
+    return () => off.forEach((f) => f());
+  }, []);
   useEffect(() => {
     const el = host.current!;
     let pending = 1, wheelFrame = 0;
@@ -464,12 +482,12 @@ export function Plot3D() {
     <div className="relative h-full w-full overflow-hidden bg-graph">
       <div ref={host} tabIndex={0} role="application" aria-label={complexPlane
         ? "3D graph. The real and imaginary axes form the complex plane at height zero. Arrow keys turn the cube."
-        : "3D graph. Arrow keys turn the cube."}
+        : "3D graph. Arrow keys turn the cube; plus and minus zoom."}
         className="absolute inset-0 cursor-grab touch-none outline-none active:cursor-grabbing" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onLostPointerCapture={onUp} onKeyDown={onKey}>
         <canvas ref={glCanvas} className="absolute inset-0 h-full w-full" />
         <canvas ref={labelCanvas} className="pointer-events-none absolute inset-0 h-full w-full" />
       </div>
-      <ZoomControls onIn={() => zoom(1.3)} onOut={() => zoom(1 / 1.3)} onHome={() => { stopSpin(); useGraph.getState().setCamera(DEFAULT_CAMERA); }} locked={locked || noZoom}>
+      <ZoomControls onIn={() => zoom(1.3)} onOut={() => zoom(1 / 1.3)} onHome={home} locked={locked || noZoom}>
         <OrientButton title="Default orientation" disabled={locked || noRotation} onClick={() => orient(DEFAULT_CAMERA)}>
           <path d="M12 3 4 7.5v9L12 21l8-4.5v-9z" /><path d="M4 7.5 12 12l8-4.5M12 12v9" />
         </OrientButton>

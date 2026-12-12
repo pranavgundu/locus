@@ -24,6 +24,7 @@
     "test:contours": "node scripts/check/contours.mjs",
     "test:ui": "node scripts/check/browser.mjs",
     "test:interactions": "node scripts/check/app-interactions.mjs",
+    "test:shortcuts": "node scripts/check/shortcuts.mjs",
     "test:graph-ui": "node scripts/check/graph-ui.mjs",
     "test:shaders": "node scripts/check/expression-shaders.mjs",
     "bench:simd": "node scripts/bench/simd-block.mjs",

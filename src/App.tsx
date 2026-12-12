@@ -13,6 +13,9 @@ import { SliderPlayback } from "./state/slider-playback";
 import { startSceneSync, useScene } from "./engine/scene";
 import { engine } from "./engine/backend";
 import { runSource } from "./engine/actions";
+import { match } from "./lib/shortcuts";
+import { runShortcut } from "./lib/shortcut-actions";
+import { ShortcutsDialog } from "./components/ShortcutsDialog";
 
 const LIST_KEY = "locus:list-width";
 const readWidth = () => {
@@ -132,29 +135,28 @@ export function App() {
         <main data-plot className="relative min-h-0 min-w-0">{mode === "2d" ? <Plot2D /> : <Plot3D />}</main>
         {keypad && <Keypad mobile={mobile} />}
       </div>
+      <ShortcutsDialog />
     </TooltipProvider>
   );
 }
 
-/** Undo/redo are global: they win over the editor's own history so every change is one stack. */
+/** App-wide shortcuts (src/lib/shortcuts.ts). They are caught before any editor sees the key, so
+ *  undo and redo, for one, run the app's single history rather than the editor's own. */
 function useShortcuts() {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      const s = useGraph.getState();
-      const meta = e.metaKey || e.ctrlKey;
-      const key = e.key.toLowerCase();
-      if (meta && !e.altKey && (key === "z" || key === "y")) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (key === "y" || e.shiftKey) s.redo(); else s.undo();
-        return;
-      }
-      const typing = (e.target as HTMLElement).closest("input, textarea, .math-input");
-      if (!typing && (e.key === "Delete" || e.key === "Backspace") && s.selection.length) {
-        e.preventDefault();
-        s.removeRows(s.selection);
-      }
-      if (!typing && e.key === "Escape") s.clearSelection();
+      if (e.defaultPrevented || e.isComposing) return;
+      const shortcut = match(e);
+      if (!shortcut) return;
+      const target = e.target instanceof Element ? e.target : null;
+      // Dialogs and menus keep their own keys; only undo, redo and the help come through.
+      if (target?.closest("[role=dialog], [role=menu], [role=listbox]") && !["undo", "redo", "help"].includes(shortcut.id)) return;
+      const typing = target?.closest("input, textarea, select, [contenteditable], .math-input");
+      if (typing && !shortcut.whileTyping) return;
+      // An action that does not apply here (Delete with nothing selected) leaves the key alone.
+      if (!runShortcut(shortcut.id)) return;
+      e.preventDefault();
+      e.stopPropagation();
     };
     window.addEventListener("keydown", down, true);
     return () => window.removeEventListener("keydown", down, true);

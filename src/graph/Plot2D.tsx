@@ -20,6 +20,7 @@ import { runClick } from "../engine/actions";
 import { imagePlacements, type ImagePlacement } from "./images";
 import { GridTracker, nearRoundingTie, textWidth } from "./gridCache";
 import { useShallow } from "zustand/react/shallow";
+import { registerCommand, withKeys } from "../lib/shortcuts";
 
 type Label = { x: number; y: number; text: string; kind?: string; color?: string; feature?: GraphPoint };
 
@@ -723,6 +724,38 @@ export function Plot2D() {
     useGraph.getState().setView({ xMin: cx - unit * width / 2, xMax: cx + unit * width / 2, yMin: cy - unit * height / 2, yMax: cy + unit * height / 2 });
   };
 
+  /** Pan by a fraction of the visible width and height. */
+  const panBy = (fx: number, fy: number) => {
+    const { view, settings } = useGraph.getState();
+    if (settings.lockViewport) return;
+    const dx = (view.xMax - view.xMin) * fx, dy = (view.yMax - view.yMin) * fy;
+    useGraph.getState().setView({ xMin: view.xMin + dx, xMax: view.xMax + dx, yMin: view.yMin + dy, yMax: view.yMax + dy });
+  };
+  /** With the graph focused, arrows pan (⇧ for bigger steps) and + and − zoom about the center. */
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const pan = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, number[]>)[e.key];
+    const step = e.shiftKey ? 0.5 : 0.1;
+    if (pan) panBy(pan[0] * step, pan[1] * step);
+    else if (e.key === "=" || e.key === "+") zoomButton(0.7);
+    else if (e.key === "-") zoomButton(1 / 0.7);
+    else return;
+    e.preventDefault();
+  };
+  // The app-wide zoom shortcuts reach the mounted graph through these.
+  const keys = useRef({ zoomButton, home, zoomFit });
+  keys.current = { zoomButton, home, zoomFit };
+  useEffect(() => {
+    const off = [
+      registerCommand("zoom-in", () => keys.current.zoomButton(0.7)),
+      registerCommand("zoom-out", () => keys.current.zoomButton(1 / 0.7)),
+      registerCommand("zoom-home", () => keys.current.home()),
+      registerCommand("zoom-fit", () => keys.current.zoomFit()),
+      registerCommand("focus-graph", () => host.current?.focus()),
+    ];
+    return () => off.forEach((f) => f());
+  }, []);
+
   const labels = useMemo(() => [pinned, trace].filter(Boolean) as Label[], [pinned, trace]);
   // Rows with a label template label every point they draw.
   const pointLabels = useMemo(() => {
@@ -762,7 +795,11 @@ export function Plot2D() {
     <div className="relative h-full w-full overflow-hidden bg-graph">
       <div
         ref={host}
-        className="absolute inset-0 touch-none"
+        tabIndex={0}
+        role="application"
+        aria-label="Graph. Arrow keys pan; plus and minus zoom."
+        onKeyDown={onKey}
+        className="absolute inset-0 touch-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--highlight)]"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -815,10 +852,10 @@ export function ZoomControls({ onIn, onOut, onHome, onFit, locked, children }: {
   const svg = { viewBox: "0 0 24 24", className: "h-[18px] w-[18px] fill-none stroke-current", strokeWidth: 1.5, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   return (
     <div className="plot-controls absolute right-3.5 top-3.5 flex flex-col rounded-[9px] border border-rule bg-paper/90 p-[3px] shadow-[0_1px_4px_rgb(0_0_0/0.06)]">
-      <button className={btn} title="Zoom in" aria-label="Zoom in" disabled={locked} onClick={onIn}><svg {...svg}><path d="M12 5v14M5 12h14" /></svg></button>
-      <button className={btn} title="Zoom out" aria-label="Zoom out" disabled={locked} onClick={onOut}><svg {...svg}><path d="M5 12h14" /></svg></button>
-      <button className={btn} title="Reset view" aria-label="Reset view" disabled={locked} onClick={onHome}><svg {...svg}><path d="M4 11 12 4l8 7" /><path d="M6 10v9h12v-9" /></svg></button>
-      {onFit && <button className={btn} title="Zoom fit" aria-label="Zoom fit" disabled={locked} onClick={onFit}><svg {...svg}><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /><circle cx="12" cy="12" r="2.2" /></svg></button>}
+      <button className={btn} title={withKeys("Zoom in", "zoom-in")} aria-label="Zoom in" disabled={locked} onClick={onIn}><svg {...svg}><path d="M12 5v14M5 12h14" /></svg></button>
+      <button className={btn} title={withKeys("Zoom out", "zoom-out")} aria-label="Zoom out" disabled={locked} onClick={onOut}><svg {...svg}><path d="M5 12h14" /></svg></button>
+      <button className={btn} title={withKeys("Reset view", "zoom-home")} aria-label="Reset view" disabled={locked} onClick={onHome}><svg {...svg}><path d="M4 11 12 4l8 7" /><path d="M6 10v9h12v-9" /></svg></button>
+      {onFit && <button className={btn} title={withKeys("Zoom fit", "zoom-fit")} aria-label="Zoom fit" disabled={locked} onClick={onFit}><svg {...svg}><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /><circle cx="12" cy="12" r="2.2" /></svg></button>}
       {children}
     </div>
   );

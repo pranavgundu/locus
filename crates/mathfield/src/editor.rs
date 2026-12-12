@@ -735,6 +735,153 @@ impl Editor {
         }
     }
 
+    // ---- words ----
+
+    /// How a node groups when moving by word: names and numbers (with their scripts) run
+    /// together, an operator run is one word, and an upright function name or a structure
+    /// (fraction, root, brackets) is a word of its own. Spaces are skipped.
+    fn word_class(node: &Node) -> u8 {
+        match node {
+            Node::Space(_) => 0,
+            Node::Char(c) if c.is_alphanumeric() || *c == '.' => 1,
+            Node::Symbol(name) if names::glyph(name).is_some_and(|g| g.chars().all(char::is_alphabetic)) => 1,
+            Node::Script { .. } => 1,
+            Node::Char(_) | Node::Symbol(_) => 2,
+            Node::Func(_) => 3,
+            _ => 4,
+        }
+    }
+
+    /// The offset one word to the right of `from` in `row`, skipping spaces first.
+    fn word_end(row: &Row, from: usize) -> usize {
+        let mut i = from;
+        while i < row.len() && Self::word_class(&row[i]) == 0 {
+            i += 1;
+        }
+        if let Some(node) = row.get(i) {
+            let class = Self::word_class(node);
+            i += 1;
+            if class <= 2 {
+                while i < row.len() && Self::word_class(&row[i]) == class {
+                    i += 1;
+                }
+            }
+        }
+        i
+    }
+
+    fn word_start(row: &Row, from: usize) -> usize {
+        let mut i = from;
+        while i > 0 && Self::word_class(&row[i - 1]) == 0 {
+            i -= 1;
+        }
+        if i > 0 {
+            let class = Self::word_class(&row[i - 1]);
+            i -= 1;
+            if class <= 2 {
+                while i > 0 && Self::word_class(&row[i - 1]) == class {
+                    i -= 1;
+                }
+            }
+        }
+        i
+    }
+
+    /// One word right within the row; at its end, out of the slot as a plain step would go.
+    fn word_step_right(&mut self) -> bool {
+        let row = self.row();
+        if self.cursor.offset >= row.len() {
+            return self.step_right();
+        }
+        self.cursor.offset = Self::word_end(row, self.cursor.offset);
+        true
+    }
+
+    fn word_step_left(&mut self) -> bool {
+        if self.cursor.offset == 0 {
+            return self.step_left();
+        }
+        self.cursor.offset = Self::word_start(self.row(), self.cursor.offset);
+        true
+    }
+
+    /// Move one word right (Ctrl+→, or ⌥→ on a Mac); a selection collapses to its end first.
+    pub fn move_word_right(&mut self) -> bool {
+        if self.has_selection() {
+            return self.move_right();
+        }
+        self.auto_subscript = false;
+        self.anchor = None;
+        self.word_step_right()
+    }
+
+    pub fn move_word_left(&mut self) -> bool {
+        if self.has_selection() {
+            return self.move_left();
+        }
+        self.auto_subscript = false;
+        self.anchor = None;
+        self.word_step_left()
+    }
+
+    /// Extend the selection by a word.
+    pub fn select_word_right(&mut self) -> bool {
+        let anchor = self.anchor.clone().unwrap_or_else(|| self.cursor.clone());
+        self.auto_subscript = false;
+        let moved = self.word_step_right();
+        self.anchor = Some(anchor);
+        moved
+    }
+
+    pub fn select_word_left(&mut self) -> bool {
+        let anchor = self.anchor.clone().unwrap_or_else(|| self.cursor.clone());
+        self.auto_subscript = false;
+        let moved = self.word_step_left();
+        self.anchor = Some(anchor);
+        moved
+    }
+
+    /// Delete the word before the caret (or the selection). At the start of a slot it does
+    /// what Backspace does there.
+    pub fn delete_word_left(&mut self) -> bool {
+        self.auto_subscript = false;
+        if self.delete_selection() {
+            return true;
+        }
+        if self.cursor.offset == 0 {
+            return self.backspace();
+        }
+        let end = self.cursor.offset;
+        let start = Self::word_start(self.row(), end);
+        self.row_mut().drain(start..end);
+        self.cursor.offset = start;
+        true
+    }
+
+    pub fn delete_word_right(&mut self) -> bool {
+        self.auto_subscript = false;
+        if self.delete_selection() {
+            return true;
+        }
+        let start = self.cursor.offset;
+        if start >= self.row().len() {
+            return self.delete();
+        }
+        let end = Self::word_end(self.row(), start);
+        self.row_mut().drain(start..end);
+        true
+    }
+
+    /// Extend the selection to the start or end of the whole expression (⇧Home, ⇧End).
+    pub fn select_to_start(&mut self) {
+        self.extend_to(Cursor::default());
+    }
+
+    pub fn select_to_end(&mut self) {
+        let end = Cursor { path: Vec::new(), offset: self.root.len() };
+        self.extend_to(end);
+    }
+
     /// Move to the slot above (numerator, superscript, upper limit); false if none.
     pub fn move_up(&mut self) -> bool {
         self.move_vertically(true)

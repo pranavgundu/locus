@@ -46,7 +46,8 @@ export const MenuItem = forwardRef<HTMLDivElement, ComponentPropsWithoutRef<type
   ({ className, hint, children, ...props }, ref) => (
     <M.Item ref={ref} className={cn("flex cursor-default items-center justify-between gap-6 rounded px-2.5 py-1.5 outline-none data-[highlighted]:bg-hover", className)} {...props}>
       <span>{children}</span>
-      {hint && <span className="text-[13px] text-muted">{hint}</span>}
+      {/* Shown, not read: the item's name stays its label, and keys belong in aria-keyshortcuts. */}
+      {hint && <span aria-hidden className="text-[13px] text-muted">{hint}</span>}
     </M.Item>
   ),
 );

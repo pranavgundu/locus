@@ -107,6 +107,22 @@ impl Field {
     pub fn key(&mut self, name: &str, shift: bool, command: bool) -> Outcome {
         let e = &mut self.editor;
         match (name, shift, command) {
+            // By word: Ctrl+arrows, or ⌥+arrows on a Mac; the host picks the modifier.
+            ("WordLeft", false, _) => if e.move_word_left() { Outcome::Moved } else { Outcome::LeftEdge },
+            ("WordRight", false, _) => if e.move_word_right() { Outcome::Moved } else { Outcome::RightEdge },
+            ("WordLeft", true, _) => if e.select_word_left() { Outcome::Moved } else { Outcome::LeftEdge },
+            ("WordRight", true, _) => if e.select_word_right() { Outcome::Moved } else { Outcome::RightEdge },
+            ("WordBackspace", _, _) => if e.delete_word_left() { Outcome::Edited } else { Outcome::DeleteLeftEdge },
+            ("WordDelete", _, _) => if e.delete_word_right() { Outcome::Edited } else { Outcome::DeleteRightEdge },
+            // ⇧Home/⇧End, and ⇧⌘←/→ on a Mac, select to either end of the expression.
+            ("Left", true, true) | ("Home", true, _) => {
+                e.select_to_start();
+                Outcome::Moved
+            }
+            ("Right", true, true) | ("End", true, _) => {
+                e.select_to_end();
+                Outcome::Moved
+            }
             ("Left", true, _) => if e.select_left() { Outcome::Moved } else { Outcome::LeftEdge },
             ("Right", true, _) => if e.select_right() { Outcome::Moved } else { Outcome::RightEdge },
             ("Left", false, true) | ("Home", false, _) => {
