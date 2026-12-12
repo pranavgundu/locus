@@ -1,0 +1,399 @@
+//! Typing, moving and deleting, checked through the LaTeX the document writes.
+use mathfield::Editor;
+
+fn typed(text: &str) -> String {
+    let mut editor = Editor::new();
+    editor.type_text(text);
+    editor.latex()
+}
+
+#[test]
+fn plain_characters_and_operators() {
+    assert_eq!(typed("x+2y=3"), "x+2y=3");
+    assert_eq!(typed("a*b"), "a\\cdot b");
+    assert_eq!(typed("x<=3"), "x\\le3");
+    assert_eq!(typed("x>=3"), "x\\ge3");
+    assert_eq!(typed("x!=3"), "x\\ne3");
+}
+
+#[test]
+fn scripts_nest_and_close_with_space_or_arrows() {
+    assert_eq!(typed("x^2"), "x^{2}");
+    // A space is a space, even inside an exponent; the arrows leave it.
+    assert_eq!(typed("x^2 +1"), "x^{2\\ +1}");
+    assert_eq!(typed("x_1^2"), "x_{1}^{2}");
+    assert_eq!(typed("e^x^2"), "e^{x^{2}}");
+    assert_eq!(typed("x^2_3"), "x_{3}^{2}");
+}
+
+#[test]
+fn slash_takes_the_operand_before_it() {
+    assert_eq!(typed("1/2"), "\\frac{1}{2}");
+    assert_eq!(typed("x+12/3"), "x+\\frac{12}{3}");
+    // Inside the exponent a slash divides the exponent; a space steps out first.
+    assert_eq!(typed("x^2/3"), "x^{\\frac{2}{3}}");
+    let mut editor = Editor::new();
+    editor.type_text("x^2");
+    editor.move_right();
+    editor.type_text("/3");
+    assert_eq!(editor.latex(), "\\frac{x^{2}}{3}");
+    assert_eq!(typed("(a+b)/c"), "\\frac{\\left(a+b\\right)}{c}");
+    assert_eq!(typed("/"), "\\frac{}{}");
+}
+
+#[test]
+fn brackets_pair_up_and_close_over_nested_slots() {
+    assert_eq!(typed("(x)"), "\\left(x\\right)");
+    assert_eq!(typed("(x+1)^2"), "\\left(x+1\\right)^{2}");
+    assert_eq!(typed("[1,2)"), "\\left[1,2\\right)");
+    assert_eq!(typed("|x|"), "\\left|x\\right|");
+    assert_eq!(typed("(x^2)"), "\\left(x^{2}\\right)");
+    assert_eq!(typed("(1/2)+3"), "\\left(\\frac{1}{2}\\right)+3");
+    // A closing bracket with nothing to close is just a character.
+    assert_eq!(typed("x)"), "x)");
+}
+
+#[test]
+fn words_become_symbols_functions_and_structures() {
+    assert_eq!(typed("pi"), "\\pi");
+    assert_eq!(typed("2theta"), "2\\theta");
+    assert_eq!(typed("sin(x)"), "\\sin\\left(x\\right)");
+    assert_eq!(typed("sinh"), "\\sinh");
+    assert_eq!(typed("arctan"), "\\arctan");
+    assert_eq!(typed("asin"), "\\operatorname{asin}");
+    assert_eq!(typed("sqrt"), "\\sqrt{}");
+    assert_eq!(typed("sqrt2"), "\\sqrt{2}");
+    assert_eq!(typed("infinity"), "\\infty");
+    assert_eq!(typed("sum"), "\\sum");
+    assert_eq!(typed("beta"), "\\beta");
+    assert_eq!(typed("eta"), "\\eta");
+    // Letters that merely contain a word do not change unless the word is complete.
+    assert_eq!(typed("pie"), "\\pi e");
+}
+
+#[test]
+fn big_operators_take_limits_by_script_keys() {
+    let mut editor = Editor::new();
+    editor.type_text("sum");
+    editor.type_text("n=1");
+    editor.type_char('^');
+    editor.type_text("5");
+    assert_eq!(editor.latex(), "\\sum_{n=1}^{5}");
+}
+
+#[test]
+fn arrows_walk_every_slot_in_reading_order() {
+    let mut editor = Editor::from_latex("\\frac{a}{b}+x^{2}");
+    editor.move_to_start();
+    let mut seen = Vec::new();
+    for _ in 0..40 {
+        let before = editor.cursor.clone();
+        if !editor.move_right() {
+            break;
+        }
+        assert_ne!(before, editor.cursor);
+        seen.push(editor.cursor.clone());
+    }
+    // Walking right to the end and back left returns to the start without skipping.
+    for _ in 0..seen.len() {
+        assert!(editor.move_left());
+    }
+    assert_eq!(editor.cursor, mathfield::Cursor::default());
+    assert!(!editor.move_left());
+}
+
+#[test]
+fn vertical_movement_switches_between_numerator_and_denominator() {
+    let mut editor = Editor::new();
+    editor.type_text("1/2");
+    assert!(editor.move_up());
+    editor.type_char('x');
+    assert!(editor.move_down());
+    editor.type_char('y');
+    assert_eq!(editor.latex(), "\\frac{1x}{2y}");
+    assert!(!Editor::new().move_up());
+}
+
+#[test]
+fn backspace_removes_characters_and_empty_structures_but_enters_full_ones() {
+    let mut editor = Editor::new();
+    editor.type_text("ab");
+    editor.backspace();
+    assert_eq!(editor.latex(), "a");
+
+    let mut editor = Editor::new();
+    editor.type_text("1/2");
+    editor.move_right();
+    // Caret is after the fraction; the first backspace steps in, nothing is lost.
+    editor.backspace();
+    assert_eq!(editor.latex(), "\\frac{1}{2}");
+    editor.backspace();
+    assert_eq!(editor.latex(), "\\frac{1}{}");
+    editor.backspace();
+    editor.backspace();
+    assert_eq!(editor.latex(), "\\frac{}{}");
+    for _ in 0..3 {
+        editor.backspace();
+    }
+    assert!(editor.is_empty());
+    assert!(!editor.backspace());
+
+    let mut editor = Editor::new();
+    editor.type_text("x^");
+    editor.backspace();
+    assert_eq!(editor.latex(), "x");
+}
+
+#[test]
+fn delete_is_the_mirror_of_backspace() {
+    let mut editor = Editor::from_latex("abc");
+    editor.move_to_start();
+    editor.delete();
+    assert_eq!(editor.latex(), "bc");
+    editor.move_to_end();
+    assert!(!editor.delete());
+}
+
+#[test]
+fn write_inserts_latex_at_the_caret() {
+    let mut editor = Editor::new();
+    editor.type_text("2");
+    editor.write("\\frac{1}{2}");
+    editor.type_text("x");
+    assert_eq!(editor.latex(), "2\\frac{1}{2}x");
+}
+
+#[test]
+fn rendering_marks_structure_and_the_caret() {
+    let mut editor = Editor::new();
+    editor.type_text("1/2");
+    let html = mathfield::html::render(&editor, true);
+    assert!(html.contains("mf-frac"), "{html}");
+    assert!(html.contains("mf-numer"));
+    // The caret sits in the denominator, after the 2.
+    let denom = html.split("mf-denom").nth(1).unwrap();
+    assert!(denom.contains("mf-caret"), "{html}");
+    assert!(!mathfield::html::render(&editor, false).contains("mf-caret"));
+    let empty = mathfield::html::render(&Editor::new(), true);
+    assert!(empty.contains("mf-empty") && empty.contains("mf-caret"));
+}
+
+#[test]
+fn rendering_escapes_markup() {
+    let mut editor = Editor::new();
+    editor.type_text("a<b&c");
+    let html = mathfield::html::render(&editor, false);
+    assert!(html.contains("&lt;") && html.contains("&amp;"));
+    assert!(!html.contains("<b"));
+}
+
+fn app_editor() -> Editor {
+    let mut options = mathfield::Options::default().with_words(
+        "alpha beta theta pi sqrt sum prod int nthroot cbrt infinity infty cross",
+        "sin cos tan sinh ln mean normaldist log10 log2",
+    );
+    options.auto_subscript_numerals = true;
+    options.scripts_require_operand = true;
+    options.break_out_of_scripts = "+-=<>~,*".into();
+    options.sum_starts_with_n_equals = true;
+    Editor::with_options(options)
+}
+
+fn app_typed(text: &str) -> String {
+    let mut editor = app_editor();
+    editor.type_text(text);
+    editor.latex()
+}
+
+#[test]
+fn digits_after_a_letter_subscript_it_unless_they_spell_a_word() {
+    assert_eq!(app_typed("x1"), "x_{1}");
+    assert_eq!(app_typed("x12+y"), "x_{12}+y");
+    assert_eq!(app_typed("a1b"), "a_{1}b");
+    assert_eq!(app_typed("2x"), "2x");
+    assert_eq!(app_typed("log10"), "log10");
+    assert_eq!(app_typed("log2"), "log2");
+    assert_eq!(app_typed("y=x1"), "y=x_{1}");
+}
+
+#[test]
+fn break_out_characters_leave_a_script() {
+    assert_eq!(app_typed("x^2+y"), "x^{2}+y");
+    assert_eq!(app_typed("x^2*y"), "x^{2}\\cdot y");
+    assert_eq!(app_typed("y_1~m"), "y_{1}\\sim m");
+    assert_eq!(app_typed("e^x,y"), "e^{x},y");
+}
+
+#[test]
+fn scripts_need_something_to_attach_to() {
+    assert_eq!(app_typed("^2"), "2");
+    assert_eq!(app_typed("+^2"), "+2");
+    assert_eq!(app_typed("sin^2"), "\\sin^{2}");
+}
+
+#[test]
+fn a_new_sum_starts_with_n_equals_and_special_roots() {
+    let mut editor = app_editor();
+    editor.type_text("sum");
+    editor.type_text("1");
+    assert_eq!(editor.latex(), "\\sum_{n=1}");
+    assert_eq!(app_typed("cbrt"), "\\sqrt[3]{}");
+    assert_eq!(app_typed("cbrt8"), "\\sqrt[3]{8}");
+    assert_eq!(app_typed("nthroot"), "\\sqrt[]{}");
+}
+
+#[test]
+fn letters_after_a_dot_are_a_property_not_a_shortcut() {
+    assert_eq!(app_typed("a.mean"), "a.mean");
+    assert_eq!(app_typed("pi"), "\\pi");
+    assert_eq!(app_typed("x.pi"), "x.pi");
+    assert_eq!(app_typed("a.beta"), "a.beta");
+    assert_eq!(app_typed("a.theta"), "a.theta");
+}
+
+#[test]
+fn selection_extends_collapses_and_is_replaced_by_typing() {
+    let mut editor = Editor::from_latex("abc");
+    editor.move_to_end();
+    editor.select_left();
+    editor.select_left();
+    assert_eq!(editor.selected_latex().as_deref(), Some("bc"));
+    editor.type_char('x');
+    assert_eq!(editor.latex(), "ax");
+
+    let mut editor = Editor::from_latex("abc");
+    editor.select_all();
+    assert_eq!(editor.selected_latex().as_deref(), Some("abc"));
+    editor.move_left();
+    assert!(!editor.has_selection());
+    assert_eq!(editor.cursor.offset, 0);
+
+    let mut editor = Editor::from_latex("abc");
+    editor.move_to_start();
+    editor.select_right();
+    editor.select_right();
+    editor.move_right();
+    assert_eq!(editor.cursor.offset, 2);
+}
+
+#[test]
+fn a_selection_crossing_out_of_a_slot_widens_to_the_whole_structure() {
+    let mut editor = Editor::from_latex("\\frac{a}{b}+c");
+    editor.move_to_start();
+    editor.move_right(); // into the numerator
+    editor.select_right(); // over a
+    assert_eq!(editor.selected_latex().as_deref(), Some("a"));
+    editor.select_right(); // into the denominator
+    editor.select_right();
+    editor.select_right(); // out of the fraction
+    assert_eq!(editor.selected_latex().as_deref(), Some("\\frac{a}{b}"));
+}
+
+#[test]
+fn brackets_wrap_a_selection_and_cut_paste_round_trip() {
+    let mut editor = Editor::from_latex("a+b");
+    editor.select_all();
+    editor.type_char('(');
+    assert_eq!(editor.latex(), "\\left(a+b\\right)");
+
+    let mut editor = Editor::from_latex("1+2");
+    editor.select_all();
+    let cut = editor.cut().unwrap();
+    assert!(editor.is_empty());
+    editor.paste(&cut);
+    editor.paste("\\frac{1}{2}");
+    assert_eq!(editor.latex(), "1+2\\frac{1}{2}");
+}
+
+#[test]
+fn tab_jumps_to_the_next_blank_in_reading_order() {
+    let mut editor = Editor::from_latex("\\int_{}^{}x");
+    editor.move_to_start();
+    assert!(editor.move_to_next_blank());
+    editor.type_char('0');
+    assert!(editor.move_to_next_blank());
+    editor.type_char('1');
+    assert!(!editor.move_to_next_blank());
+    assert_eq!(editor.latex(), "\\int_{0}^{1}x");
+}
+
+#[test]
+fn latex_around_the_caret_splits_the_document_for_macro_words() {
+    let mut editor = Editor::from_latex("2+x");
+    editor.move_left();
+    assert_eq!(editor.latex_around_caret(), ("2+".into(), "x".into()));
+}
+
+#[test]
+fn speech_reads_structure_aloud() {
+    let editor = Editor::from_latex("\\frac{1}{2}+x^{2}");
+    assert_eq!(editor.speech(), "start fraction 1 over 2 end fraction plus x to the power 2 end power");
+}
+
+#[test]
+fn rendered_rows_carry_their_path_for_hit_testing() {
+    use mathfield::html::{format_path, parse_path};
+    let editor = Editor::from_latex("\\frac{a}{b}");
+    let html = mathfield::html::render(&editor, false);
+    assert!(html.contains("data-path=\"\""));
+    assert!(html.contains("data-path=\"0.0\"") && html.contains("data-path=\"0.1\""));
+    let path = parse_path("3.0/1.1").unwrap();
+    assert_eq!(format_path(&path), "3.0/1.1");
+    assert!(parse_path("x.y").is_none());
+}
+
+#[test]
+fn writing_a_template_lands_in_its_first_blank() {
+    let mut editor = Editor::new();
+    editor.type_text("x+");
+    assert!(editor.write_into_blank("\\int_{}^{}\\frac{}{}"));
+    editor.type_char('a');
+    assert_eq!(editor.latex(), "x+\\int_{a}\\frac{}{}");
+    let mut plain = Editor::new();
+    assert!(!plain.write_into_blank("2x"));
+    assert_eq!(plain.cursor.offset, 2);
+}
+
+#[test]
+fn spaces_are_kept_and_separate_words() {
+    assert_eq!(typed("a b"), "a\\ b");
+    let mut editor = app_editor();
+    editor.type_text("for 0");
+    assert_eq!(editor.latex(), "for\\ 0");
+    let mut editor = Editor::from_latex("a\\ b\\ c");
+    assert_eq!(editor.latex(), "a\\ b\\ c");
+    editor.move_to_end();
+    editor.backspace();
+    editor.backspace();
+    assert_eq!(editor.latex(), "a\\ b");
+}
+
+#[test]
+fn a_word_is_read_afresh_as_letters_are_added() {
+    let mut options = mathfield::Options::default().with_words("pi sqrt", "vector vectorfield arc length arclength sin sinh");
+    options.break_out_of_scripts = String::new();
+    let typed = |text: &str| {
+        let mut e = Editor::with_options(options.clone());
+        e.type_text(text);
+        e.latex()
+    };
+    assert_eq!(typed("vectorfield"), "\\operatorname{vectorfield}");
+    assert_eq!(typed("vector"), "\\operatorname{vector}");
+    assert_eq!(typed("arclength"), "\\operatorname{arclength}");
+    assert_eq!(typed("arc"), "\\operatorname{arc}");
+    assert_eq!(typed("sinx"), "\\sin x");
+    assert_eq!(typed("sinh"), "\\sinh");
+    assert_eq!(typed("xsin"), "x\\sin");
+}
+
+#[test]
+fn a_typed_word_can_be_taken_back_out_even_when_it_became_one_node() {
+    let mut editor = app_editor();
+    editor.type_text("x+mean");
+    editor.erase_letters(4);
+    assert_eq!(editor.latex(), "x+");
+    let mut editor = app_editor();
+    editor.type_text("2sinh");
+    editor.erase_letters(2);
+    assert_eq!(editor.latex(), "2si");
+}

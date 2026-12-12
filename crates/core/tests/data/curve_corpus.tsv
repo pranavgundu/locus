@@ -1,0 +1,758 @@
+# origin<TAB>equation. LaTeX as the editor emits it; a `src:` prefix is plain engine syntax.
+classics	y=x
+classics	y=-2x+3
+classics	y=x^2
+classics	y=x^3-2x+1
+classics	y=x^4-5x^2+4
+classics	y=x^5-3x^3+x
+classics	y=\frac{1}{x}
+classics	y=\frac{x^2-1}{x^2+1}
+classics	y=\frac{1}{x^2+1}
+classics	y=\frac{x}{x^2-1}
+classics	y=\frac{x^3}{x^2-4}
+classics	y=\sqrt{x}
+classics	y=\sqrt[3]{x}
+classics	y=x^{2/3}
+classics	y=x^x
+classics	y=\left|x\right|
+classics	y=\left|x^2-2\right|
+classics	y=\left|\sin\left(x\right)\right|
+classics	y=\lfloor x\rfloor
+classics	y=\lceil x\rceil
+classics	y=x-\lfloor x\rfloor
+classics	y=\operatorname{mod}\left(x,2\right)
+classics	y=\operatorname{sign}\left(x\right)
+classics	y=\sin\left(x\right)
+classics	y=\cos\left(x\right)
+classics	y=\tan\left(x\right)
+classics	y=\sec\left(x\right)
+classics	y=\csc\left(x\right)
+classics	y=\cot\left(x\right)
+classics	y=\arcsin\left(x\right)
+classics	y=\arccos\left(x\right)
+classics	y=\arctan\left(x\right)
+classics	y=\sinh\left(x\right)
+classics	y=\cosh\left(x\right)
+classics	y=\tanh\left(x\right)
+classics	y=\sin\left(x\right)/x
+classics	y=\sin\left(\frac{1}{x}\right)
+classics	y=x\sin\left(\frac{1}{x}\right)
+classics	y=\sin\left(50x\right)
+classics	y=\sin\left(x^2\right)
+classics	y=\sin\left(x\right)+\sin\left(3x\right)/3+\sin\left(5x\right)/5
+classics	y=\sin\left(x\right)\cos\left(2x\right)
+classics	y=e^x
+classics	y=e^{-x^2}
+classics	y=e^{-x^2}\cos\left(5x\right)
+classics	y=e^{-0.1x}\sin\left(3x\right)
+classics	y=\ln\left(x\right)
+classics	y=\ln\left(\left|x\right|\right)
+classics	y=\log\left(x\right)
+classics	y=\frac{\ln\left(x\right)}{x}
+classics	y=x\ln\left(x\right)
+classics	y=\frac{1}{1+e^{-x}}
+classics	y=\frac{e^x-e^{-x}}{2}
+classics	y=\sqrt{4-x^2}
+classics	y=\sqrt{\left|x\right|}
+classics	y=\sqrt{1-x^2}+\left|x\right|^{2/3}
+classics	y=\left|x\right|^{2/3}+0.9\sqrt{3.3-x^2}\sin\left(10x\right)
+classics	y=\sin\left(x\right)^{\sin\left(x\right)}
+classics	y=\sin\left(\tan\left(x\right)\right)
+classics	y=\tan\left(\sin\left(x\right)\right)
+classics	y=\frac{\sin\left(x\right)}{\cos\left(x\right)+1.5}
+classics	y=\frac{1}{\sin\left(x\right)}
+classics	y=\frac{x^2-4}{x-2}
+classics	y=\frac{x^2-x-6}{x+2}
+classics	y=\frac{\left|x\right|}{x}
+classics	y=\sum_{n=1}^{20}\frac{\sin\left(nx\right)}{n}
+classics	y=\sum_{n=1}^{10}\frac{\cos\left(\left(2n-1\right)x\right)}{\left(2n-1\right)^2}
+classics	y=\prod_{n=1}^{5}\left(1+\frac{x}{n}\right)
+classics	y=\frac{1}{2}\left(\left|x+1\right|-\left|x-1\right|\right)
+classics	y=\max\left(\sin\left(x\right),\cos\left(x\right)\right)
+classics	y=\min\left(x,x^2\right)
+classics	y=\left\{x<0:x^2,x\right\}
+classics	y=\left\{x<-1:-1,x<1:x,1\right\}
+classics	y=x^2\left\{-1<x<2\right\}
+classics	y=\sin\left(x\right)\left\{x>0\right\}
+classics	y=\frac{x^3-x}{x^2+1}
+classics	y=\sqrt{x^2-1}
+classics	y=\sqrt{\sin\left(x\right)}
+classics	y=\arctan\left(\frac{1}{x}\right)
+classics	y=\frac{x}{\left|x\right|+1}
+classics	y=\operatorname{erf}\left(x\right)
+classics	y=x^{-2}
+classics	y=\left(x-1\right)\left(x-2\right)\left(x-3\right)\left(x-4\right)
+classics	y=100x^2-50
+classics	y=0.001x^3
+classics	y=1000\sin\left(x\right)
+classics	x^2+y^2=4
+classics	x^2+y^2=1
+classics	\frac{x^2}{4}+\frac{y^2}{9}=1
+classics	\frac{x^2}{4}-\frac{y^2}{9}=1
+classics	y^2=4x
+classics	y^2=x^3-x
+classics	y^2=x^3+1
+classics	y^2=x^3
+classics	y^2=x^2\left(x+1\right)
+classics	y^2=x^2\left(1-x^2\right)
+classics	x^3+y^3=3xy
+classics	x^3+y^3=1
+classics	x^4+y^4=1
+classics	x^4+y^4=x^2+y^2
+classics	x^2y^2=x^2+y^2
+classics	\left(x^2+y^2\right)^2=2\left(x^2-y^2\right)
+classics	\left(x^2+y^2\right)^2=x^2-y^2
+classics	\left(x^2+y^2-1\right)^3=x^2y^3
+classics	\left(x^2+y^2\right)^3=4x^2y^2
+classics	\left(x^2+y^2-1\right)^3-x^2y^3=0
+classics	x^{2/3}+y^{2/3}=1
+classics	\left|x\right|+\left|y\right|=2
+classics	\left|x\right|^{3}+\left|y\right|^{3}=1
+classics	\max\left(\left|x\right|,\left|y\right|\right)=2
+classics	\sin\left(x\right)+\sin\left(y\right)=\sin\left(xy\right)
+classics	\sin\left(x\right)\cos\left(y\right)=0.3
+classics	\sin\left(x^2+y^2\right)=\cos\left(xy\right)
+classics	\sin\left(x\right)=\sin\left(y\right)
+classics	\sin\left(x\right)\sin\left(y\right)=0.5
+classics	\cos\left(x\right)+\cos\left(y\right)=1
+classics	\tan\left(x\right)=\tan\left(y\right)
+classics	x^y=y^x
+classics	\ln\left(x\right)=\ln\left(y\right)+1
+classics	e^x+e^y=4
+classics	e^{x}=y^2
+classics	y=x^2+\sin\left(10x\right)
+classics	x=y^2
+classics	x=\sin\left(y\right)
+classics	x=\left|y\right|
+classics	x^2=y^3
+classics	x^2+y^2=\left|x\right|
+classics	x\sin\left(y\right)=y\cos\left(x\right)
+classics	x^2-y^2=0
+classics	xy=1
+classics	xy=0
+classics	x^2+y^2=0
+classics	x^2+y^2=-1
+classics	x^2=1
+classics	y=2
+classics	\left(x-1\right)^2+\left(y+2\right)^2=9
+classics	\left(x^2+y^2\right)\left(x^2+y^2-1\right)=0
+classics	\left(y-x^2\right)\left(y+x^2\right)=0
+classics	\left(x-1\right)\left(y-2\right)=0
+classics	\left(x^2+y^2-4\right)\left(x^2+y^2-1\right)\left(y-x\right)=0
+classics	\left(x^2+y^2-1\right)\left(y-x^2\right)\left(x+y\right)=0.01
+classics	x^6+y^6=1
+classics	x^{10}+y^{10}=1
+classics	y^3=x^2\left(1-x\right)
+classics	y^2\left(1+x\right)=x^2\left(1-x\right)
+classics	y^2\left(2-x\right)=x^3
+classics	x\left(x^2+y^2\right)=y^2
+classics	y^4-x^4+x^2y=0
+classics	x^3-3xy^2=1
+classics	\left(y^2-x^2\right)^2=x^3
+classics	\operatorname{mod}\left(x,2\right)=\operatorname{mod}\left(y,3\right)
+classics	\lfloor x\rfloor+\lfloor y\rfloor=2
+classics	\lfloor x\rfloor=\lfloor y\rfloor
+classics	\lfloor x\rfloor\lfloor y\rfloor=1
+classics	\left|\sin\left(x\right)\right|=\left|\cos\left(y\right)\right|
+classics	\sin\left(x\right)\cos\left(y\right)>0.3
+classics	y>x^2
+classics	y<\sin\left(x\right)
+classics	y\ge\left|x\right|
+classics	x^2+y^2<4
+classics	x^2+y^2\le4
+classics	x^2+y^2>1
+classics	1<x^2+y^2<4
+classics	\left|x\right|+\left|y\right|\le3
+classics	y>x^2\left\{x>0\right\}
+classics	x^2+y^2<4\left\{x>0\right\}
+classics	x^2+y^2<4\left\{y>x\right\}
+classics	\sin\left(x\right)\sin\left(y\right)>0
+classics	\sin\left(x\right)+\sin\left(y\right)>1
+classics	\tan\left(x\right)>y
+classics	\frac{1}{x}<y
+classics	\operatorname{mod}\left(x,2\right)<1
+classics	\lfloor x\rfloor+\lfloor y\rfloor\ge0
+classics	x^2+y^2<\left|x\right|
+classics	y>\frac{1}{x}
+classics	x^2y^2<1
+classics	r=1
+classics	r=2\cos\left(\theta\right)
+classics	r=1+\cos\left(\theta\right)
+classics	r=2+\cos\left(\theta\right)
+classics	r=1+2\cos\left(\theta\right)
+classics	r=\sin\left(3\theta\right)
+classics	r=\sin\left(5\theta\right)
+classics	r=\sin\left(2\theta\right)
+classics	r=\cos\left(4\theta\right)
+classics	r=\sin\left(\frac{3\theta}{2}\right)
+classics	r=\theta
+classics	r=e^{0.1\theta}
+classics	r=\frac{1}{\theta}
+classics	r=\sqrt{\theta}
+classics	r=\theta^2
+classics	r^2=\cos\left(2\theta\right)
+classics	r^2=4\sin\left(2\theta\right)
+classics	r=\frac{2}{1+0.5\cos\left(\theta\right)}
+classics	r=\frac{2}{1-\cos\left(\theta\right)}
+classics	r=\frac{1}{1+2\cos\left(\theta\right)}
+classics	r=\frac{\sin\left(\theta\right)}{\theta}
+classics	r=\cos\left(\theta\right)\sin\left(\theta\right)
+classics	r=e^{\cos\left(\theta\right)}-2\cos\left(4\theta\right)+\sin\left(\frac{\theta}{12}\right)^5
+classics	r=1-\sin\left(\theta\right)
+classics	r=\tan\left(\theta\right)
+classics	r=\sec\left(\theta\right)
+classics	r=\csc\left(\theta\right)
+classics	r=3\sin\left(\theta\right)\cos\left(\theta\right)^2
+classics	r=1+\sin\left(8\theta\right)
+classics	r=2\sin\left(\theta\right)+\cos\left(\theta\right)
+classics	\left(\cos\left(t\right),\sin\left(t\right)\right)
+classics	\left(2\cos\left(t\right),\sin\left(t\right)\right)
+classics	\left(\cos\left(3t\right),\sin\left(2t\right)\right)
+classics	\left(\cos\left(5t\right),\sin\left(3t\right)\right)
+classics	\left(t\cos\left(t\right),t\sin\left(t\right)\right)
+classics	\left(t-\sin\left(t\right),1-\cos\left(t\right)\right)
+classics	\left(2\cos\left(t\right)-\cos\left(2t\right),2\sin\left(t\right)-\sin\left(2t\right)\right)
+classics	\left(\cos\left(t\right)^3,\sin\left(t\right)^3\right)
+classics	\left(t^2,t^3\right)
+classics	\left(t^2-1,t\left(t^2-1\right)\right)
+classics	\left(\frac{1-t^2}{1+t^2},\frac{2t}{1+t^2}\right)
+classics	\left(\frac{3t}{1+t^3},\frac{3t^2}{1+t^3}\right)
+classics	\left(\cosh\left(t\right),\sinh\left(t\right)\right)
+classics	\left(t,\frac{1}{t}\right)
+classics	\left(\tan\left(t\right),\sin\left(t\right)\right)
+classics	\left(\sin\left(t\right),\sin\left(2t\right)\right)
+classics	\left(t,\sin\left(t\right)\right)
+classics	\left(e^{0.1t}\cos\left(t\right),e^{0.1t}\sin\left(t\right)\right)
+classics	\left(\cos\left(t\right)+\cos\left(6t\right)/2,\sin\left(t\right)+\sin\left(6t\right)/2\right)
+classics	\left(16\sin\left(t\right)^3,13\cos\left(t\right)-5\cos\left(2t\right)-2\cos\left(3t\right)-\cos\left(4t\right)\right)
+classics	\left(\sin\left(t\right)\left(e^{\cos\left(t\right)}-2\cos\left(4t\right)-\sin\left(\frac{t}{12}\right)^5\right),\cos\left(t\right)\left(e^{\cos\left(t\right)}-2\cos\left(4t\right)-\sin\left(\frac{t}{12}\right)^5\right)\right)
+classics	\left(t,\left|t\right|\right)
+classics	\left(\operatorname{sign}\left(\cos\left(t\right)\right),\operatorname{sign}\left(\sin\left(t\right)\right)\right)
+classics	\left(t,\operatorname{mod}\left(t,2\right)\right)
+classics	\left(\sqrt{t},t\right)
+classics	\left(\ln\left(t\right),t\right)
+classics	\left(\cos\left(t\right),\frac{1}{t}\right)
+classics	\left(1000\cos\left(t\right),\sin\left(t\right)\right)
+classics	\left(\cos\left(100t\right),\sin\left(101t\right)\right)
+3DXM:archimedean	src:(((t/tmax)^exponent)*(cos(t)),((t/tmax)^exponent)*(sin(t)))
+3DXM:cardioid	src:((RR)*(cos(t)+cos(2t)/2),(RR)*(sin(t)+sin(2t)/2))
+3DXM:cissoid	src:((bb)*(sin(t)*(1/(1+cos(t))-k)),(bb)*(1-k*cos(t)))
+3DXM:conchoid	src:((RR)*(tan(t) + k*sin(t)),(RR)*(1 + k*cos(t)))
+3DXM:cycloid	src:(t + L*cos(t),L*sin(t))
+3DXM:deltoid	src:((RR)*(cos(t)+0.5*cos(-2t)),(RR)*(sin(t)+0.5*sin(-2t)))
+3DXM:ellipse	src:(a * cos(t),b * sin(t))
+3DXM:epi	src:(RR * cos(t),RR * sin(t))
+3DXM:hypotrochoid	src:((RR)*(cos(t)),(RR)*(sin(t)))
+3DXM:lissajous	src:((RR)*(cos( xfrequency*t)),(RR)*(sin( yfrequency*t)))
+3DXM:log	src:((exp(growth*t))*(cos(t)),(exp(growth*t))*(sin(t)))
+3DXM:nephroid	src:((RR)*(cos(t)+cos(3t)/3),(RR)*(sin(t)+sin(3t)/3))
+3DXM:parabola	src:(1/param* t^2,t)
+wikipedia:Algebraic curve	x^2 + y^2 - 1 = 0
+wikipedia:Algebraic curve	f(x,y)=0
+wikipedia:Algebraic curve	y^2-x^3=0
+wikipedia:Algebraic curve	y^3-x^2=0
+wikipedia:Algebraic curve	y-x^3=0
+wikipedia:Algebraic curve	y^2 = x^3 + p x + q
+wikipedia:Ampersand curve	(x+y)(y-x)(x-1)\left(x-\frac{3}{2}\right)-2\left(y^2+x(x-2)\right)^2-k=0
+wikipedia:Archimedean spiral	r = b\cdot\theta
+wikipedia:Archimedean spiral	r= \frac{v}{\omega}\cdot \theta +c
+wikipedia:Archimedean spiral	r = a + b\cdot\theta^\frac{1}{c}
+wikipedia:Astroid	x^{2/3} + y^{2/3} = a^{2/3}
+wikipedia:Astroid	r^2 = a^2 - 3p^2
+wikipedia:Astroid	r = \frac{a}{\left(\cos^{2/3}\theta + \sin^{2/3}\theta\right)^{3/2}}
+wikipedia:Astroid	\left(x^2 + y^2 - a^2\right)^3 + 27 a^2 x^2 y^2 = 0
+wikipedia:Astroid	\left(x^2 + y^2 - a^2\right)^3 = -27 x^2 y^2 \left(x^{2/3} + y^{2/3}\right)^3
+wikipedia:Astroid	\left(x^{2/3} + y^{2/3}\right)^3 = a^2
+wikipedia:Astroid	\left(x^2 + y^2 - a^2\right)^3 = -27 x^2 y^2 a^2
+wikipedia:Astroid	\left(x^2 + y^2 - a^2\right)^3 + 27 x^2 y^2 a^2 = 0
+wikipedia:Astroid	x^2 y^2 = x^2 + y^2
+wikipedia:Cubic curve	f(x,y)=F(X, Y, 1)
+wikipedia:Cubic curve	y^2 =x^3+ax+b
+wikipedia:Cubic curve	y^2=x^3-x^2
+wikipedia:Cubic curve	c(x,y)-q(x,y)=0
+wikipedia:Cubic curve	y^2=x^3+ax^2+bx+c
+wikipedia:Cubic curve	y^2=x^3+ax+b
+wikipedia:Cubic function	f(x)=ax^3+bx^2+cx+d
+wikipedia:Cubic function	f''(x) = 6ax + 2b
+wikipedia:Cubic function	y=x^3+cx
+wikipedia:Cubic function	y=x^3+px
+wikipedia:Cubic function	y=ax^3+bx^2+cx+d
+wikipedia:Cubic function	y=ax_1^3+px_1+q
+wikipedia:Cubic function	f(x)=x^3+px
+wikipedia:Cycloid	x = r \cos^{-1} \left(1 - \frac{y}{r}\right) - \sqrt{y(2r - y)}
+wikipedia:Cycloid	r \cos\left(\frac{x+\sqrt{y(2r-y)}}{r}\right) + y = r
+wikipedia:Cycloid	\frac{dy}{dx} = \cot(\frac{t}{2})
+wikipedia:Cycloid	y = f(x)
+wikipedia:Cycloid	\left(\frac{dy}{dx}\right)^2 = \frac{2r}{y} - 1
+wikipedia:Cycloid	\cos t=-1
+wikipedia:Cycloid	y = r(1 - \cos t)
+wikipedia:De Rham curve	f(x)=4x(1-x)
+wikipedia:Hyperelliptic curve	C : y^2 = f(x)
+wikipedia:Hyperelliptic curve	y^2 + h(x)y = f(x)
+wikipedia:Hyperelliptic curve	y^2 = f(x)
+wikipedia:Indifference curve	U\left(x,y\right)>U\left(x',y'\right)
+wikipedia:Inverse trigonometric functions	y = \sqrt{x}
+wikipedia:Inverse trigonometric functions	y^2 = x
+wikipedia:Inverse trigonometric functions	y = \arcsin(x)
+wikipedia:Inverse trigonometric functions	\sin(y) = x
+wikipedia:Inverse trigonometric functions	0 \leq y < \frac{\pi}{2}
+wikipedia:Inverse trigonometric functions	\pi \leq y < \frac{3 \pi}{2}
+wikipedia:Inverse trigonometric functions	\tan(\arcsec(x)) = \sqrt{x^2 - 1}
+wikipedia:Inverse trigonometric functions	\frac{\pi}{2} < y \leq \pi
+wikipedia:Inverse trigonometric functions	( - \pi < y \leq - \frac{\pi}{2}
+wikipedia:Inverse trigonometric functions	0 < y \leq \frac{\pi}{2} )
+wikipedia:Inverse trigonometric functions	\tan \theta = s
+wikipedia:Inverse trigonometric functions	\theta = 0
+wikipedia:Inverse trigonometric functions	\theta = \arctan(s)+\pi k
+wikipedia:Inverse trigonometric functions	\sin \theta = y
+wikipedia:Inverse trigonometric functions	\theta =
+wikipedia:Inverse trigonometric functions	\csc \theta = r
+wikipedia:Inverse trigonometric functions	\cos \theta = x
+wikipedia:Inverse trigonometric functions	\sec \theta = r
+wikipedia:Inverse trigonometric functions	\cot \theta = r
+wikipedia:Inverse trigonometric functions	\theta = \arcsin(y)+2 \pi k
+wikipedia:Inverse trigonometric functions	\theta =-\arcsin(y)+2 \pi k+\pi
+wikipedia:Inverse trigonometric functions	\theta = \arccsc(r)+2 \pi k
+wikipedia:Inverse trigonometric functions	\theta =-\arccsc(r)+2 \pi k+\pi
+wikipedia:Inverse trigonometric functions	\theta = \arccos(x)+2 \pi k
+wikipedia:Inverse trigonometric functions	\theta =-\arccos(x)+2 \pi k
+wikipedia:Inverse trigonometric functions	\theta = \arcsec(r)+2 \pi k
+wikipedia:Inverse trigonometric functions	\theta =-\arcsec(r)+2 \pi k
+wikipedia:Inverse trigonometric functions	\cos \theta = -1
+wikipedia:Inverse trigonometric functions	\sin \theta = 1
+wikipedia:Inverse trigonometric functions	\sin \theta = -1
+wikipedia:Inverse trigonometric functions	\sec \theta = -1
+wikipedia:Inverse trigonometric functions	\sec \theta =-1
+wikipedia:Inverse trigonometric functions	cos \theta = x
+wikipedia:Inverse trigonometric functions	sec \theta = r
+wikipedia:Inverse trigonometric functions	\sec \theta = x
+wikipedia:Inverse trigonometric functions	\theta = \arccos x+2 \pi k
+wikipedia:Inverse trigonometric functions	\theta =-\arccos x+2 \pi k
+wikipedia:Inverse trigonometric functions	\arccos x = \pi
+wikipedia:Inverse trigonometric functions	\theta = \pi+2 \pi K
+wikipedia:Inverse trigonometric functions	\theta = -\pi+2 \pi (1+K)
+wikipedia:Inverse trigonometric functions	\arccos x = 0
+wikipedia:Inverse trigonometric functions	\theta = \pi/2
+wikipedia:Inverse trigonometric functions	\theta =-\pi/2
+wikipedia:Inverse trigonometric functions	\sin (\arcsin y) = y
+wikipedia:Inverse trigonometric functions	\sin \left(\frac{\pi}{2}-\theta\right) = \cos \theta
+wikipedia:Inverse trigonometric functions	\sin \left(\frac{\pi}{2}-\theta\right) = x
+wikipedia:Inverse trigonometric functions	\arcsin x = \frac{\pi}{2}-\arccos x
+wikipedia:Inverse trigonometric functions	\sin(\arcsin(x)) = x
+wikipedia:Inverse trigonometric functions	\cos(\arcsin(x)) = \sqrt{1-x^2}
+wikipedia:Inverse trigonometric functions	\tan(\arcsin(x)) = \frac{x}{\sqrt{1-x^2}}
+wikipedia:Inverse trigonometric functions	\sin(\arccos(x)) = \sqrt{1-x^2}
+wikipedia:Inverse trigonometric functions	\cos(\arccos(x)) = x
+wikipedia:Inverse trigonometric functions	\tan(\arccos(x)) = \frac{\sqrt{1-x^2}}{x}
+wikipedia:Inverse trigonometric functions	\sin(\arctan(x)) = \frac{x}{\sqrt{1+x^2}}
+wikipedia:Inverse trigonometric functions	\cos(\arctan(x)) = \frac{1}{\sqrt{1+x^2}}
+wikipedia:Inverse trigonometric functions	\tan(\arctan(x)) = x
+wikipedia:Inverse trigonometric functions	\sin(\arccot(x)) = \frac{1}{\sqrt{1+x^2}}
+wikipedia:Inverse trigonometric functions	\cos(\arccot(x)) = \frac{x}{\sqrt{1+x^2}}
+wikipedia:Inverse trigonometric functions	\tan(\arccot(x)) = \frac{1}{x}
+wikipedia:Inverse trigonometric functions	\sin(\arcsec(x)) = \sqrt{1-\frac{1}{x^2}}
+wikipedia:Inverse trigonometric functions	\cos(\arcsec(x)) = \frac{1}{x}
+wikipedia:Inverse trigonometric functions	\tan(\arcsec(x)) = \sgn(x)\sqrt{x^2-1}
+wikipedia:Inverse trigonometric functions	\sin(\arccsc(x)) = \frac{1}{x}
+wikipedia:Inverse trigonometric functions	\cos(\arccsc(x)) = \sqrt{1-\frac{1}{x^2}}
+wikipedia:Inverse trigonometric functions	\tan(\arccsc(x)) = \frac{\sgn(x)}{\sqrt{x^2-1}}
+wikipedia:Inverse trigonometric functions	\arctan(x) = \arccos\left(\sqrt{\frac{1}{1+x^2}}\right) , x\geq 0
+wikipedia:Inverse trigonometric functions	\tan\left(\frac{\theta}{2}\right) = \frac{\sin(\theta)}{1 + \cos(\theta)}
+wikipedia:Inverse trigonometric functions	\arccos(x) = \pi/2 - \arcsin(x)
+wikipedia:Inverse trigonometric functions	\arccsc(x) = \arcsin(1/x)
+wikipedia:Inverse trigonometric functions	ce^{i\theta} = c\cos(\theta) + ic\sin(\theta)
+wikipedia:Inverse trigonometric functions	ce^{i\theta} = a + ib
+wikipedia:Inverse trigonometric functions	\theta = -i\ln\left(\frac{a + ib}{c}\right)
+wikipedia:Inverse trigonometric functions	x=\tan(y)
+wikipedia:Involute	Y^2 - \frac{8}{9r} (X-r)^{3} + O(Y^{8/3}) = 0
+wikipedia:Involute	y = x^3
+wikipedia:Involute	\theta = \arctan(3s^2)
+wikipedia:Involute	\left(x - L + \frac{y^2}{2L} \right)^2 - \left(\frac 92 L + \frac{51}{10} \right)^2 \left(\frac{y}{3L} \right)^5 + O(s^{11}) = 0
+wikipedia:Involute	x = -\frac{18}{5 \cdot 2^{1/3}}y^{5/3} + O(y^3)
+wikipedia:Involute	1 + \sinh^2 t =\cosh^2 t
+wikipedia:Involute	Y(t) = 3 + \cos t
+wikipedia:Isochrone curve	y = 2r
+wikipedia:Isochrone curve	\phi = 2\theta
+wikipedia:Isochrone curve	r = \frac{g}{4\omega^2}
+wikipedia:Isochrone curve	y = y_0
+wikipedia:Isochrone curve	\mathcal{L} {\left[ {1}/{\sqrt{y}} \right]} = \sqrt{{\pi}/{s}}
+wikipedia:Isochrone curve	r = \frac{T_0^2g}{\pi^2}
+wikipedia:Isoptic	\frac{x^2}{a^2} + \frac{y^2}{b^2} = 1
+wikipedia:Isoptic	x^2 + y^2 = a^2 + b^2
+wikipedia:Isoptic	x^2 + y^2 = a^2 - b^2
+wikipedia:Isoptic	x^{2/3} + y^{2/3} = 1
+wikipedia:Isoptic	y = ax^2
+wikipedia:Isoptic	y=mx+n
+wikipedia:Isoptic	y=mx-\frac{m^2}{4a}
+wikipedia:Isoptic	E: \frac{x^2}{a^2} + \frac{y^2}{b^2} = 1
+wikipedia:Isoptic	x^2+y^2 = a^2 + b^2
+wikipedia:Isoptic	\frac{u}{a^2} x + \frac{v}{b^2} y = 1
+wikipedia:Isoptic	y = -\frac{b^2u}{a^2v}x + \frac{b^2}{v}
+wikipedia:Isoptic	2\left(x^2+y^2\right)^3 - \left(x^2-y^2\right)^2 = 0
+wikipedia:Parabola	y=ax^2+bx+ c
+wikipedia:Parabola	y = -f
+wikipedia:Parabola	x^2 + (y - f)^2 = (y + f)^2
+wikipedia:Parabola	y = \frac{1}{4f} x^2
+wikipedia:Parabola	x^2 = 2py
+wikipedia:Parabola	y = v_2 - f
+wikipedia:Parabola	y^2 = 2px
+wikipedia:Parabola	f(x) = a x^2 a \ne 0
+wikipedia:Parabola	y = -\frac{1}{4a}
+wikipedia:Parabola	y = 2a x_0 x - a x^2_0
+wikipedia:Parabola	y = x^2
+wikipedia:Parabola	y = -\frac{1}{4}
+wikipedia:Parabola	f(x) = a \left(x + \frac{b}{2a}\right)^2 + \frac{4ac - b^2}{4a}
+wikipedia:Parabola	y = \frac{4ac - b^2 - 1}{4a}
+wikipedia:Parabola	y = bx + c
+wikipedia:Parabola	\color{blue}{y = 2x^2}
+wikipedia:Parabola	\color{red}{y = x^2}
+wikipedia:Parabola	y = ax^2,a \ne 0
+wikipedia:Parabola	y^2 = 2px +(e^2 - 1) x^2, e \ge 0
+wikipedia:Parabola	\overline\mathrm{BM} = 2y\cos\theta
+wikipedia:Parabola	4ry\cos\theta = x^2
+wikipedia:Parabola	y = \frac{x^2}{4r\cos\theta}
+wikipedia:Parabola	y = ax^2 + bx + c,a \ne 0
+wikipedia:Parabola	y = ax^2 + bx + c
+wikipedia:Parabola	y = mx + d ~~ \rightarrow ~~ (\frac{m}{2a}, -d)
+wikipedia:Parabola	x^2 = 2Ry
+wikipedia:Parabola	x^2 = 4fy
+wikipedia:Parabola	t\cdot t-t^2 =0
+wikipedia:Parabola	y = 2x^2
+wikipedia:Parabola	y = 2 x_0 x - x_0^2
+wikipedia:Parallel curve	y=1.5 \sin(x)
+wikipedia:Parallel curve	x^4+y^4-1=0
+wikipedia:Polynomial lemniscate	(x^2+y^2)^2=2(x^2-y^2)
+wikipedia:Squircle	\left|x - a\right|^4 + \left|y - b\right|^4 = r^4
+wikipedia:Squircle	x^2 + y^2 - \frac{s^2}{r^2} x^2 y^2 = r^2
+wikipedia:Squircle	\cos\left(\frac{s \pi x}{2 r}\right) \cos\left(\frac{s \pi y}{2 r}\right) = \cos\left(\frac{s \pi }{2 }\right)
+wikipedia:Strophoid	r = f(\theta)
+wikipedia:Strophoid	l_1(\theta) = (\theta + \alpha + \pi)/2
+wikipedia:Strophoid	l_2(\theta) = (\theta + \alpha)/2
+wikipedia:Strophoid	r = a \frac{\cos ((\alpha+\theta)/2)}{\cos ((\alpha-\theta)/2)}
+wikipedia:Strophoid	r = a \frac{\sin ((\alpha+\theta)/2)}{\sin ((\alpha-\theta)/2)}
+wikipedia:Strophoid	r=a\frac{\sin(2\theta-\alpha)}{\sin(\theta-\alpha)}
+wikipedia:Strophoid	r=a\frac{\sin(2\theta+\alpha)}{\sin(\theta)}
+wikipedia:Strophoid	y^2 = x^2(a-x)/(a+x)
+wikipedia:Strophoid	l_1(\theta) = \theta + (\alpha + \pi)/2
+wikipedia:Strophoid	l_2(\theta) = \theta + \alpha/2
+wikipedia:Strophoid	r = a \frac{\cos (\theta+\alpha/2)}{\cos (\alpha/2)}
+wikipedia:Strophoid	r = a \frac{\sin (\theta+\alpha/2)}{\sin (\alpha/2)}
+wikipedia:Superellipse	\left|\frac{x}{a}\right|^n + \left|\frac{y}{b}\right|^n = 1
+wikipedia:Superellipse	r = \left(\left|\frac{\cos\theta}{a}\right|^n + \left|\frac{\sin\theta}{b}\right|^n\right)^{-\frac1n}
+wikipedia:Superellipse	r^{\frac{n}{2}}=\cos\left(\frac{n}{2}\theta\right)
+wikipedia:Superellipse	\left(a \cos \theta\right)^{\frac{n}{n-1}}+\left(b \sin \theta\right)^{\frac{n}{n-1}}=r^{\frac{n}{n-1}}
+wikipedia:Syntractrix	x+\sqrt{b^2-y^2}= a \ln \frac{b+\sqrt{b^2-y^2}}{y}
+wikipedia:Three-leaved clover	(y^2-x^2)(x-1)(2x-3)=4(x^2+y^2-2x)^2
+wikipedia:Three-leaved clover	x^4+x^2y^2+y^4=x(x^2+y^2)
+wikipedia:Three-leaved clover	(x^2-a^2)(x-a)^2+(y^2-a^2)^2=0
+wikipedia:Three-leaved clover	x^4=x^2y-y^3
+wikipedia:Three-leaved clover	x^2y^2-b^2x^2-a^2y^2=0
+wikipedia:Three-leaved clover	(x^2+y^2)^2=dx^2+ey^2+f
+wikipedia:Three-leaved clover	r^4=dr^2\cos^2\theta+er^2\sin^2\theta+f
+wikipedia:Three-leaved clover	x^4+2x^2y^2+y^4-x^3+3xy^2=0
+wikipedia:Bell curve	\theta_1=\frac{\mu}{\sigma^2}
+wikipedia:Bell curve	\theta_2=-\frac{1}{2\sigma^2}
+wikipedia:Bessel function	x^2 \frac{d^2 y}{dx^2} + 2x \frac{d y}{dx} +\left(x^2 - n(n + 1)\right) y = 0
+wikipedia:Bessel function	x^2 \frac{d^2 y}{dx^2} + \left (x^2 - n(n + 1)\right) y = 0
+wikipedia:Bessel function	|y| < |x|
+wikipedia:Bicorn	y^2 \left(a^2 - x^2\right) = \left(x^2 + 2ay - a^2\right)^2
+wikipedia:Bicorn	y^4 - xy^3 - 8xy^2 + 36x^2y+ 16x^2 -27x^3 = 0
+wikipedia:Blancmange curve	\frac{d}{dx}s(x)=\sgn( 1/2- (x \mod 1))
+wikipedia:Bolza surface	y^2=x^5-x
+wikipedia:Bolza surface	x = 0, 1, i, -1, -i, \infty
+wikipedia:Brachistochrone	\frac{Mm}{MD^{\frac{1}{2}}} = \frac{n(x + a)}{(mx)^{\frac{1}{2}}}
+wikipedia:Brachistochrone	\frac{(x - a)dx}{2x^{\frac{3}{2}}} = 0
+wikipedia:Brachistochrone	dx=\sqrt{\frac{y}{D-y}}dy
+wikipedia:Bring's curve	x^5+ax+b = 0
+wikipedia:Bullet-nose curve	a^2y^2-b^2x^2=x^2y^2
+wikipedia:Butterfly curve (algebraic)	x^6 + y^6 = x^2
+wikipedia:Butterfly curve (transcendental)	r = e^{\sin\theta} - 2\cos \left(4\theta\right) + \sin^5\left(\frac{2\theta - \pi}{24}\right)
+wikipedia:Cardioid	r = \sqrt{x^2 + y^2}
+wikipedia:Cardioid	\left(x^2 + y^2\right)^2 + 4 a x \left(x^2 + y^2\right) - 4a^2 y^2 = 0
+wikipedia:Cardioid	x = \frac{1}{2}\left(y^2 - 1\right)
+wikipedia:Cardioid	F(x,y,t) = 0
+wikipedia:Cardioid	(\sin\theta - \sin 2\theta) x + (\cos 2\theta - \sin \theta) y = -2\cos \theta - \sin(2\theta)
+wikipedia:Cardioid	r = 2(1 + \cos t)
+wikipedia:Cassini oval	((x-a)^2+y^2)((x+a)^2+y^2) = b^4
+wikipedia:Cassini oval	(x^2+y^2)^2-2a^2(x^2-y^2)+a^4 = b^4
+wikipedia:Cassini oval	r^4-2a^2r^2 \cos 2\theta = b^4-a^4
+wikipedia:Cassini oval	(x^2+y^2)-1=axy
+wikipedia:Cassini oval	(x^2+y^2)+1=b(x^2-y^2)
+wikipedia:Catenary	y = (x)
+wikipedia:Catenary	y = x^2 ((1) - 1) + 1
+wikipedia:Catenary	y = a \cosh^{-1}\left(\frac{x}{a}\right) + b
+wikipedia:Catenary	y = a \cosh\frac{x-x_0}{a} + \delta
+wikipedia:Catenary	y = a \cosh\frac{x}{a}
+wikipedia:Catenary	y = a \cosh\left(\frac{x}{a}\right)
+wikipedia:Catenary	y = \sqrt{a^2 + s^2}
+wikipedia:Catenary	y=\frac{w}{2T_0}x^2 + \beta
+wikipedia:Catenary	y = c \ln\left(\sec\left(\frac{x}{c}\right)\right)
+wikipedia:Cauchy distribution	f(x; 0,1) = \frac{1}{\pi \left(1 + x^2\right)}
+wikipedia:Caustic (mathematics)	(x-u)(bu'^2-2au'v'-bv'^2)=(y-v)(av'^2-2bu'v'-au'^2)
+wikipedia:Caustic (mathematics)	F(x,y,t)=(x-u)(bu'^2-2au'v'-bv'^2)-(y-v)(av'^2-2bu'v'-au'^2)
+wikipedia:Caustic (mathematics)	=x(bu'^2-2au'v'-bv'^2) -y(av'^2-2bu'v'-au'^2) +b(uv'^2-uu'^2-2vu'v') +a(-vu'^2+vv'^2+2uu'v')
+wikipedia:Chebyshev polynomials	T_n(\cos \theta) = \cos(n\theta)
+wikipedia:Chebyshev polynomials	U_n(\cos \theta) \sin \theta = {\sin}\big((n + 1)\theta\big)
+wikipedia:Chebyshev polynomials	T_n(\cos\theta) = \cos(n\theta)
+wikipedia:Chebyshev polynomials	U_n(\cos\theta) = \frac{{\sin}\big((n + 1)\theta\big)}{\sin\theta}
+wikipedia:Chebyshev polynomials	\cos n \theta + i \sin n \theta = (\cos \theta + i \sin \theta)^n
+wikipedia:Chebyshev polynomials	\cos^2 x + \sin^2 x = 1
+wikipedia:Chebyshev polynomials	\sin^{2j} \theta = \left(1 - \cos^2 \theta\right)^j
+wikipedia:Chebyshev polynomials	T_n(\cos(\theta))=\cos(n\theta)
+wikipedia:Chebyshev polynomials	T_{2n+1}(\sin\theta) = {(-1)^n \sin}\bigl((2n+1)\theta\bigr)
+wikipedia:Chebyshev polynomials	\theta=\arccos x
+wikipedia:Chebyshev polynomials	x^{2n} + 1 = \frac{x^{4n}-1}{x^{2n}-1}
+wikipedia:Circle	\mathrm{Area} = \pi r^2
+wikipedia:Circle	\theta = \frac{s}{r}
+wikipedia:Circle	(x - a)^2 + (y - b)^2 = r^2
+wikipedia:Circle	x^2 + y^2 = r^2
+wikipedia:Circle	x^2 + y^2 - 2axz - 2byz + cz^2 = 0
+wikipedia:Circle	r^2 - 2 r r_0 \cos(\theta - \phi) + r_0^2 = a^2
+wikipedia:Circle	r = 2 a\cos(\theta - \phi)
+wikipedia:Circle	r = \frac{y^2}{8x} + \frac{x}{2}
+wikipedia:Circle	|x| + |y| = 1
+wikipedia:Circle	r = \frac{1}{\left| \sin \theta\right| + \left|\cos\theta\right|}
+wikipedia:Cissoid	r=f_1(\theta)
+wikipedia:Cissoid	r=f_2(\theta)
+wikipedia:Cissoid	r=f_2(\theta)-f_1(\theta)
+wikipedia:Cissoid	r=\frac{1}{2-\cos \theta}
+wikipedia:Cissoid	r=\frac{-1}{2+\cos \theta}
+wikipedia:Cissoid	r=\frac{1}{2-\cos \theta}+\frac{1}{2+\cos \theta}
+wikipedia:Cissoid	r=\frac{a_1}{\cos (\theta-\alpha_1)}
+wikipedia:Cissoid	r=\frac{a_2}{\cos (\theta-\alpha_2)}
+wikipedia:Cissoid	r=\frac{b\cos\theta+c\sin\theta}{\cos^2\theta-m^2\sin^2\theta}
+wikipedia:Cissoid	x^2-m^2y^2=bx+cy
+wikipedia:Cissoid	2x(x^2+y^2)=a(3x^2-y^2)
+wikipedia:Cissoid	(x+a)^2+y^2 = a^2
+wikipedia:Cissoid	y^2(a+x) = x^2(a-x)
+wikipedia:Cissoid	x(x^2+y^2)+2ay^2=0
+wikipedia:Cissoid	x^3+y^3=3axy
+wikipedia:Cissoid	x^2-xy+y^2 = -a(x+y)
+wikipedia:Cissoid	x+y=-a
+wikipedia:Cissoid of Diocles	(x^2+y^2)x=2ay^2
+wikipedia:Cissoid of Diocles	t(y-2at)+x=0
+wikipedia:Cissoid of Diocles	r=2a\frac{\sin^2\theta}{\cos\theta}
+wikipedia:Cissoid of Diocles	y^2=\frac{x^3}{2a-x}
+wikipedia:Cissoid of Diocles	r\cos\theta = (r\sin \theta)^2
+wikipedia:Cissoid of Diocles	r=\frac{\cos\theta}{\sin^2\theta}
+wikipedia:Classical modular curve	y = \frac{(j_2+16)^3}{j_2}
+wikipedia:Cochleoid	r=\frac{a \sin \theta}{\theta}
+wikipedia:Cochleoid	(x^2+y^2)\arctan\frac{y}{x}=ay
+wikipedia:Conchoid (mathematics)	r=\alpha(\theta)
+wikipedia:Conchoid of Dürer	2y^2(x^2+y^2) - 2by^2(x+y) + (b^2-3a^2)y^2 - a^2x^2 + 2a^2b(x+y) + a^2(a^2-b^2) = 0
+wikipedia:Conchoid of Dürer	x^2+y^2=a^2
+wikipedia:Conchoid of de Sluze	r=\sec\theta+a\cos\theta
+wikipedia:Conchoid of de Sluze	(x-1)(x^2+y^2)=ax^2
+wikipedia:Conchospiral	r=\mu^t a
+wikipedia:Conchospiral	\theta=t
+wikipedia:Conic section	\frac{x^2}{a^2}+\frac{y^2}{b^2}=1
+wikipedia:Conic section	y^2=4ax
+wikipedia:Conic section	\frac{x^2}{a^2}-\frac{y^2}{b^2}=1
+wikipedia:Conic section	x^2 + y^2 = a^2
+wikipedia:Conic section	\frac{x^2}{a^2} - \frac{y^2}{b^2} = 1
+wikipedia:Conic section	r=\frac{l}{{1+e\cos\theta}}
+wikipedia:Conic section	x^2-w^2=1
+wikipedia:Conic section	x^2+1=0
+wikipedia:Conic section	x^2 +y^2+1=0
+wikipedia:Conic section	x^2 + y^2 + 10 = 0
+wikipedia:Conic section	x^2+y^2 = r^2
+wikipedia:Conic section	\frac{(x-\sqrt{a^2-b^2})^2}{a^2}+\frac{y^2}{b^2} = 1
+wikipedia:Conic section	y^2 = 4a(x+a)
+wikipedia:Conic section	\frac{\left(x+\sqrt{a^2+b^2}\right)^2}{a^2}-\frac{y^2}{b^2} = 1
+wikipedia:Cornu spiral	\frac {1}{R} = \frac {d\theta}{ds} \propto s
+wikipedia:Cornu spiral	\frac {d\theta}{ds} = 2a^2 s
+wikipedia:Cornu spiral	\theta = (a s)^2
+wikipedia:Cornu spiral	Fr(x) = C(x) + iS(x)
+wikipedia:Degree of a polynomial	(x+1)^2 - (x-1)^2 = 4x
+wikipedia:Degree of a polynomial	(x^3+x)-(x^3+x^2)=-x^2+x
+wikipedia:Degree of a polynomial	(x^3+x)+(x^2+1)=x^3+x^2+x+1
+wikipedia:Degree of a polynomial	2(x^2+3x-2)=2x^2+6x-4
+wikipedia:Degree of a polynomial	(x^3+x)(x^2+1)=x^5+2x^3+x
+wikipedia:Degree of a polynomial	(x^3+x)+(0)=x^3+x
+wikipedia:Degree of a polynomial	(x)-(x) = 0
+wikipedia:Degree of a polynomial	(0)(x^2+1)=0
+wikipedia:Deltoid curve	y=(b-a)\sin(t)-a\sin\left(\frac{b-a}at\right)
+wikipedia:Deltoid curve	(x^2+y^2)^2+18a^2(x^2+y^2)-27a^4 = 8a(x^3-3xy^2)
+wikipedia:Deltoid curve	r^4+18a^2r^2-27a^4=8ar^3\cos 3\theta
+wikipedia:Deltoid curve	x^3-x^2-(3x+1)y^2=0
+wikipedia:Deltoid curve	x^3-x^2+(3x+1)y^2=0
+wikipedia:Devil's curve	y^4 - b^2y^2 = x^4 - a^2x^2
+wikipedia:Devil's curve	y^2(y^2-96) = x^2(x^2-100)
+wikipedia:Elkies trinomial curves	y^2 = x(81x^5+396x^4+738x^3+660x^2+269x+48)
+wikipedia:Elkies trinomial curves	y^2 = 2 x^6 + 4 x^5 + 36 x^4 + 16 x^3 - 45 x^2 + 190 x + 1241
+wikipedia:Ellipse	\frac{x^2}{a^2}+\frac{y^2}{b^2} = 1
+wikipedia:Ellipse	(x,y) = (a\cos(t),b\sin(t)) 0\leq t\leq 2\pi
+wikipedia:Ellipse	\sqrt{(x - c)^2 + y^2} + \sqrt{(x + c)^2 + y^2} = 2a
+wikipedia:Ellipse	y = mx + n
+wikipedia:Ellipse	x^2 + y^2 = 1
+wikipedia:Ellipse	x^2+2cxy+d^2y^2-e^2=0
+wikipedia:Ellipse	x^2+2xy+3y^2-1=0
+wikipedia:Ellipse	y^2 = b^2 - \frac{b^2}{a^2}x^2
+wikipedia:Ellipse	x^2\left(e^2 - 1\right) + 2xf(1 + e) - y^2 = 0
+wikipedia:Ellipse	x^2\left(e^2 - 1\right) + 2px - y^2 = 0
+wikipedia:Ellipse	\frac{(x - a)^2}{a^2} + \frac{y^2}{b^2} = 1
+wikipedia:Ellipse	\frac{\vphantom{y^2} x^2}{a^2} + \frac{y^2}{b^2} = 1
+wikipedia:Ellipse	\frac{1 + m_1 m_2}{m_2 - m_1} = \cot\theta
+wikipedia:Ellipse	\frac{(x - 2)x + y(y - 1)}{yx - (y - 1)(x - 2)} = 0
+wikipedia:Ellipse	(x - 1)^2 + \left(y - \frac{1}{2}\right)^2 = \frac{5}{4}
+wikipedia:Ellipse	\frac{(x - 2)x + 4y(y - 1)}{yx - (y - 1)(x - 2)} = 0
+wikipedia:Ellipse	\frac{(x - 1)^2}{2} + \frac{\left(y - \frac{1}{2}\right)^2}{\frac{1}{2}} = 1
+wikipedia:Ellipse	y = mx + d,d \ne 0
+wikipedia:Ellipse	\frac{x^2}{a^2}+\frac{y^2}{b^2}= 1
+wikipedia:Ellipse	y = b\sqrt{ 1-\frac{x^{2}}{a^{2}}} ~
+wikipedia:Ellipse	x^2/a^2 + y^2/b^2 = 1
+wikipedia:Elliptic curve	y^2 = x^3 + ax + b
+wikipedia:Elliptic curve	E: y^2 = (x-k)^2(x+2k)
+wikipedia:Elliptic curve	(sx + d)^2 = x^3 + bx + c
+wikipedia:Elliptic curve	x^3 - s^2 x^2 - 2sdx + bx + c - d^2 = 0
+wikipedia:Elliptic curve	E:y^2=x^3+14x+19
+wikipedia:Elliptic curve	E\mod17:y^2=x^3-3x+2
+wikipedia:Elliptic curve	y^2 = x^3 - n^2x
+wikipedia:Elliptic curve	2x^2 + y^2 + 8z^2 = n
+wikipedia:Elliptic curve	2x^2 + y^2 + 32z^2 = n
+wikipedia:Elliptic curve	y^2 = x^3 - x
+wikipedia:Elliptic curve	\cos \theta=\frac{a}{2\sqrt q}
+wikipedia:Elliptic curve	y^2 = x^3 - px - q
+wikipedia:Epicycloid	\theta R=\alpha r
+wikipedia:Epicycloid	\alpha =\frac{R}{r} \theta
+wikipedia:Epispiral	r=a \sec{n\theta}
+wikipedia:Error function	f(x) = \left(\frac{c}{\pi}\right)^{1/2} e^{-c x^2}
+wikipedia:Error function	e^{-t^2} = -\frac{1}{2 t} \frac{d}{dt} e^{-t^2}
+wikipedia:Evolute	f(x, y) = 0
+wikipedia:Evolute	(X, Y)= \left(-y'\frac{{x'}^2+{y'}^2}{x'y''-x''y'} , x'\frac{{x'}^2+{y'}^2}{x'y''-x''y'}\right)
+wikipedia:Fermat curve	x^4 + y^4 = 1
+wikipedia:Fermat curve	x^n + y^n = 1
+wikipedia:Fermat's spiral	\frac{x}{y}=\cot\left( \frac{x^2 + y^{2}}{a^{2}} \right)
+wikipedia:Fish curve	\left(2x^2+y^2\right)^2-2 \sqrt {2} ax\left(2x^2-3y^2\right)+2a^2\left(y^2-x^2\right)=0
+wikipedia:Fish curve	\phi(t)=\pi-\arg\left(\sqrt {2}-1-\frac {2}{\left(1+\sqrt {2}\right)e^{it} -1}\right)
+wikipedia:Floor and ceiling functions	\lfloor x \rfloor = m
+wikipedia:Floor and ceiling functions	\lceil x \rceil = n
+wikipedia:Floor and ceiling functions	\left\lfloor\frac{x+m}{n}\right\rfloor = \left\lfloor\frac{\lfloor x\rfloor +m}{n}\right\rfloor
+wikipedia:Floor and ceiling functions	\left\lceil\frac{x+m}{n}\right\rceil = \left\lceil\frac{\lceil x\rceil +m}{n}\right\rceil
+wikipedia:Floor and ceiling functions	\left\lfloor \frac{x}{n} \right\rfloor = \left\lfloor \frac{\lfloor x \rfloor}{n} \right\rfloor
+wikipedia:Floor and ceiling functions	\lfloor x\rfloor = x - \{x\}
+wikipedia:Floor and ceiling functions	x \bmod y = x-y\left\lfloor \frac{x}{y}\right\rfloor
+wikipedia:Floor and ceiling functions	0 \le x \bmod y <y
+wikipedia:Floor and ceiling functions	0 \ge x \bmod y >y
+wikipedia:Floor and ceiling functions	(x) = \sgn(x)\left\lfloor|x|+\frac{1}{2}\right\rfloor
+wikipedia:Floor and ceiling functions	\lfloor x\rceil=\left\lfloor x+\frac{1}{2}\right\rfloor+\left\lceil\frac14(2x-1)\right\rceil-\left\lfloor\frac14(2x-1)\right\rfloor-1
+wikipedia:Folium of Descartes	r = \frac{3 a \sin \theta \cos \theta}{\sin^3 \theta + \cos^3 \theta }
+wikipedia:Folium of Descartes	r = \frac{3a \sec\theta \tan\theta}{1 + \tan^3 \theta}
+wikipedia:Folium of Descartes	y = px
+wikipedia:Folium of Descartes	\frac{dy}{dx}=\frac{ay-x^2}{y^2-ax}
+wikipedia:Folium of Descartes	x=y^2/a
+wikipedia:Folium of Descartes	x^3+y^3=3a\cdot xy
+wikipedia:Hippopede	4x^2 + y^2 = (x^2 + y^2)^2
+wikipedia:Hippopede	(x^2+y^2)^2=cx^2+dy^2
+wikipedia:Hippopede	r^2 = 4 b (a - b \sin^{2} \theta)
+wikipedia:Hippopede	(x^2+y^2)^2+4b(b-a)(x^2+y^2)=4b^2x^2
+wikipedia:Hyperbola	y(x) = 1/x
+wikipedia:Hyperbola	y = A / x
+wikipedia:Hyperbola	\frac{x^2-y^2}{a^2} = 1
+wikipedia:Hyperbola	y = x
+wikipedia:Hyperbola	y=-\frac{A}{x_0^2}x+2\frac{A}{x_0}
+wikipedia:Hyperbola	y = -x
+wikipedia:Hyperbola	y=\frac{A}{x}, A\ne 0
+wikipedia:Hyperbola	y=\frac{A}{x-c_0}+d_0
+wikipedia:Hyperbola	y=d_0
+wikipedia:Hyperbola	y^2 = \frac{b^2}{a^2}x^2-b^2
+wikipedia:Hyperbola	x^2(e^2-1)+2xf(1+e)-y^2 = 0
+wikipedia:Hyperbola	x^2(e^2-1)+2px-y^2 = 0
+wikipedia:Hyperbola	\frac{(x+a)^2}{a^2} - \frac{y^2}{b^2} = 1
+wikipedia:Hyperbola	\frac{x^2}{a^2}-\frac{y^2}{b^2} = 1
+wikipedia:Hyperbola	y=\frac{a}{x-b}+c,a \ne 0
+wikipedia:Hyperbola	y = \frac{a}{x-b} + c
+wikipedia:Hyperbola	y = a/x
+wikipedia:Hyperbola	x^2 - y^2 = 1
+wikipedia:Hyperbola	\cosh^2 x + \sinh^2 x = \cosh 2x
+wikipedia:Hyperbola	2\sinh x \cosh x = \sinh 2x
+wikipedia:Hyperbola	x^2-y^2=1
+wikipedia:Hyperbola	y=1/x
+wikipedia:Hyperbola	y = 1/x
+wikipedia:Hyperbola	\frac{x^2}{a^2} - \frac{y^2}{b^2} = 0
+wikipedia:Hyperbola	E x + F y + G = 0
+wikipedia:Hyperbola	\frac{x^2}{a^2}-\frac{y^2}{b^2}= 1
+wikipedia:Hyperbola	\cosh^2 t -\sinh^2 t =1
+wikipedia:Hyperbola	\frac{x^2}{a^2}-\frac{y^2}{b^2} = -1
+wikipedia:Hyperbola	\frac{y^2}{b^2}-\frac{x^2}{a^2} = 1
+wikipedia:Hyperbola	r = \frac{p}{1 - e \cos \theta}
+wikipedia:Hyperbola	y=\frac{1}{x_1x_2} x
+wikipedia:Hyperbola	x^2+y^2=a^2-b^2
+wikipedia:Hyperbola	y=mx+d,d\ne 0
+wikipedia:Hyperbola	y = b\sqrt{\frac{x^{2}}{a^{2}}-1}
+wikipedia:Hyperbola	\left(\frac x {c \cos\theta}\right)^2 - \left(\frac y {c \sin\theta}\right)^2 = 1
+wikipedia:Hyperbolic functions	\sinh x = -i \sin (i x)
+wikipedia:Hyperbolic functions	\cosh x = \cos (i x)
+wikipedia:Hyperbolic functions	\tanh x = -i \tan (i x)
+wikipedia:Hyperbolic functions	\coth x = i \cot (i x)
+wikipedia:Hyperbolic functions	\frac{d^2}{dx^2}\sinh x = \sinh x
+wikipedia:Hyperbolic functions	\frac{d^2}{dx^2}\cosh x = \cosh x
+wikipedia:Hyperbolic functions	\tanh x = \cfrac{1}{\cfrac{1}{x} + \cfrac{1}{\cfrac{3}{x} + \cfrac{1}{\cfrac{5}{x} + \cfrac{1}{\cfrac{7}{x} + \ddots}}}}
+wikipedia:Hyperbolic functions	e^x = \cosh x + \sinh x
+wikipedia:Hyperbolic functions	e^{-x} = \cosh x - \sinh x
+wikipedia:Hyperbolic functions	e^{ix} = \cos x + i\sin x
+wikipedia:Hyperbolic functions	e^{x+iy}=(\cosh x+\sinh x)(\cos y+i\sin y)
+wikipedia:Hyperbolic spiral	r=\sqrt{x^2+y^2}
+wikipedia:Hyperbolic spiral	\sqrt{x^2+y^2}\tan^{-1}\frac{y}{x}=a
+wikipedia:Inverse curve	\left(x^2 + y^2\right)^2 = a^2 \left(x^2 - y^2\right)
+wikipedia:Inverse curve	r\cos\left(\theta-\theta_0\right) = a
+wikipedia:Inverse curve	r = a\cos\left(\theta-\theta_0\right)
+wikipedia:Inverse curve	1 - 2r_0 r\cos\left(\theta-\theta_0\right) + \left(r_0^2 - a^2\right)r^2 = 0
+wikipedia:Inverse curve	r^2 - \frac{2r_0}{r_0^2 - a^2} r\cos\left(\theta-\theta_0\right) + \frac{1}{r_0^2 - a^2} = 0
+wikipedia:Inverse curve	\left(R_0, \Theta_0\right) = \left(\frac{r_0}{r_0^2 - a^2}, \theta_0\right)
+wikipedia:Inverse curve	r = \frac{1}{1 + e \cos \theta}
+wikipedia:Inverse curve	r = 1 + e \cos \theta
+wikipedia:Inverse curve	cx^2+dy^2=x
+wikipedia:Inverse curve	\frac{cx^2}{\left(x^2+y^2\right)^2}+\frac{dy^2}{\left(x^2+y^2\right)^2}=\frac{x}{x^2+y^2}
+wikipedia:Inverse curve	x\left(x^2+y^2\right) = cx^2+dy^2
+wikipedia:Inverse curve	\left(x^2+y^2\right)^2=cx^2+dy^2
+wikipedia:Kampyle of Eudoxus	x^4 = a^2(x^2+y^2)
+wikipedia:Kampyle of Eudoxus	r = a\sec^2\theta
+wikipedia:Kappa curve	x^2\left(x^2 + y^2\right) = a^2y^2
+wikipedia:Kappa curve	r = a\tan\theta
+wikipedia:Kappa curve	\phi(\theta) = -\arctan\left(\frac12 \sin(2\theta)\right)
+wikipedia:Kappa curve	x^2\left(x^2 + y^2\right)-a^2y^2 = 0
+wikipedia:Kappa curve	d \left(x^2\left(x^2 + y^2\right)-a^2y^2\right) = 0
+wikipedia:Laffer curve	{t^*} = {1 \over 1+e}
+wikipedia:Laffer curve	{t^*} = {1 \over 1+a \times e}
+wikipedia:Laguerre polynomials	|t|<1
+wikipedia:Lambert W function	y=W(x)
+wikipedia:Lambert W function	y e^{y} = x
+wikipedia:Lambert W function	y=W_0\left(x\right)
+wikipedia:Lambert W function	y=W_{-1}\left(x\right)
+wikipedia:Lambert W function	\frac{-1}e\leq x<0
+wikipedia:Lambert W function	y'\left(t\right)=ay\left(t-1\right)
+wikipedia:Lambert W function	x^a - x^b = (a - b) c x^{a + b}
+wikipedia:Lambert W function	\ln x = c x^a
+wikipedia:Lambert W function	y>1/e
+wikipedia:Lambert W function	x = y \ln(y)
+wikipedia:Lambert W function	y=x+1
+wikipedia:Lambert W function	ue^u = x
+wikipedia:Lambert W function	2x+2 = 3^x
+wikipedia:Lambert W function	ax + b = e^{c x}
+wikipedia:Lambert W function	f(x) = x^x
+wikipedia:Lambert W function	x^x = y
+wikipedia:Lambert W function	\exp[x\ln(x)] = y
+wikipedia:Lambert W function	x\ln(x) = \ln(y)
+wikipedia:Lambert W function	x = \frac{\ln(y)}{W_{0}[\ln(y)]}
+wikipedia:Lambert W function	x^x = 2
+wikipedia:Lambert W function	-T(-x)e^{-T(-x)} = x
+wikipedia:Lambert W function	|x| < 1/e
+wikipedia:Lambert W function	H(x)= 1 + W \left((H(0) -1) e^{(H(0)-1)-\frac{x}{L}}\right)
+wikipedia:Lambert W function	e^{-x}=1-\frac{x}{D}
+wikipedia:Lambert W function	x^2+(1-\varepsilon^2)y^2 =\varepsilon^2
+wikipedia:Lambert W function	\left ( \frac{1}{y}+y \right )dy=\left ( \frac{1}{x}-x \right )dx
+wikipedia:Learning curve	y = Kx^n
+wikipedia:Learning curve	y = \max(Kx^n, K_0)
+wikipedia:Learning curve	y = K(x+B)^n
+wikipedia:Learning curve	y = K(M + (1-M)x^n)
+wikipedia:Learning curve	y = K(M + (1-M)(x+B)^n)
+wikipedia:Legendre polynomials	w(x) = 1
+wikipedia:Legendre polynomials	\Phi (r, \theta ) \propto \frac{1}{R} = \frac{1}{\sqrt{r^2 + a^2 - 2ar \cos\theta}}
+wikipedia:Legendre polynomials	\Phi(r, \theta) \propto \frac{1}{r} \sum_{k=0}^\infty \left( \frac{a}{r} \right)^k P_k(\cos \theta)
+wikipedia:Lemniscate	y^2 (y^2 - a^2) = x^2 (x^2 - b^2)
+wikipedia:Lemniscate	(x^2+y^2)(x^2+y^2-d^2)^2+4a^2y^2(x^2+y^2-b^2)=0
+wikipedia:Lemniscate of Bernoulli	y^2 = \left(\sqrt{8x^2 + a^2} - a\right)\frac{a}{2} - x^2
+wikipedia:Lemniscate of Bernoulli	r^2 = a^2\cos 2\theta
+wikipedia:Lemniscate of Gerono	x^4-x^2+y^2 = 0
+wikipedia:Lemniscate of Gerono	(x^2-y^2)^3 + 8y^4+20x^2y^2-x^4-16y^2=0

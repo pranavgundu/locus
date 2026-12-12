@@ -1,0 +1,17 @@
+[workspace]
+members = ["src-tauri", "crates/core", "crates/wasm", "crates/mathfield", "crates/mathfield-wasm", "crates/shader"]
+resolver = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+# The math editor ships to the browser on every page load; favor size.
+[profile.release.package.mathfield-wasm]
+opt-level = "s"
+
+[profile.release.package.mathfield]
+opt-level = "s"

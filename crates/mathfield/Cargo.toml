@@ -1,0 +1,9 @@
+[package]
+name = "mathfield"
+version = "0.1.0"
+edition = "2024"
+description = "A structured math editor: document model, LaTeX reader and writer, editing commands and HTML rendering. Original work, written from the TeX and Unicode math conventions."
+license = "UNLICENSED"
+publish = false
+
+[dependencies]

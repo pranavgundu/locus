@@ -1,0 +1,57 @@
+/** Vertex welding for triangle soups. */
+export type WeldedMesh = {
+  positions: Float32Array;
+  normals: Float32Array;
+  colors: Float32Array | null;
+  /** Triangle corners as indices into the welded vertices. */
+  indices: Uint16Array | Uint32Array;
+};
+
+const words = (a: Float32Array) => new Uint32Array(a.buffer, a.byteOffset, a.length);
+
+/**
+ * Merges vertices whose position, normal and color are bit-for-bit identical. Flat-shaded
+ * faces keep their own normals because vertices that differ in any attribute stay apart,
+ * so drawing the indexed mesh gives the same picture as the triangle soup. Returns null
+ * when nothing merges (an index buffer would only add memory).
+ */
+export function weldMesh(positions: Float32Array, normals: Float32Array, colors: Float32Array | null): WeldedMesh | null {
+  const n = Math.floor(positions.length / 3);
+  if (n < 3 || normals.length < n * 3 || (colors && colors.length < n * 3)) return null;
+  const pw = words(positions), nw = words(normals), cw = colors ? words(colors) : null;
+  let size = 16;
+  while (size < n * 2) size <<= 1;
+  const mask = size - 1, table = new Int32Array(size).fill(-1);
+  const remap = new Uint32Array(n), first: number[] = [];
+  for (let v = 0; v < n; v++) {
+    const o = v * 3;
+    let h = 0x811c9dc5;
+    for (let k = 0; k < 3; k++) {
+      h = Math.imul(h ^ pw[o + k], 0x01000193); h ^= h >>> 15;
+      h = Math.imul(h ^ nw[o + k], 0x01000193); h ^= h >>> 15;
+      if (cw) { h = Math.imul(h ^ cw[o + k], 0x01000193); h ^= h >>> 15; }
+    }
+    let slot = h & mask, id = -1;
+    for (;;) {
+      const u = table[slot];
+      if (u < 0) break;
+      const q = first[u] * 3;
+      if (pw[q] === pw[o] && pw[q + 1] === pw[o + 1] && pw[q + 2] === pw[o + 2]
+        && nw[q] === nw[o] && nw[q + 1] === nw[o + 1] && nw[q + 2] === nw[o + 2]
+        && (!cw || (cw[q] === cw[o] && cw[q + 1] === cw[o + 1] && cw[q + 2] === cw[o + 2]))) { id = u; break; }
+      slot = (slot + 1) & mask;
+    }
+    if (id < 0) { id = first.length; first.push(v); table[slot] = id; }
+    remap[v] = id;
+  }
+  const unique = first.length;
+  if (unique >= n) return null;
+  const pick = (src: Float32Array) => {
+    const out = new Float32Array(unique * 3);
+    for (let i = 0; i < unique; i++) { const s = first[i] * 3; out[i * 3] = src[s]; out[i * 3 + 1] = src[s + 1]; out[i * 3 + 2] = src[s + 2]; }
+    return out;
+  };
+  const indices = unique <= 65536 ? new Uint16Array(n) : new Uint32Array(n);
+  for (let v = 0; v < n; v++) indices[v] = remap[v];
+  return { positions: pick(positions), normals: pick(normals), colors: colors ? pick(colors) : null, indices };
+}

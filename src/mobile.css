@@ -1,0 +1,207 @@
+@media (width < 680px), (pointer: coarse) and (height < 500px) and (width < 1000px) {
+  .locus-layout {
+    --keypad-height: clamp(180px, 43dvh, 268px);
+    --tray-height: clamp(112px, calc(var(--visible-height, 100dvh) * 0.35), 320px);
+    --bottom-inset: env(safe-area-inset-bottom, 0px);
+    height: var(--visible-height, 100dvh);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, var(--tray-height)) auto;
+    grid-template-areas: "toolbar" "plot" "expressions" "keypad";
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+    background: var(--chrome);
+  }
+  .locus-layout[data-tray="expanded"] {
+    grid-template-rows: auto min(calc(var(--visible-height, 100dvh) * 0.22), 180px) minmax(0, 1fr) auto;
+  }
+  .locus-layout[data-tray="collapsed"] {
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+  }
+  .locus-layout[data-keypad="true"] {
+    --tray-height: clamp(122px, 27dvh, 235px);
+    --bottom-inset: 0px;
+  }
+
+  .graph-toolbar {
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding: env(safe-area-inset-top) 8px 0 12px;
+    min-height: calc(54px + env(safe-area-inset-top));
+    background: var(--paper);
+  }
+  .graph-brand { font-size: 20px; font-weight: 700; letter-spacing: -0.035em; }
+  .graph-title { max-width: unset; height: 40px; padding-inline: 6px; }
+  .graph-mode { flex: 0 0 auto; }
+  .graph-mode button { min-width: 38px; min-height: 36px; padding-inline: 6px; }
+  .copy-status {
+    position: absolute;
+    z-index: 2;
+    top: calc(58px + env(safe-area-inset-top));
+    left: calc(8px + env(safe-area-inset-left));
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    background: var(--paper);
+    padding: 6px 10px;
+  }
+
+  .expression-sidebar {
+    z-index: 1;
+    padding-bottom: var(--bottom-inset);
+    border: 0;
+    box-shadow: var(--shadow-up);
+  }
+  .expression-tray {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px;
+    min-height: 49px;
+    padding: 2px 5px;
+    border-block: 1px solid var(--rule);
+    background: var(--chrome);
+  }
+  .tray-handle {
+    display: inline-flex;
+    flex: 1 0 auto;
+    align-items: center;
+    gap: 5px;
+    min-height: 44px;
+    padding: 0 6px;
+    border-radius: 8px;
+    touch-action: none;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .tray-handle:active { background: var(--hover); }
+  .tray-handle svg { color: var(--muted); }
+  [data-tray="collapsed"] #expression-panel { display: none; }
+  .expression-scroll { overflow-x: hidden; overscroll-behavior: contain; padding-bottom: 8px; }
+  .expression-add-area { order: -1; flex: none; background: var(--paper); }
+  [data-keypad="false"] .expression-add-area { position: sticky; z-index: 1; top: 0; }
+  .expression-add { padding-left: 8px; }
+  .expression-add-primary {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 44px;
+    padding: 3px 6px;
+    color: var(--text);
+    font-style: normal;
+  }
+  .expression-add-icon { display: block; color: var(--muted); }
+  .expression-gutter { width: 42px; align-self: stretch; min-height: 46px; padding-top: 0; }
+  .expression-delete {
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    opacity: 1;
+  }
+  .expression-edit-line:has(.expression-inline-value) { flex-wrap: wrap; column-gap: 8px; row-gap: 0; }
+  .expression-inline-value { flex-basis: 100%; margin-top: 0; text-align: right; white-space: normal; overflow-wrap: anywhere; }
+  .table-remove-column, .table-remove-row { opacity: 1; }
+  .table-remove-column { width: 34px; height: 36px; }
+  .table-remove-row { position: static; display: block; width: 26px; min-height: 28px; }
+  .expression-scroll [data-cell] { min-height: 38px; }
+  .plot-controls {
+    top: 8px;
+    right: 8px;
+    flex-direction: row;
+    padding: 0;
+    border-radius: 10px;
+  }
+  .plot-controls button, .locus-icon-button { width: 44px; height: 44px; }
+
+  .graph-keypad {
+    display: flex;
+    flex-direction: column;
+    height: calc(var(--keypad-height) + env(safe-area-inset-bottom));
+    padding: 0 6px env(safe-area-inset-bottom);
+  }
+  .keypad-toolbar {
+    display: flex;
+    flex: none;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px;
+    padding: 0 2px;
+  }
+  .keypad-status {
+    position: absolute;
+    z-index: 2;
+    right: 8px;
+    bottom: calc(100% + 4px);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    background: var(--paper);
+    padding: 6px 10px;
+    color: var(--accent);
+  }
+  .keypad-tabs { display: flex; gap: 2px; min-width: 0; }
+  .keypad-toolbar button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 40px;
+    height: 38px;
+    padding: 0 6px;
+    border-radius: 6px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .keypad-toolbar [aria-pressed="true"] { color: var(--text); background: var(--paper); }
+  .keypad-toolbar .keypad-done { color: var(--text); font-weight: 700; padding-inline: 10px; }
+  .keypad-keys {
+    flex: 1;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    gap: 4px;
+    padding: 0 0 6px;
+    grid-auto-rows: minmax(0, 1fr);
+  }
+  .keypad-keys > button { margin-left: 0; touch-action: manipulation; }
+  .keypad-functions {
+    position: static;
+    min-height: 0;
+    max-height: none;
+    flex: 1;
+    padding: 6px 4px;
+    border-top-color: var(--rule);
+    box-shadow: none;
+    overscroll-behavior: contain;
+  }
+  .keypad-function { min-height: 40px; }
+
+  .locus-popover, .locus-menu {
+    max-width: min(var(--radix-popover-content-available-width, 100vw), calc(100vw - 24px));
+    overscroll-behavior: contain;
+  }
+  .locus-menu { max-height: var(--radix-dropdown-menu-content-available-height); overflow: auto; }
+  .locus-menu [role="menuitem"] { min-height: 44px; }
+  .locus-popover label:has(input[type="checkbox"]) { min-height: 32px; }
+  .locus-dialog {
+    top: max(12px, env(safe-area-inset-top));
+    max-height: calc(var(--visible-height, 100dvh) - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
+    overflow: auto;
+  }
+  .locus-dialog button { min-height: 44px; }
+  .locus-range { min-height: 28px; }
+  .locus-range [role="slider"] { width: 17px; height: 17px; }
+  /* Prevent Safari zooming the page on focus while leaving pinch-to-zoom available. */
+  .locus-layout :is(input, textarea), .locus-dialog :is(input, textarea), .locus-popover :is(input, textarea) {
+    font-size: max(16px, 1em);
+  }
+}
+
+@media (550px <= width < 680px) and (height < 500px), (pointer: coarse) and (550px <= width < 1000px) and (height < 500px) {
+  .locus-layout:not([data-tray="collapsed"]) {
+    --keypad-height: clamp(160px, 52dvh, 216px);
+    grid-template-columns: minmax(0, 1fr) minmax(285px, 44%);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "toolbar toolbar" "plot expressions" "plot keypad";
+  }
+  .locus-layout[data-tray="expanded"] { grid-template-columns: minmax(0, 1fr) minmax(285px, 58%); }
+  .locus-layout:not([data-tray="collapsed"]) .expression-sidebar { border-left: 1px solid var(--rule); }
+  .graph-toolbar { min-height: calc(48px + env(safe-area-inset-top)); }
+}

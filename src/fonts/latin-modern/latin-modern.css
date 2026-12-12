@@ -1,0 +1,76 @@
+/*
+ * Latin Modern, the OpenType Computer Modern that LaTeX typesets with, and
+ * the only typeface in Locus. LM Roman 10 covers text in three cuts; Latin
+ * Modern Math, the same design, supplies Greek and math symbols under the
+ * same family name. Fonts from CTAN (fonts/lm, fonts/lm-math) under the GUST
+ * Font License (GUST-FONT-LICENSE.txt); the math cut is subset to the
+ * Greek, letterlike, arrow, operator, and technical blocks. Latin Modern has
+ * no superscript or subscript digits beyond ¹²³, so the Roman cuts carry
+ * ones drawn from their own digits by `scripts/tools/latin-modern-scripts.py`
+ * (used for exponents such as 1.2×10⁻⁵).
+ *
+ * Every face gets the same vertical metrics. The files report a tall,
+ * cut-dependent ascent (1.14em upright, 0.9em italic), so the line box sits
+ * well above the math axis and MathQuill's box-sized SVG brackets rose above
+ * their contents.
+ *
+ * The math cut's faces use the same exact descriptors as the text cuts
+ * (weight 400) so each style forms one segmented face split by
+ * unicode-range. With a weight range instead, Chrome matched the math italic
+ * face alone for italic text and set Latin letters in Times Italic. 0.80em / 0.30em centres the box on the axis (the middle of
+ * `+`, 0.25em above the baseline) and is identical across cuts.
+ */
+@font-face {
+  font-family: "Latin Modern";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  ascent-override: 80%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  src: url(./lmroman10-regular.woff2) format("woff2");
+}
+@font-face {
+  font-family: "Latin Modern";
+  font-style: italic;
+  font-weight: 400;
+  font-display: block;
+  ascent-override: 80%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  src: url(./lmroman10-italic.woff2) format("woff2");
+}
+@font-face {
+  font-family: "Latin Modern";
+  font-style: normal;
+  font-weight: 700;
+  font-display: block;
+  ascent-override: 80%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  src: url(./lmroman10-bold.woff2) format("woff2");
+}
+@font-face {
+  font-family: "Latin Modern";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  ascent-override: 80%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  unicode-range: U+0370-03FF, U+02D9, U+2016, U+2020-2021, U+2026, U+2032-2034, U+2100-214F, U+2190-21FF,
+    U+2200-22FF, U+2300-23FF, U+25A0-25FF, U+27C0-27FF, U+2980-29FF, U+2A00-2AFF;
+  src: url(./latinmodern-math.woff2) format("woff2");
+}
+@font-face {
+  font-family: "Latin Modern";
+  font-style: italic;
+  font-weight: 400;
+  font-display: block;
+  ascent-override: 80%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  unicode-range: U+0370-03FF, U+02D9, U+2016, U+2020-2021, U+2026, U+2032-2034, U+2100-214F, U+2190-21FF,
+    U+2200-22FF, U+2300-23FF, U+25A0-25FF, U+27C0-27FF, U+2980-29FF, U+2A00-2AFF;
+  src: url(./latinmodern-math.woff2) format("woff2");
+}

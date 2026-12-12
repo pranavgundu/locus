@@ -1,0 +1,46 @@
+//! The vocabulary the editor knows: named symbols and operator names, with the glyph
+//! each is drawn as and the LaTeX command each is written as.
+
+/// `(name, glyph)` for symbols written `\name` in LaTeX.
+pub const SYMBOLS: &[(&str, &str)] = &[
+    ("alpha", "α"), ("beta", "β"), ("gamma", "γ"), ("delta", "δ"), ("epsilon", "ε"),
+    ("varepsilon", "ϵ"), ("zeta", "ζ"), ("eta", "η"), ("theta", "θ"), ("vartheta", "ϑ"),
+    ("iota", "ι"), ("kappa", "κ"), ("lambda", "λ"), ("mu", "μ"), ("nu", "ν"), ("xi", "ξ"),
+    ("pi", "π"), ("varpi", "ϖ"), ("rho", "ρ"), ("varrho", "ϱ"), ("sigma", "σ"), ("tau", "τ"),
+    ("upsilon", "υ"), ("phi", "φ"), ("varphi", "ϕ"), ("chi", "χ"), ("psi", "ψ"), ("omega", "ω"),
+    ("Gamma", "Γ"), ("Delta", "Δ"), ("Theta", "Θ"), ("Lambda", "Λ"), ("Xi", "Ξ"), ("Pi", "Π"),
+    ("Sigma", "Σ"), ("Upsilon", "Υ"), ("Phi", "Φ"), ("Psi", "Ψ"), ("Omega", "Ω"),
+    ("infty", "∞"), ("partial", "∂"), ("nabla", "∇"), ("degree", "°"),
+    ("cdot", "·"), ("times", "×"), ("div", "÷"), ("pm", "±"), ("mp", "∓"),
+    ("le", "≤"), ("ge", "≥"), ("ne", "≠"), ("approx", "≈"), ("to", "→"), ("ldots", "…"),
+    ("forall", "∀"), ("exists", "∃"), ("sim", "∼"), ("varsigma", "ς"), ("in", "∈"),
+];
+
+/// Operator names set upright. `(name, takes the \name form in LaTeX)`: names LaTeX
+/// defines are written `\sin`; the rest go through `\operatorname{...}`.
+pub const FUNCTIONS: &[(&str, bool)] = &[
+    ("sin", true), ("cos", true), ("tan", true), ("sec", true), ("csc", true), ("cot", true),
+    ("arcsin", true), ("arccos", true), ("arctan", true), ("sinh", true), ("cosh", true),
+    ("tanh", true), ("coth", true), ("ln", true), ("log", true), ("exp", true), ("min", true),
+    ("max", true), ("lim", true), ("det", true), ("gcd", true),
+    ("arcsec", false), ("arccsc", false), ("arccot", false), ("sech", false), ("csch", false),
+    ("asin", false), ("acos", false), ("atan", false), ("sign", false), ("abs", false),
+    ("floor", false), ("ceil", false), ("round", false), ("mod", false), ("sqrt", false),
+];
+
+pub fn glyph(symbol: &str) -> Option<&'static str> {
+    SYMBOLS.iter().find(|(n, _)| *n == symbol).map(|(_, g)| *g)
+}
+
+pub fn is_symbol(name: &str) -> bool {
+    glyph(name).is_some()
+}
+
+pub fn is_function(name: &str) -> bool {
+    FUNCTIONS.iter().any(|(n, _)| *n == name)
+}
+
+/// Whether LaTeX has a built-in `\name` for this operator.
+pub fn latex_defines(name: &str) -> bool {
+    FUNCTIONS.iter().any(|(n, builtin)| *n == name && *builtin)
+}

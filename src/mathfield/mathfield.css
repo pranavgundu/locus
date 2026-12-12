@@ -1,0 +1,138 @@
+/* Stylesheet for the math editor's rendering (crates/mathfield, src/mathfield).
+ *
+ * Layout is plain CSS: fractions and big operators are stacked blocks, scripts are raised
+ * or lowered inline boxes, and brackets and radicals are drawn as stretched SVG so they
+ * grow with what they hold. Sizes are in `em`, so the field scales with its font size. */
+
+.mf-field {
+  position: relative;
+  display: block;
+  cursor: text;
+  line-height: 1.25;
+  text-align: left;
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.mf-field::-webkit-scrollbar { display: none; }
+.mf-content { display: inline-block; min-width: 0.5em; padding-right: 0.15em; }
+
+/* The text box that receives keys and IME input is present but invisible. */
+.mf-input {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  opacity: 0;
+  resize: none;
+  overflow: hidden;
+  font-size: 16px; /* keeps mobile browsers from zooming the page on focus */
+  pointer-events: none;
+}
+
+.mf-row { display: inline-block; vertical-align: baseline; }
+.mf-empty {
+  min-width: 0.55em;
+  border-radius: 0.1em;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.mf-empty::before { content: "\200b"; }
+.mf-root.mf-empty { background: none; }
+
+/* Characters. Letters are italic; digits and operators upright. */
+.mf-var { font-style: italic; }
+.mf-num { font-style: normal; }
+.mf-op { font-style: normal; padding: 0 0.16em; }
+.mf-func { font-style: normal; padding-right: 0.12em; }
+.mf-op:is(.mf-op) { white-space: pre; }
+
+/* Fractions: a block pair divided by a rule. */
+.mf-frac {
+  display: inline-block;
+  vertical-align: -0.5em;
+  text-align: center;
+  margin: 0 0.1em;
+}
+.mf-frac > .mf-row { display: block; padding: 0 0.12em; }
+.mf-numer { border-bottom: 0.055em solid currentColor; padding-bottom: 0.05em; }
+.mf-denom { padding-top: 0.05em; }
+
+/* Roots: the radical sign is a stretched drawing; the radicand carries the overline. */
+.mf-sqrt { display: inline-flex; align-items: stretch; vertical-align: baseline; margin: 0 0.05em; }
+.mf-radical {
+  display: block;
+  flex: none;
+  width: 0.8em;
+  margin-right: -0.04em;
+  background-color: currentColor;
+  -webkit-mask: var(--mf-radical) no-repeat center / 100% 100%;
+  mask: var(--mf-radical) no-repeat center / 100% 100%;
+  --mf-radical: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 20' preserveAspectRatio='none'%3E%3Cpath d='M0.5 12 L2.4 10.6 L5.2 18.6 L9.6 0.6' fill='none' stroke='black' stroke-width='1.1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+}
+.mf-radicand { border-top: 0.055em solid currentColor; padding: 0.1em 0.12em 0 0.08em; display: block; align-self: flex-end; }
+.mf-rindex { font-size: 0.6em; align-self: flex-start; margin-right: -0.5em; margin-left: 0.15em; }
+.mf-sqrt > .mf-row { vertical-align: top; }
+
+/* Scripts, raised or lowered relative to the node before them. */
+.mf-script { display: inline-block; font-size: 0.72em; text-align: left; }
+.mf-sup-only { vertical-align: 0.62em; }
+.mf-sub-only { vertical-align: -0.4em; }
+.mf-both { vertical-align: -0.5em; }
+.mf-both > .mf-row { display: block; }
+.mf-both > .mf-sup { margin-bottom: 0.25em; }
+/* An italic letter leans into an exponent; give it the italic correction. */
+.mf-var + .mf-sup-only { padding-left: 0.08em; }
+
+/* Brackets: fences stretch over their content, drawn as masks so they take the text color. */
+.mf-delim { position: relative; display: inline-block; padding: 0 0.42em; }
+.mf-fence {
+  position: absolute;
+  top: 0.05em;
+  bottom: 0.05em;
+  width: 0.4em;
+  background-color: currentColor;
+  -webkit-mask: var(--mf-fence) no-repeat center / 100% 100%;
+  mask: var(--mf-fence) no-repeat center / 100% 100%;
+}
+.mf-fence:first-child { left: 0; }
+.mf-delim > .mf-fence:last-child { right: 0; }
+.mf-lparen { --mf-fence: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 100' preserveAspectRatio='none'%3E%3Cpath d='M8 1 Q0 50 8 99' fill='none' stroke='black' stroke-width='1.2' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); }
+.mf-rparen { --mf-fence: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 100' preserveAspectRatio='none'%3E%3Cpath d='M2 1 Q10 50 2 99' fill='none' stroke='black' stroke-width='1.2' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); }
+.mf-lbracket { --mf-fence: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 100' preserveAspectRatio='none'%3E%3Cpath d='M8 1 H2 V99 H8' fill='none' stroke='black' stroke-width='1.2' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); }
+.mf-rbracket { --mf-fence: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 100' preserveAspectRatio='none'%3E%3Cpath d='M2 1 H8 V99 H2' fill='none' stroke='black' stroke-width='1.2' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); }
+.mf-lbrace { --mf-fence: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 100' preserveAspectRatio='none'%3E%3Cpath d='M8 1 Q4 1 4 10 V40 Q4 50 1 50 Q4 50 4 60 V90 Q4 99 8 99' fill='none' stroke='black' stroke-width='1.2' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); }
+.mf-rbrace { --mf-fence: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 100' preserveAspectRatio='none'%3E%3Cpath d='M2 1 Q6 1 6 10 V40 Q6 50 9 50 Q6 50 6 60 V90 Q6 99 2 99' fill='none' stroke='black' stroke-width='1.2' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); }
+.mf-bar { --mf-fence: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 100' preserveAspectRatio='none'%3E%3Cpath d='M5 0 V100' fill='none' stroke='black' stroke-width='1.2' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); }
+
+/* Big operators: the glyph with its limits stacked above and below (beside for integrals). */
+.mf-bigop { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 0.12em; }
+.mf-glyph { order: 1; font-size: 1.55em; line-height: 1; font-style: normal; }
+.mf-upper { order: 0; font-size: 0.7em; }
+.mf-lower { order: 2; font-size: 0.7em; }
+.mf-int { display: inline-grid; grid-template-columns: auto auto; grid-template-areas: "glyph upper" "glyph lower"; align-items: center; vertical-align: middle; }
+.mf-int > .mf-glyph { grid-area: glyph; }
+.mf-int > .mf-upper { grid-area: upper; align-self: start; }
+.mf-int > .mf-lower { grid-area: lower; align-self: end; }
+.mf-int > .mf-row.mf-empty { min-width: 0.4em; }
+
+/* The caret, only while the field has focus. */
+.mf-caret {
+  display: inline-block;
+  width: 0;
+  height: 1.05em;
+  margin: 0 -0.5px;
+  border-left: 1px solid transparent;
+  vertical-align: -0.2em;
+  position: relative;
+}
+.mf-focused .mf-caret { border-left-color: var(--cursor, currentColor); animation: mf-blink 1.05s steps(1) infinite; }
+@keyframes mf-blink { 50% { border-left-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .mf-focused .mf-caret { animation: none; } }
+
+.mf-sel { background: var(--selection, rgb(120 150 255 / 0.35)); }

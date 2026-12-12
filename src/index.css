@@ -1,0 +1,76 @@
+@import "tailwindcss" source("../src");
+@import "./mathfield/editor.css";
+@import "./mobile.css";
+/* The palette. Swap for ./themes/classic.css to restore the original cream-paper theme. */
+@import "./themes/catppuccin.css";
+
+@theme inline {
+  --font-serif: "Latin Modern", serif;
+  --color-paper: var(--paper);
+  --color-chrome: var(--chrome);
+  --color-graph: var(--graph);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-rule: var(--rule);
+  --color-rule-2: var(--rule-2);
+  --color-accent: var(--accent);
+  --color-hover: var(--hover);
+  --shadow-pop: var(--shadow);
+  --shadow-tray: var(--shadow-up);
+  --color-scrim: var(--scrim);
+}
+
+/* Base styles sit in the base layer so Tailwind utilities (text-paper, text-[14px]) win over them. */
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--text);
+    font-family: "Latin Modern", serif;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    -webkit-user-select: none;
+    overflow: hidden;
+  }
+  input, textarea { user-select: text; -webkit-user-select: text; }
+  :focus-visible { outline: 1.5px solid var(--accent); outline-offset: 1px; }
+}
+
+/* ---- Typography of the math editor -----------------------------------------
+ * `src/mathfield/mathfield.css` lays the math out; these rules are Locus's sizes and
+ * colors on top of it. */
+.math-input { color: var(--text); }
+.math-input .math-field { font-size: 21px; padding: 6px 2px; min-height: 0; border: 0; box-shadow: none; margin: 0; }
+.math-compact .math-input .math-field { font-size: 17px; padding: 1px 2px; }
+/* Table and matrix cells (MathCell): the static view and the live editor share these
+   boxes, so a cell keeps its size when it opens. */
+.math-cell { cursor: text; }
+.math-cell .math-input .math-field { padding: 3px 4px; overflow: hidden; }
+.matrix-cell .math-input .math-field { text-align: center; }
+.math-placeholder { color: var(--muted); font-style: italic; }
+
+/* Thin scrollbars that sit on the paper. */
+.paper-scroll { scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
+}
+
+@keyframes pop-in { from { opacity: 0; transform: translateY(-2px) scale(0.985); } to { opacity: 1; transform: none; } }
+
+@media (width >= 680px) {
+  .locus-layout:not([data-mobile]) {
+    grid-template-columns: clamp(280px, var(--list-width), 60vw) minmax(0, 1fr);
+    grid-template-rows: 46px minmax(0, 1fr);
+    grid-template-areas: "toolbar toolbar" "expressions plot";
+  }
+  .locus-layout:not([data-mobile])[data-keypad="true"] {
+    grid-template-rows: 46px minmax(0, 1fr) 214px;
+    grid-template-areas: "toolbar toolbar" "expressions plot" "keypad keypad";
+  }
+}
+.graph-toolbar { grid-area: toolbar; }
+.expression-sidebar { grid-area: expressions; }
+[data-plot] { grid-area: plot; }
+.graph-keypad { grid-area: keypad; }

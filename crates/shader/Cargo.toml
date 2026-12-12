@@ -1,0 +1,8 @@
+[package]
+name = "locus-shader"
+version = "0.1.0"
+edition = "2024"
+description = "Bounded scalar expression DAG to GLSL ES compiler with analytic gradients"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }

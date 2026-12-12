@@ -1,0 +1,78 @@
+import { useEffect, useState } from "react";
+import { reflowAll } from "./components/fields";
+import { createRoot } from "react-dom/client";
+import { ready, retry } from "./mathfield";
+import { App } from "./App";
+import { restore, startAutosave } from "./io/autosave";
+import { initTheme } from "./state/theme";
+import { useGraph } from "./state/store";
+import { cubeHalf, useScene } from "./engine/scene";
+import { buildDocument } from "./engine/document";
+import { needsSampling } from "./engine/viewport";
+import { containAspect } from "./state/model";
+import { warmEngine } from "./engine/backend";
+import "./index.css";
+
+// Compile the engine and start its first worker while the editor and UI load.
+warmEngine();
+
+// Start loading the Latin Modern cuts early so the first edit is not set in a fallback face.
+const fonts = ["21px", "italic 21px", "bold 21px"].map((f) => document.fonts.load(`${f} 'Latin Modern'`, "x"))
+  .concat(["21px", "italic 21px"].map((f) => document.fonts.load(`${f} 'Latin Modern'`, "α")));
+
+// `?perf` exposes the stores to scripts/bench/ux in development and production builds.
+if (new URLSearchParams(location.search).has("perf")) Object.assign(window, { __locus: { useGraph, useScene, buildDocument, needsSampling, cubeHalf } });
+
+initTheme();
+restore();
+startAutosave();
+openExampleFromAddress();
+
+/** `?example=<id>` (the guide's gallery links) opens that example over the restored graph as one
+ *  undo step, so Undo brings the previous graph back. The parameter is then removed from the
+ *  address, so reloading keeps whatever the graph has become instead of reopening the example. */
+function openExampleFromAddress() {
+  const params = new URLSearchParams(location.search);
+  const id = params.get("example");
+  if (id === null) return;
+  params.delete("example");
+  const rest = params.toString();
+  history.replaceState(history.state, "", `${location.pathname}${rest ? `?${rest}` : ""}${location.hash}`);
+  // The example catalogue loads only when an address asks for one.
+  void import("./guide/examples").then(({ exampleById, exampleDocument }) => {
+  const example = exampleById(id);
+  if (!example) return;
+  const doc = exampleDocument(example);
+  useGraph.getState().load(doc);
+  // `load` keeps all of a square-unit view in sight, but the graph has no size yet at startup,
+  // and on first layout the plot keeps only the horizontal range. Fit the example's whole box
+  // once that layout is done.
+  const view = doc.view;
+  if (!view || doc.mode !== "2d" || !doc.settings.lockAspect || useGraph.getState().graphSize.width) return;
+  const stop = useGraph.subscribe((s, prev) => {
+    if (!s.graphSize.width || s.graphSize === prev.graphSize) return;
+    stop();
+    queueMicrotask(() => {
+      const { width, height } = useGraph.getState().graphSize;
+      useGraph.getState().setLayoutView(containAspect(view, width, height));
+    });
+  });
+  });
+}
+const fontsReady = Promise.allSettled(fonts);
+function Bootstrap() {
+  const [boot, setBoot] = useState<{ pending: boolean; error?: string }>({ pending: true });
+  const start = (load: Promise<void>) => {
+    setBoot({ pending: true });
+    load.then(() => setBoot({ pending: false }), error => setBoot({ pending: false, error: String(error) }));
+  };
+  useEffect(() => { start(ready); }, []);
+  useEffect(() => { if (!boot.pending && !boot.error) void fontsReady.then(reflowAll); }, [boot]);
+  if (boot.pending) return <div role="status" className="grid h-full place-items-center">Loading math editor…</div>;
+  if (boot.error) return <div role="alert" className="grid h-full place-items-center p-6 text-center">
+    <div><h1>The math editor did not load</h1><p>{boot.error}</p>
+    <button className="mt-3 rounded border px-3 py-1" onClick={() => start(retry())}>Retry</button></div>
+  </div>;
+  return <App />;
+}
+createRoot(document.getElementById("root")!).render(<Bootstrap />);

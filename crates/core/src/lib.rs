@@ -1,0 +1,40 @@
+//! Locus calculation engine: parsing, evaluation, symbolic algebra, graphing,
+//! statistics, regression and scene sampling. The JSON request API is in `api`.
+
+mod action;
+pub mod api;
+pub mod calculus;
+mod complex_numtheory;
+mod constructions;
+mod data_visualization;
+mod dependency;
+pub mod document;
+pub mod domain_coloring;
+mod drag;
+pub mod expression;
+mod finite;
+mod generalize;
+mod geometry;
+pub mod graphing;
+pub mod inference;
+pub mod integration;
+mod interaction;
+mod items;
+mod keypoints;
+mod labels;
+pub mod latex;
+pub mod matrix;
+mod nonlinear;
+pub mod ode;
+mod random;
+pub mod regression;
+mod regression_source;
+pub mod runtime;
+pub mod scene;
+pub mod session;
+mod special;
+pub mod statistics;
+mod stats_api;
+mod table;
+mod tone;
+mod transform;

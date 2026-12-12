@@ -1,0 +1,91 @@
+/* Classic theme: cream paper and ink. Dark mode is the same page by lamplight.
+ *
+ * This is the original Locus palette, kept so it can be restored at any time.
+ * To switch back, change the theme import at the top of src/index.css to
+ *   @import "./themes/classic.css";
+ * (The same palette is also at git tag `theme-classic`.)
+ *
+ * Every token a theme must define is listed here. Values read by the WebGL
+ * renderer (--graph, --grid, --grid-2, --rule, --axis, --muted, --text and the
+ * --ink-* colors) must stay plain 6- or 3-digit hex; see src/graph/colors.ts. */
+:root {
+  --paper: #f6f1e6;
+  --chrome: #efe8d9;
+  --graph: #fbf8f1;
+  --text: #1f1b16;
+  --muted: #7a7166;
+  --rule: #dcd2bf;
+  --rule-2: #e8e0cf;
+  --grid: #e6dcc9;
+  --grid-2: #f0e9db;
+  --axis: #3a332b;
+  --accent: #7a1f1f;
+  --hover: rgb(60 40 20 / 0.06);
+  --shadow: 0 6px 24px rgb(40 25 10 / 0.14), 0 1px 3px rgb(40 25 10 / 0.08);
+  --shadow-up: 0 -6px 18px rgb(40 25 10 / 0.10);
+  --scrim: rgb(30 20 10 / 0.25);
+  --selection: color-mix(in srgb, var(--accent) 22%, transparent);
+  --cursor: var(--text);
+  --highlight: var(--accent);
+
+  --ink-oxblood: #7a1f1f;
+  --ink-prussian: #1f3f6b;
+  --ink-ochre: #9a6a12;
+  --ink-forest: #2f5a3a;
+  --ink-ink: #1f1b16;
+  --ink-plum: #6b3a6b;
+  color-scheme: light;
+}
+/* Dark follows the system unless the viewer picked a theme in settings (data-theme on <html>). */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #1d1a16;
+    --chrome: #24201b;
+    --graph: #191612;
+    --text: #ece4d4;
+    --muted: #9c9282;
+    --rule: #3a342c;
+    --rule-2: #2e2924;
+    --grid: #2c2721;
+    --grid-2: #221e19;
+    --axis: #ffffff;
+    --accent: #d77a6a;
+    --hover: rgb(255 240 220 / 0.06);
+    --shadow: 0 6px 24px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.3);
+    --shadow-up: 0 -6px 18px rgb(40 25 10 / 0.10);
+    --scrim: rgb(30 20 10 / 0.25);
+
+    --ink-oxblood: #e08a78;
+    --ink-prussian: #8fb0dc;
+    --ink-ochre: #e0b45e;
+    --ink-forest: #8fbf95;
+    --ink-ink: #ece4d4;
+    --ink-plum: #c49ac4;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #1d1a16;
+  --chrome: #24201b;
+  --graph: #191612;
+  --text: #ece4d4;
+  --muted: #9c9282;
+  --rule: #3a342c;
+  --rule-2: #2e2924;
+  --grid: #2c2721;
+  --grid-2: #221e19;
+  --axis: #ffffff;
+  --accent: #d77a6a;
+  --hover: rgb(255 240 220 / 0.06);
+  --shadow: 0 6px 24px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.3);
+  --shadow-up: 0 -6px 18px rgb(40 25 10 / 0.10);
+  --scrim: rgb(30 20 10 / 0.25);
+
+  --ink-oxblood: #e08a78;
+  --ink-prussian: #8fb0dc;
+  --ink-ochre: #e0b45e;
+  --ink-forest: #8fbf95;
+  --ink-ink: #ece4d4;
+  --ink-plum: #c49ac4;
+  color-scheme: dark;
+}

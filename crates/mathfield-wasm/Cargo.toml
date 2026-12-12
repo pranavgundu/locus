@@ -1,0 +1,17 @@
+[package]
+name = "mathfield-wasm"
+version = "0.1.0"
+edition = "2024"
+description = "WebAssembly bindings for the mathfield editor"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+mathfield = { path = "../mathfield" }
+wasm-bindgen = "0.2.129"
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ["-Os", "--enable-bulk-memory", "--enable-nontrapping-float-to-int", "--enable-sign-ext", "--enable-mutable-globals"]

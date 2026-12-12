@@ -1,0 +1,201 @@
+# Expression shaders: design and evidence
+
+The previous GPU renderer recognized the text of one equation. The new compiler
+is structural: Locus resolves an expression with its existing frontend, then
+lowers it to the parser-independent `locus-shader` DAG. The same compiler works
+through native Rust, the JSON engine, or the WASM export `compile_shader`.
+
+## Research that shaped the implementation
+
+- [Loop and Blinn, Rendering Vector Art on the GPU](https://developer.nvidia.com/gpugems/gpugems3/part-iv-image-effects/chapter-25-rendering-vector-art-gpu):
+  direct implicit evaluation and screen-distance estimates are useful for
+  rasterization. Their spline-specific construction does not prove that a
+  first-order estimate correctly renders an arbitrary transcendental curve.
+- [Snyder, Interval Analysis for Computer Graphics](https://www.microsoft.com/en-us/research/wp-content/uploads/2017/01/snyder0_siggraph92.pdf):
+  interval bounds support conservative exclusion and subdivision. Locus keeps
+  that f64 path for geometry and expressions outside its GPU policy.
+- [Keeter, Massively Parallel Rendering of Complex Closed-Form Implicit Surfaces](https://www.mattkeeter.com/research/mpr/):
+  spatial hierarchies, expression pruning, and automatic differentiation are
+  strong foundations for implicit rendering. This implementation uses a shared
+  DAG and analytic derivatives; it does **not** implement that paper's GPU
+  interval interpreter or per-region tape pruning.
+- [Fidget](https://github.com/mkeeter/fidget) and the
+  [Prospero challenge](https://www.mattkeeter.com/projects/prospero/):
+  distinguish expression setup/compilation from evaluation throughput, and
+  distinguish direct compilation from interpreted GPU tapes. A bounded direct
+  compiler fits Locus's interactive scalar expressions; very large DAGs are
+  deliberately declined instead of producing unbounded driver compile times.
+- [GLSL ES 3.00 specification](https://registry.khronos.org/OpenGL/specs/es/3.0/GLSL_ES_Specification_3.00.pdf):
+  domain-sensitive functions and derivative control-flow rules require care.
+  Domain checks precede undefined operations. Derivatives are generated
+  algebraically, rather than using `fwidth` inside divergent shader branches.
+  WebGL's restrictions also require explicit branching for struct selection.
+- [KHR_parallel_shader_compile](https://registry.khronos.org/webgl/extensions/KHR_parallel_shader_compile/):
+  defer blocking link-status queries until the completion flag is ready when
+  supported. Render a coarse preview while polling, then reuse cached programs.
+- [V8's WebAssembly SIMD guidance](https://v8.dev/features/simd):
+  SIMD is an execution backend for suitable batched CPU operations. Merely
+  enabling a target feature does not turn scalar parsing or libm trigonometry
+  into a GPU workload. Locus's existing release build already uses opt-level 3,
+  LTO, one codegen unit, worker-based computation, and shared compiled WASM code.
+  This change moves pixel evaluation onto the GPU without imposing new browser
+  threading/isolation requirements or claiming an unmeasured SIMD speedup.
+
+## Public interfaces
+
+Rust: `FastProgram::to_shader(node_limit)` and the standalone builder in
+`crates/shader`. Graph-specific code is not part of that crate.
+
+JSON:
+
+```json
+{"operation":"compile_shader","source":"sin(x*y)+z^2","inputs":["x","y","z"],"context":{}}
+```
+
+WASM: `compile_shader(source, inputs, context_json)` returns the serialized
+program, and throws a controlled error for unsupported expressions. The JSON
+engine exposes the same behavior. There are at most three distinct inputs.
+
+Graph requests default to contour geometry. Set
+`options.prefer_implicit_shader=true` to opt into interactive raster rendering.
+The app does so for solid implicit curves. Proven periodic-line families and
+relations affine in y retain their cheaper existing representations.
+
+## Rendering and fallback policy
+
+For an eligible implicit field, the backend returns a compiled program and a
+bounded 32-by-32 finest-lattice contour preview. The preview supplies coarse
+picking and appears while the driver compiles. Once the shader is ready it
+replaces the preview visually. Its `partial` quality describes approximate
+raster/picking geometry; it does not trigger repeated contour-tile refinement.
+
+The graph compiler removes outer positive powers, abs, sqrt, and cbrt when
+they preserve the zero set, so repeated roots do not create arbitrarily thick
+strokes. Standalone scalar compilation preserves the original expression.
+
+The fragment shader uses analytic gradients, scales them before taking norms to
+avoid squaring huge/tiny gradients, projects nearby samples toward roots, and
+checks convergence. Domain-aware backtracking helps at sqrt/log boundaries.
+Four fixed coverage samples reduce thin-stroke aliasing. Projection checks
+reject common false roots near poles, but do not certify topology. Tiny loops,
+singularities, and more waves per pixel than the sampling pattern can resolve
+remain approximation limits. This is not a signed-distance-field sphere tracer:
+an arbitrary implicit field is not a distance function.
+
+Jump discontinuities, unsupported operations, grouped outputs, restrictions
+that are not provably safe (see below), and views whose coordinate float32
+spacing is too coarse retain numerical contours. Non-solid line styles retain that path as well. A driver compile/link
+failure disables expression shaders for that app session and requests numerical
+resampling. Programs are cached by source, active programs are retained, stale
+programs are evicted, and shaders/programs are explicitly deleted. Very large
+sets of expensive visible expressions can still saturate a GPU.
+
+PNG includes GPU curves. SVG embeds each implicit shader layer as a transparent
+PNG while keeping ordinary geometry as vector paths. For actual contour/vector
+geometry, request numerical sampling explicitly. Coarse picking cannot promise
+all intersections/extrema of the shader's full-resolution image.
+
+## Float32 safety, restrictions, fills and polar fields
+
+`FastProgram::shader_safe(inputs)` (interval `Track::f32_safe`) is false when any
+node bound has a finite magnitude above 1e38, or a `%`/`mod` can have
+`max|a| / min|b| > 2^22` (`floor(a/b)*b` stops being exact near 2^24). Infinite
+bounds (poles) are not counted: they are infinite in float32 too. Every
+shader-eligible field must pass it; unsafe programs stay on the CPU.
+
+`x % inf` and `mod(x, inf)` mirror the CPU: `rem(x, +-inf) = x`;
+`mod(x, inf)` is `x` for `x >= 0` and `x + inf = inf` for `x < 0` (a value, as
+the CPU `finite()` only rejects NaN); an infinite dividend or a zero divisor is
+undefined. (Programs with `%`/`mod` still have `has_jumps` and are not
+shader-eligible as graphs; this only fixes the helper semantics.)
+
+Additive protocol (`ImplicitShader`, serialized under `implicit_shader`, tag `kind`):
+
+```json
+{"kind":"expression","program":{...},"mask":{...}}
+{"kind":"fill","predicate":{...},"boundaries":[{"program":{...},"style":"dashed"}]}
+```
+
+- `mask` (optional, omitted when absent): a non-centered program
+  (`LsSample locus_eval(vec3 p)`, no constants or phases, p.xy = graph x, y).
+  Draw a fragment only where `mask.ok && mask.v != 0`; discard the rest. It is
+  AND across restriction groups, OR within a group. Present only when every
+  condition is a boolean program without jumps that interval analysis proves
+  defined and float32-safe over the viewport; otherwise (and for equality
+  restrictions) the graph stays on the CPU.
+- `fill`: `predicate` is a non-centered 0/1 program; shade a fragment iff
+  `ok && v != 0` (invalid is outside, as on the CPU). For inequalities it is
+  `f <rel> 0` and `f` finite (and restrictions); for regions it is the boolean
+  predicate (and restrictions). `boundaries` are centered zero-set programs
+  (same host contract as `expression.program`) stroked over the fill; `style`
+  (`solid`/`dashed`) is absent for inequalities (use the graph's
+  `boundary_style`) and set per comparison for regions. A boundary that provably
+  never reaches zero in the view is omitted. Inequality fields may be undefined
+  in part of the view; regions require every comparison to have a boundary.
+- Polar-implicit fields use `kind: "expression"` on `x, y` with `r = sqrt(x^2+y^2)`
+  and `theta = atan2(y, x)` (times 180/pi in degrees mode), exactly what the CPU
+  polar contour substitutes. The principal angle jumps across the negative x
+  axis: a field that is not periodic in theta has a cut there, so a derivative
+  based root test must not treat a sign flip across that axis as a root.
+  Restrictions and jumps stay on the CPU.
+
+Frontend (`shaders/implicit.ts`, `shaders/cache.ts`, `renderers/2d.ts`):
+
+- `mask` is spliced into the stroke fragment with every global renamed
+  (`Ls*`, `ls_*`, `locus_eval` get an `m_` prefix) and evaluated at the converged
+  root point of each coverage sample; a root where `!(ok && v != 0)` contributes
+  nothing. A graph without a mask gets the same shader text as before.
+- `fill` becomes a fill-pass layer (a separate fragment shader that evaluates the
+  predicate at four sub-pixel samples) followed by one ordinary stroke layer per
+  boundary, in document order. The CPU preview mesh/contours are shown until all
+  of a graph's passes are compiled. Dashed boundaries are drawn solid on the GPU.
+- `polar: true` on an `expression` shader (optional, frontend-defined) makes the
+  stroke pass reject a projection step that crosses the negative x axis.
+- Driver programs are cached by `(pass, polar, program text, mask text)`; a slider
+  value baked into a mask changes the text and so recompiles.
+
+Engine entry points: `expression_shader_for`, `inequality_shader_for`,
+`region_shader_for`, `polar_shader_for` in `graphing/shader.rs`. Programs that
+need none of this generate byte-identical GLSL (golden hashes in
+`fast/shader.rs` tests).
+
+## Validation
+
+- `cargo test -p locus-shader`: sharing, resource limits, power specialization.
+- `cargo test -p locus-core --lib`: frontend lowering, lexical bindings,
+  structural phase recognition, fallback behavior, and existing core tests.
+- `bun test ./tests/*.test.ts`: camera-relative coefficient propagation and
+  existing application checks.
+- `bun run wasm` followed by `bun run test:shaders` with Vite running: actual
+  WebGL2 transform-feedback values/validity and analytic gradients against the
+  WASM evaluator, in radians and degrees; pixel checks for circles, poles and
+  repeated roots; deliberate driver rejection; shader-path sampling timings.
+- `bun run build`: TypeScript and production bundle.
+
+The differential test uses a small representable coordinate grid and numerical
+finite differences away from nondifferentiable points. Passing it is evidence
+for these operations and cases, not a proof for all real inputs or GPU drivers.
+Timings include compilation/serialization and coarse sampling on the WASM side;
+they must not be presented as GPU frame times or universal speedups.
+
+## Local preparation benchmark
+
+A warm WASM run of `bun run bench:implicit` measured the median of three calls
+at contour resolution 100. The intervals below are symmetric about zero; the
+listed span is their positive endpoint. Both columns include the same JSON
+request boundary. GPU preparation includes the small picking preview, not a
+full contour. These are different output representations and accuracy budgets.
+
+| Expression | Span | Contour preparation | Shader preparation |
+| --- | ---: | ---: | ---: |
+| `sin(x)+sin(y)=sin(x*y)` | 10 | 53.74 ms | 0.63 ms |
+| same | 50 | 55.16 ms | 0.45 ms |
+| same | 200 | 67.13 ms | 0.41 ms |
+| `sin(1.3*x)+cos(.7*y)=sin(x*y+.2*x)` | 10 | 69.50 ms | 0.82 ms |
+| same | 50 | 93.90 ms | 0.70 ms |
+| same | 200 | 109.35 ms | 0.67 ms |
+
+Contour results at spans 50 and 200 were partial, and would ordinarily require
+additional frontend tile refinement. Shader results skip that tile queue.
+The WebGL differential test reports renderer identity and a synchronized draw
+measurement separately; software SwiftShader results are not hardware GPU FPS.

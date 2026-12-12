@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Locus Guide</title>
+    <meta name="description" content="How to use the Locus graphing calculator: typing math, graphs, sliders, calculus, statistics, tables and regression, 3D, and more." />
+  </head>
+  <body>
+    <header class="guide-bar">
+      <span class="name">Locus</span>
+      <span class="sub">Guide</span>
+      <a href="./">Open the calculator</a>
+    </header>
+
+    <div class="guide">
+      <nav class="toc" aria-label="Contents">
+        <ol>
+          <li><a href="#start">Getting started</a></li>
+          <li><a href="#gallery">Example gallery</a></li>
+          <li><a href="#typing">Typing math</a></li>
+          <li><a href="#graphs">Graphing</a></li>
+          <li><a href="#sliders">Variables, functions &amp; sliders</a></li>
+          <li><a href="#curves">Parametric &amp; polar</a></li>
+          <li><a href="#calculus">Calculus</a></li>
+          <li><a href="#stats">Lists &amp; statistics</a></li>
+          <li><a href="#tables">Tables &amp; regression</a></li>
+          <li><a href="#matrices">Matrices &amp; vectors</a></li>
+          <li><a href="#geometry">Geometry</a></li>
+          <li><a href="#threed">3D</a></li>
+          <li><a href="#complex">Complex plane</a></li>
+          <li><a href="#organize">Styling &amp; organizing</a></li>
+          <li><a href="#navigate">Exploring the graph</a></li>
+          <li><a href="#settings">Settings</a></li>
+          <li><a href="#saving">Saving, import &amp; export</a></li>
+          <li><a href="#keys">Keyboard shortcuts</a></li>
+          <li><a href="#trouble">When something looks wrong</a></li>
+        </ol>
+      </nav>
+
+      <main class="content">
+        <h1>The Locus guide</h1>
+        <p class="lede">Everything you need to type, graph and explore mathematics in Locus.</p>
+
+        <section id="start">
+          <h2>Getting started</h2>
+          <p>The screen has three parts. The <strong>expression list</strong> on the left is where you type. The <strong>graph</strong> on the right draws whatever you type. The <strong>toolbar</strong> along the top holds the graph's title, the 2D/3D switch, undo and redo, settings, and the export menu.</p>
+          <p>Click the first row of the expression list and type <code>y=x^2</code>. A parabola appears as you type. Press <kbd>Enter</kbd> for a new row and try <code>x^2+y^2=16</code>.</p>
+          <p>Rows that are not equations are simply worked out: type <code>2+3*4</code> and the row shows <strong>= 14</strong> beside it.</p>
+          <div class="tip">Your graph is saved in this browser automatically after every change, so closing the tab loses nothing. See <a href="#saving">Saving</a> for what that does and does not cover.</div>
+          <div class="try" data-examples="start"></div>
+        </section>
+
+        <section id="gallery">
+          <h2>Example gallery</h2>
+          <p>Some graphs to show what Locus can do, from Fourier series to knots. Click a picture to open that graph in the calculator, then drag its sliders, press play, or change the equations. To build one yourself, open <strong>The expressions</strong> and enter each row in order (<a href="#typing">Typing math</a> shows how).</p>
+          <div class="tip note">Opening an example replaces the graph in the calculator. Press Undo there to get your own graph back.</div>
+          <div data-gallery></div>
+        </section>
+
+        <section id="typing">
+          <h2>Typing math</h2>
+          <p>Locus turns what you type into written mathematics as you go. You never type LaTeX or backslashes.</p>
+          <table>
+            <thead><tr><th>Type</th><th>You get</th></tr></thead>
+            <tbody>
+              <tr><td><code>^</code></td><td>An exponent. Keep typing to fill it; an operator such as <code>+</code> or <kbd>Tab</kbd> or <kbd>→</kbd> steps back out.</td></tr>
+              <tr><td><code>/</code></td><td>A fraction, with what you typed before it on top. Use <kbd>→</kbd> to leave the denominator.</td></tr>
+              <tr><td><code>x1</code> or <code>x_1</code></td><td>A subscript, x₁. Digits straight after a letter become its subscript.</td></tr>
+              <tr><td><code>sqrt</code>, <code>cbrt</code>, <code>nthroot</code></td><td>Square, cube and nth roots.</td></tr>
+              <tr><td><code>pi</code>, <code>theta</code>, <code>alpha</code> …</td><td>Greek letters by name. <code>gamma</code> stays a word, because <code>gamma(5)</code> is the gamma function.</td></tr>
+              <tr><td><code>&lt;=</code>, <code>&gt;=</code></td><td>≤ and ≥.</td></tr>
+              <tr><td><code>sum</code>, <code>prod</code>, <code>int</code></td><td>Σ, ∏ and ∫ with empty bounds to fill in (see <a href="#calculus">Calculus</a>).</td></tr>
+              <tr><td><code>sin</code>, <code>ln</code>, <code>mean</code> …</td><td>Function names are recognised and set upright.</td></tr>
+            </tbody>
+          </table>
+          <p><kbd>Tab</kbd> moves to the next blank: the next bound of an integral, the other half of a template, or out of an exponent.</p>
+          <h3>The keypad</h3>
+          <p>The keyboard button at the bottom left of the expression list opens an on-screen keypad. It has a number pad, letters (<strong>ABC</strong>), Greek letters, and a <strong>functions</strong> panel that lists every function by category: trigonometry, calculus, statistics, distributions, inference, lists, matrices, vectors, polar &amp; parametric, number theory, geometry and colors. Keys never steal the cursor, so you can mix the keypad with typing.</p>
+          <div class="tip note">A few function names contain a typing shortcut: <code>integral</code> contains <code>int</code>, for instance, so typing it letter by letter produces ∫. Insert those from the functions panel, which always inserts the whole name.</div>
+          <div class="try" data-examples="typing"></div>
+        </section>
+
+        <section id="graphs">
+          <h2>Graphing</h2>
+          <p>Anything with <code>x</code> and <code>y</code> and a relation between them is drawn.</p>
+          <table>
+            <thead><tr><th>Type</th><th>Draws</th></tr></thead>
+            <tbody>
+              <tr><td><code>y=x^2</code></td><td>A function of x.</td></tr>
+              <tr><td><code>x=y^2</code></td><td>A function of y, opening sideways.</td></tr>
+              <tr><td><code>x^2+y^2=16</code></td><td>Any equation in x and y, here a circle of radius 4.</td></tr>
+              <tr><td><code>y&lt;x^2</code></td><td>An inequality, shaded. Strict inequalities draw a dashed boundary.</td></tr>
+              <tr><td><code>y=2x{0&lt;x&lt;2}</code></td><td>A restriction in braces: only the part where 0 &lt; x &lt; 2.</td></tr>
+              <tr><td><code>y={x&lt;0:-x,x}</code></td><td>A piecewise function: −x when x &lt; 0, otherwise x.</td></tr>
+              <tr><td><code>(1,2)</code></td><td>A point.</td></tr>
+              <tr><td><code>[(1,1),(2,4),(3,9)]</code></td><td>A list of points.</td></tr>
+            </tbody>
+          </table>
+          <p>If you type something in both x and y with no relation, such as <code>x+y</code>, Locus suggests adding an equals sign.</p>
+          <div class="try" data-examples="graphs"></div>
+        </section>
+
+        <section id="sliders">
+          <h2>Variables, functions &amp; sliders</h2>
+          <h3>Sliders</h3>
+          <p>A row such as <code>a=1.5</code> becomes a <strong>slider</strong>. Drag it, and everything that uses <code>a</code> updates. Type <code>y=ax</code> underneath and watch the line turn as you slide.</p>
+          <ul>
+            <li>Click the numbers under a slider to change its minimum, step and maximum.</li>
+            <li>The play button sweeps the slider through its range and loops. Select several sliders first (see <a href="#organize">Selecting rows</a>) and play one to move them together.</li>
+            <li>When a row uses a letter that has no value yet, as in <code>y=mx+b</code>, Locus offers <strong>add slider: m b</strong> buttons below it.</li>
+            <li>To keep a number as a plain constant, open the row's style menu and choose <strong>Keep as a constant</strong>.</li>
+          </ul>
+          <h3>Functions</h3>
+          <p>Define a function once and use it anywhere. With <code>f(x)=x^3-x</code> in one row, <code>f(2)</code> in another shows 6, and <code>f'(2)</code> shows the derivative there, 11. Definitions can appear in any order, and can refer to each other.</p>
+          <p><code>with</code> substitutes a value just for one row: <code>x^2+1 with x=3</code> gives 10.</p>
+          <p>A recursive definition such as <code>f(n)=f(n-1)+2</code> shows an <strong>Add base case</strong> button that adds <code>f(1)=1</code> below it, ready to change.</p>
+          <h3>Actions</h3>
+          <p>A row with an arrow, such as <code>a-&gt;a+1</code>, is an <strong>action</strong>. It gets a <strong>Run</strong> button; each press updates <code>a</code> (here, adds 1).</p>
+          <p>Give an action a name by writing it as a definition: <code>I=a-&gt;a+2</code>. Several updates go in one action, separated by commas (<code>a-&gt;a+1,b-&gt;0</code>), and an action can run another by name. A variable can only be set once per action.</p>
+          <h3>Clickable points</h3>
+          <p>Any point can run an action when you click it on the graph. Open the point row's style menu and type into <strong>On click</strong>: either the name of an action row (<code>I</code>) or an action itself (<code>a-&gt;a+2</code>). For example, with <code>a=0</code>, <code>I=a-&gt;a+2</code> and <code>(1,1)</code> in separate rows, set the point's <strong>On click</strong> to <code>I</code>. Each click on the point now adds 2 to <code>a</code>, and the whole run is one undo step.</p>
+          <ul>
+            <li>The pointer becomes a hand over a clickable point. A clickable point runs its action instead of selecting its row; to select it, click its row in the list.</li>
+            <li>Dragging still works for a point whose coordinates are numbers or sliders. Only a click that does not move runs the action.</li>
+            <li>If the action fails (for example an unknown name), the message appears at the bottom of the graph.</li>
+            <li>Clickable points work in the 2D graph.</li>
+          </ul>
+          <div class="try" data-examples="sliders"></div>
+        </section>
+
+        <section id="curves">
+          <h2>Parametric &amp; polar curves</h2>
+          <h3>Parametric curves</h3>
+          <p>Write a point whose coordinates depend on a parameter: <code>(cos(t),sin(t))</code>. A bounds field appears inside the row so you can set where t starts and ends. It starts at 0 ≤ t ≤ 1; set the upper bound to <code>2pi</code> for the whole circle. Bounds can be numbers, expressions or slider names.</p>
+          <p>You can also type the bounds yourself: <code>(cos(t),sin(t)) for 0&lt;=t&lt;=2pi</code>. To reuse a curve, define it as a function: <code>P(t)=(t^2,t^3)</code>, then plot <code>P(t)</code> in another row.</p>
+          <h3>Polar curves</h3>
+          <p>Use <code>r</code> and <code>theta</code>: <code>r=1+cos(theta)</code> draws a cardioid. <code>polar(2,pi/2)</code> converts polar coordinates to the point (0, 2), and <code>polarcoords((3,4))</code> goes the other way.</p>
+          <p>To name a polar curve so you can work with it, declare it with <code>polar(…)</code> around the left side:</p>
+          <table>
+            <tbody>
+              <tr><td><code>polar(R(theta))=sin(theta)</code></td><td>Draws the polar curve r = sin θ and defines R, which you can evaluate, differentiate (<code>R'(0)</code>) and integrate.</td></tr>
+              <tr><td><code>R(theta)=sin(theta)</code></td><td>Without <code>polar</code>, this is an ordinary function of θ. It is defined but not drawn.</td></tr>
+            </tbody>
+          </table>
+          <h3>Area, slope and arc length</h3>
+          <p>Type <code>polararea</code>, <code>polarslope</code> or <code>polararclength</code> and the word is replaced by the formula, with blanks for the radius, bounds and angle. The cursor starts in the first blank, and <kbd>Tab</kbd> moves through the rest. For example, polar area with bounds 0 and 2π and radius <code>1+cos(theta)</code> gives 3π/2. In degrees mode the formulas include the π/180 conversion.</p>
+          <p>For parametric curves: <code>parametricslope(P(t),t) with t=2</code> gives the tangent slope 3, <code>parametricarea((t^2,t^3),t,0,1)</code> gives 0.4, and <code>arclength((3t,4t),t,0,2)</code> gives 10.</p>
+          <div class="try" data-examples="curves"></div>
+        </section>
+
+        <section id="calculus">
+          <h2>Calculus</h2>
+          <table>
+            <thead><tr><th>Type</th><th>Result</th></tr></thead>
+            <tbody>
+              <tr><td><code>d/dx</code>, <kbd>→</kbd>, <code>(x^3)</code></td><td>Draws the derivative, 3x². Also <code>f'(x)</code> or <code>f''(x)</code> for a defined f.</td></tr>
+              <tr><td><code>int</code> <code>0</code> <kbd>Tab</kbd> <code>2</code> <kbd>Tab</kbd> <code>x^2</code> <kbd>Tab</kbd> <code>dx</code></td><td>The definite integral ∫₀² x² dx = 2.667.</td></tr>
+              <tr><td><code>int</code> <kbd>Tab</kbd> <kbd>Tab</kbd> <code>x^2</code> <kbd>Tab</kbd> <code>dx</code></td><td>Leaving both bounds empty makes it indefinite: Locus draws a family of antiderivatives with their slope field.</td></tr>
+              <tr><td><code>sum</code> <code>1</code> <kbd>Tab</kbd> <code>10</code> <kbd>Tab</kbd> <code>n^2</code></td><td>Σ n² for n = 1 to 10 = 385. <code>prod</code> works the same way.</td></tr>
+              <tr><td><code>slopefield(x-y)</code></td><td>The slope field of y′ = x − y.</td></tr>
+              <tr><td><code>gradient(x^2+y^2)</code></td><td>The gradient vector field.</td></tr>
+            </tbody>
+          </table>
+          <p>The keypad's functions panel also has <strong>∫ f dx</strong>, which places the cursor right after an empty integral sign, and <code>antiderivative(f,x)</code>.</p>
+          <div class="try" data-examples="calculus"></div>
+        </section>
+
+        <section id="stats">
+          <h2>Lists &amp; statistics</h2>
+          <p>Square brackets make a list: <code>L=[2,4,4,7,9]</code>. Then <code>mean(L)</code>, <code>median(L)</code>, <code>stdev(L)</code>, <code>var(L)</code>, <code>min(L)</code>, <code>max(L)</code>, <code>sort(L)</code>, <code>unique(L)</code> and many more work on it. <code>stats(L)</code> gives a full summary. For paired data, use <code>corr</code>, <code>spearman</code> and <code>cov</code>.</p>
+          <h3>Plots</h3>
+          <p><code>histogram(L,1)</code> draws a histogram with bins of width 1. <code>dotplot(L)</code> and <code>boxplot(L)</code> work the same way.</p>
+          <h3>Distributions</h3>
+          <p><code>normaldist(0,1).cdf(1.96)</code> gives 0.975. Other distributions are <code>tdist</code>, <code>chisqdist</code>, <code>uniformdist</code>, <code>binomialdist</code>, <code>poissondist</code> and <code>geodist</code>. Each has <code>.pdf(x)</code>, <code>.cdf(x)</code>, <code>.inversecdf(p)</code>, <code>.mean</code> and <code>.stdev</code>. A distribution on its own row is drawn as its density.</p>
+          <h3>Inference</h3>
+          <p><code>ttest(L)</code> shows a one-sample t-test with its confidence interval. Add <code>.p</code> for just the p-value, and <code>.null(5)</code> to test against a mean of 5: <code>ttest(L).null(5).p</code>. Also available: <code>ztest</code>, <code>zproptest</code>, <code>chisqtest</code> and <code>chisqgof</code>, for example <code>chisqgof([30,20,25,25]).p</code>.</p>
+          <div class="try" data-examples="stats"></div>
+        </section>
+
+        <section id="tables">
+          <h2>Tables &amp; regression</h2>
+          <p>Choose <strong>+ → Table</strong> at the bottom of the expression list, or type <code>table</code> into an empty row and the row becomes a table. A table starts with columns x₁ and y₁; its points are plotted as you fill it in.</p>
+          <ul>
+            <li>Cells are math, like the expression list: <code>1/2</code> becomes a fraction, and a cell can hold an expression such as <code>sqrt(2)</code> or a slider name.</li>
+            <li>Move between cells with <kbd>Tab</kbd>, <kbd>Enter</kbd> or the arrow keys.</li>
+            <li>Paste a block of cells straight from a spreadsheet (up to 2,000 rows and 32 columns).</li>
+            <li>Rename a column by editing its header. Add columns with the + beside the table; hover a column header to remove it, or a row number to delete that row.</li>
+            <li>The dot in a column header shows or hides that column's points.</li>
+          </ul>
+          <h3>Fitting a model</h3>
+          <p>Write a regression with <code>~</code>: with lists <code>x1</code> and <code>y1</code>, the row <code>y1~mx1+b</code> fits a line and draws it, and any model works, such as <code>y1~a e^(kx1)</code> or <code>y1~a sin(bx1+c)+d</code>. <strong>Add regression</strong> under a table puts <code>y1~</code> below it with the cursor after the <code>~</code>, ready for your model.</p>
+          <p>Under a regression row you will find the fitted parameters, the fit quality (r for straight lines, R² otherwise, and RMSE), and controls to plot the residuals, switch on log mode, or <strong>Export to expression list</strong> as an ordinary function. To try another model, edit the row. The fitted parameters become variables you can use anywhere. Regressions made from a preset model, such as those in imported Desmos graphs, also get a menu to switch the model or the column.</p>
+          <ul>
+            <li>Turn on <strong>Drag points</strong> to move a table's points on the graph; the fit updates as you drag.</li>
+            <li>The <strong>Zoom fit</strong> button on the graph frames your data.</li>
+            <li>A restriction after a model keeps a parameter in range: <code>{1&lt;b&lt;5}</code>.</li>
+          </ul>
+          <div class="tip note">Models that are not linear in their parameters are fitted numerically and can land on a poor fit. If that happens, restrict the parameters, rescale the data, or rewrite the model in a linear form.</div>
+          <div class="try" data-examples="tables"></div>
+        </section>
+
+        <section id="matrices">
+          <h2>Matrices &amp; vectors</h2>
+          <p>Type <code>M=matrix</code> and the word becomes a 2×2 grid of cells. Type into a cell, then use <kbd>Tab</kbd>, <kbd>Enter</kbd> or the arrow keys to move between cells. Drag the grip at the grid's bottom-right corner to add or remove rows and columns (up to 12 each), or click the grip and use the arrow keys; the cells you already filled are kept. Each cell is lightly shaded so the entries stand apart, and cells are math: they may hold expressions such as <code>1/2</code> (shown as a fraction), <code>sqrt(2)</code>, <code>2pi</code> or a slider name. A blank cell is 0. Then <code>det(M)</code>, <code>rref(M)</code> and <code>adj(M)</code> work on it like any other matrix. You can also write a matrix as text:</p>
+          <p><code>M=matrix([[1,2],[3,4]])</code>. Then <code>det(M)</code> gives −2, and <code>inverse(M)</code>, <code>transpose(M)</code>, <code>rref(M)</code>, <code>rank(M)</code>, <code>trace(M)</code>, <code>eigenvalues(M)</code> and <code>eigenvectors(M)</code> all work. Matrix results are shown as a grid. As in Desmos, typing <code>#</code> and two digits makes a grid of that size: <code>A=#24</code> is a 2×4 matrix.</p>
+          <p>A matrix times a point transforms it: with <code>M=matrix([[0,-1],[1,0]])</code>, <code>M*(1,2)</code> is <code>(-2,1)</code>. A 3×3 matrix does the same for 3D points.</p>
+          <p>For vectors there are <code>dot</code>, <code>cross</code>, <code>distance</code>, <code>midpoint</code> and <code>speed</code>.</p>
+          <div class="try" data-examples="matrices"></div>
+        </section>
+
+        <section id="geometry">
+          <h2>Geometry</h2>
+          <p><code>polygon((0,0),(2,0),(1,2))</code> draws a filled triangle; <code>segment((0,0),(3,1))</code> draws a line segment. Also available: <code>circle</code>, <code>line</code>, <code>ray</code>, <code>arc</code>, <code>angle</code>, <code>parallel</code>, <code>perpendicular</code>, <code>intersection</code>, <code>area</code> and <code>perimeter</code>. <code>circle</code> takes a radius, a point on the circle, or a segment whose length is the radius: <code>circle((0,0),(3,4))</code> has radius 5.</p>
+          <p>Shapes move like points. <code>P+(2,3)</code> slides a polygon <code>P</code> (or a segment, circle, triangle or sphere), <code>2P</code> scales it from the origin, and <code>M*P</code> applies a matrix. <code>translate</code>, <code>rotate</code>, <code>reflect</code> and <code>dilate</code> do the same with a center or mirror line: <code>rotate(P,(0,0),pi/2)</code> turns <code>P</code> a quarter turn. The angle follows the radians/degrees setting.</p>
+          <p>A point written with numbers or slider names, such as <code>(1,2)</code> or <code>(a,2)</code>, can be dragged on the graph. Its row, or its slider, updates as you drag.</p>
+          <div class="try" data-examples="geometry"></div>
+        </section>
+
+        <section id="threed">
+          <h2>3D</h2>
+          <p>Switch to <strong>3D</strong> in the toolbar and type <code>z=x^2+y^2</code> for a surface. Drag to turn the view; scroll or use the buttons to grow or shrink the box. Ordinary curves such as <code>y=x^2</code> lie on the floor, and so does the shading of an inequality such as <code>x^2+y^2&lt;4</code>. To draw contour lines (level curves of constant height) on a surface, open its style menu and drag <strong>Contours</strong>; the slider sets how many lines, from 0 (off) to 40. <strong>Vertical lines</strong> adds cross-sections of the surface at constant <code>x</code> and <code>y</code> (a mesh-like grid), with the same 0 to 40 range.</p>
+          <p>A curve or region in <code>x</code> and <code>y</code> (such as <code>y=x^2</code> or <code>x^2+y^2&lt;4</code>) can be stretched up through the whole box: tick <strong>Extend to 3D</strong> in its style menu, or add <code>+0z</code> to it yourself.</p>
+          <p>Let go of a drag while still moving and the cube keeps spinning; click to stop it. The buttons at the top right also turn the cube back to its <strong>default orientation</strong> or <strong>look straight down the z-axis</strong>. Click the graph and use the arrow keys to turn it step by step (hold a key to speed up), and <kbd>Alt</kbd>+<kbd>+</kbd> or <kbd>Alt</kbd>+<kbd>−</kbd> to zoom.</p>
+          <p>In 3D, the graph settings add: <strong>Axes &amp; grid</strong> (everything inside the box), <strong>Axis labels</strong> (the x, y and z names), <strong>XY plane</strong> (the floor grid), a <strong>Perspective</strong> slider (all the way left is a flat, orthographic view), <strong>Translucent surfaces</strong> to see inside surfaces and where they cross, and switches to disable lighting, rotation or zoom.</p>
+          <p>Image export works in 3D; SVG export is 2D only.</p>
+          <div class="try" data-examples="threed"></div>
+        </section>
+
+        <section id="complex">
+          <h2>Complex functions in 3D</h2>
+          <p>Type <code>f(a+bi)=a^2-b^2</code> and choose <strong>View in 3D</strong>. The complex plane sits at <code>z=0</code>. Its <strong>Re</strong> axis shows the real part <code>a</code>, and its <strong>Im</strong> axis shows the imaginary part <code>b</code>. The vertical <code>z</code> axis shows the output. To evaluate a particular input, type <code>f(3+4i)</code> on another row. To see a level curve in 2D, switch back and enter <code>f(x+yi)=1</code>.</p>
+          <p>If the output is complex, choose a real value for the height. Enter <code>z=abs(f(x+yi))</code> for magnitude, <code>z=real(f(x+yi))</code> for the real part, <code>z=imag(f(x+yi))</code> for the imaginary part, or <code>z=arg(f(x+yi))</code> for the angle.</p>
+          <div class="try" data-examples="complex"></div>
+        </section>
+
+        <section id="organize">
+          <h2>Styling &amp; organizing</h2>
+          <h3>Color and style</h3>
+          <p>Click a row's number to open its style menu. There you can choose its color, a solid, dashed or dotted line, thickness and opacity, the fill opacity of a shaded region, add a point label, or hide it from the graph. Point labels accept templates: <code>({x:.2f}, {y:.2f})</code> shows each point's coordinates to two decimals, and <code>{n}</code> numbers them.</p>
+          <ul>
+            <li><strong>Points:</strong> eight marks (dot, open, cross, square, plus, triangle, diamond, star), a size, an outline, and joining a list of points with a line.</li>
+            <li><strong>Labels:</strong> place a label on any side of its point, change its size and angle, or show it only while the pointer is over the point.</li>
+            <li><strong>Color field:</strong> an expression in <code>x</code>, <code>y</code> and <code>z</code> that colors the graph point by point, such as <code>rgb(255*abs(sin(x)),40,200)</code>.</li>
+            <li><strong>Sliders:</strong> playback speed (0.05× to 20×), and what happens at the end: loop, bounce back, stop, or keep going.</li>
+          </ul>
+          <h3>Notes and folders</h3>
+          <p>The <strong>+</strong> at the bottom of the list adds a <strong>note</strong> (plain text, for explanations) or a <strong>folder</strong> (to group rows). Click a folder's arrow to collapse it.</p>
+          <h3>Images and tickers</h3>
+          <p>The same <strong>+</strong> menu adds an <strong>image</strong>: a picture placed on the 2D graph, 10 units wide at the origin. Its center, width, height, angle and opacity are fields you can type into, and they can use sliders, so a picture can move or fade.</p>
+          <p>It also adds a <strong>ticker</strong>: an action such as <code>a-&gt;a+1</code> that runs over and over while its play button is on, no sooner than its interval in milliseconds. A graph has one ticker, and it always opens paused.</p>
+          <h3 id="select">Selecting rows</h3>
+          <ul>
+            <li>Drag a row's number to move it, or several selected rows at once.</li>
+            <li><kbd>Shift</kbd>-click row numbers to select a range; <kbd>⌘</kbd>-click (<kbd>Ctrl</kbd>-click on Windows and Linux) to add or remove one.</li>
+            <li>With rows selected, the style menu changes them all, and <kbd>Delete</kbd> removes them.</li>
+            <li>Drag the divider between the list and the graph to make the list wider.</li>
+          </ul>
+          <div class="try" data-examples="organize"></div>
+        </section>
+
+        <section id="navigate">
+          <h2>Exploring the graph</h2>
+          <ul>
+            <li><strong>Move around:</strong> drag the graph to pan. Scroll or pinch to zoom.</li>
+            <li><strong>Buttons:</strong> the controls at the top right zoom in and out, reset the view, and zoom to fit your data.</li>
+            <li><strong>Trace:</strong> hover over a curve to read coordinates along it.</li>
+            <li><strong>Key points:</strong> click a curve, or select its row, to show its intercepts, turning points and intersections with other curves as grey dots. Hover one for its coordinates, or click to keep its label showing. In radians, coordinates that are multiples of π are written that way, such as (−π, 0) or (π/2, 1). On <code>y = f(x)</code> curves the points are solved exactly, so they stay precise however far you zoom out.</li>
+          </ul>
+          <div class="try" data-examples="navigate"></div>
+        </section>
+
+        <section id="settings">
+          <h2>Settings</h2>
+          <p>The sliders icon in the toolbar opens the graph settings:</p>
+          <ul>
+            <li><strong>Theme:</strong> System, Light or Dark.</li>
+            <li><strong>Grid:</strong> a square or polar grid, minor gridlines, grid spacing, axis numbers and tick step, axis arrows, each axis on or off, the first quadrant only, and your own axis labels.</li>
+            <li><strong>Bounds:</strong> type exact x and y ranges, lock the aspect ratio so circles stay round, or lock the viewport so panning and zooming stop.</li>
+            <li><strong>Projector mode:</strong> thicker lines and larger text for presenting.</li>
+            <li><strong>3D:</strong> the extra options listed under <a href="#threed">3D</a>.</li>
+            <li><strong>Angles:</strong> radians or degrees. This affects trigonometry, polar curves and the polar templates.</li>
+            <li><strong>Numbers:</strong> decimal places, exact fractions, complex numbers, and when to switch to scientific notation.</li>
+          </ul>
+          <div class="try" data-examples="settings"></div>
+        </section>
+
+        <section id="saving">
+          <h2>Saving, import &amp; export</h2>
+          <p>Locus saves your graph automatically, but only in this browser on this device. It does not sync between devices, and clearing your browser's site data removes it. To keep or share a graph, export it.</p>
+          <p>The export menu (the arrow icon at the top right) has:</p>
+          <ul>
+            <li><strong>Export image</strong>: a PNG of the graph.</li>
+            <li><strong>Export SVG</strong>: a scalable vector drawing (2D only).</li>
+            <li><strong>Copy LaTeX</strong>: every expression, one per line, ready to paste into a document.</li>
+            <li><strong>Import from Desmos…</strong>: paste a link to a saved graph from the graphing calculator (desmos.com/calculator/…), the 3D calculator (desmos.com/3d/…) or the Geometry tool (desmos.com/geometry/…), or the JSON from <code>Calc.getState()</code>. A 3D graph opens in 3D with its view, and a geometry construction keeps its degrees and hidden grid, with its objects in a <strong>Construction</strong> folder. The import replaces the current graph, and Undo brings the old one back.</li>
+          </ul>
+        </section>
+
+        <section id="keys">
+          <h2>Keyboard shortcuts</h2>
+          <table>
+            <thead><tr><th>Keys</th><th>Action</th></tr></thead>
+            <tbody>
+              <tr><td><kbd>Enter</kbd></td><td>New expression below the current one</td></tr>
+              <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Move between expressions</td></tr>
+              <tr><td><kbd>Backspace</kbd> in an empty row</td><td>Delete the row</td></tr>
+              <tr><td><kbd>Tab</kbd></td><td>Next blank, or out of an exponent</td></tr>
+              <tr><td><kbd>⌘</kbd> <kbd>Z</kbd> / <kbd>Ctrl</kbd> <kbd>Z</kbd></td><td>Undo</td></tr>
+              <tr><td><kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>Z</kbd> / <kbd>Ctrl</kbd> <kbd>Y</kbd></td><td>Redo</td></tr>
+              <tr><td><kbd>Delete</kbd></td><td>Remove the selected rows (when not typing)</td></tr>
+              <tr><td><kbd>Esc</kbd></td><td>Clear the selection</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section id="trouble">
+          <h2>When something looks wrong</h2>
+          <ul>
+            <li><strong>A row number turns into “!”:</strong> the row has an error, explained in red underneath. Unclosed brackets and misspelled function names are the usual causes.</li>
+            <li><strong>“add slider” appears:</strong> the row uses a letter with no value yet. Click the letter to create a slider, or define it yourself.</li>
+            <li><strong>A function I defined isn't drawn:</strong> definitions of functions of anything other than x, such as <code>R(theta)=…</code>, are defined but not drawn. Plot them in their own row, or use <code>polar(R(theta))=…</code> for a polar curve.</li>
+            <li><strong>A parametric curve is only partly drawn:</strong> its parameter starts at 0 ≤ t ≤ 1. Widen the bounds in the field inside the row.</li>
+            <li><strong>A typed word turned into a symbol:</strong> some names contain shortcuts (<code>int</code>, <code>sum</code>, Greek letters). Insert the function from the keypad's functions panel instead.</li>
+            <li><strong>Very detailed graphs:</strong> Locus samples curves adaptively and stops at a work limit. Extremely oscillating or dense graphs can lose detail at some zoom levels. Zooming in redraws them in more detail.</li>
+          </ul>
+          <div class="try" data-examples="trouble"></div>
+        </section>
+      </main>
+    </div>
+    <script type="module" src="/src/guide/main.ts"></script>
+  </body>
+</html>

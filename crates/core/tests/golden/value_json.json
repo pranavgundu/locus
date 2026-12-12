@@ -1,0 +1,428 @@
+{
+  "angle": {
+    "type": "angle",
+    "value": {
+      "a": {
+        "x": 1.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "c": {
+        "x": 0.0,
+        "y": 1.0,
+        "z": 0.0
+      },
+      "degrees": false,
+      "dimensions": 2,
+      "directed": false,
+      "radians": 1.5707963267948966,
+      "vertex": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      }
+    }
+  },
+  "arc": {
+    "type": "arc",
+    "value": {
+      "center": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "end_angle": 3.141592653589793,
+      "radius": 1.0,
+      "start_angle": 0.0
+    }
+  },
+  "bool": {
+    "type": "bool",
+    "value": true
+  },
+  "circle": {
+    "type": "circle",
+    "value": {
+      "center": {
+        "x": 1.0,
+        "y": 2.0
+      },
+      "radius": 3.0
+    }
+  },
+  "color": {
+    "type": "color",
+    "value": {
+      "a": 1.0,
+      "b": 0.11764705882352941,
+      "g": 0.0784313725490196,
+      "r": 0.0392156862745098
+    }
+  },
+  "complex": {
+    "type": "complex",
+    "value": [
+      1.0,
+      -2.0
+    ]
+  },
+  "discrete": {
+    "type": "discrete_distribution",
+    "value": {
+      "values": [
+        1.0,
+        3.0
+      ],
+      "weights": null
+    }
+  },
+  "distribution": {
+    "type": "distribution",
+    "value": {
+      "normal": {
+        "mean": 0.0,
+        "std_dev": 1.0
+      }
+    }
+  },
+  "empty_list": {
+    "type": "list",
+    "value": []
+  },
+  "inference": {
+    "type": "inference",
+    "value": {
+      "confidence_interval": {
+        "level": 0.95,
+        "lower": 0.032469116203986736,
+        "upper": 5.467530883796013
+      },
+      "degrees_freedom": 3.0,
+      "estimate": 2.75,
+      "null_metadata": null,
+      "observations": 4,
+      "p_left": 0.9757165717200995,
+      "p_right": 0.024283428279900533,
+      "p_two": 0.048566856559801065,
+      "p_value": 0.048566856559801065,
+      "score": 3.2204702407301595,
+      "standard_error": 0.8539125638299665,
+      "tail": "Both",
+      "test": "t",
+      "warnings": [
+        "small sample: check normality and outliers"
+      ]
+    }
+  },
+  "line": {
+    "type": "line",
+    "value": {
+      "dimensions": 2,
+      "direction": {
+        "x": 1.0,
+        "y": 2.0,
+        "z": 0.0
+      },
+      "extent": "infinite",
+      "point": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      }
+    }
+  },
+  "list_of_shapes": {
+    "type": "list",
+    "value": [
+      {
+        "type": "line",
+        "value": {
+          "dimensions": 2,
+          "direction": {
+            "x": 1.0,
+            "y": 2.0,
+            "z": 0.0
+          },
+          "extent": "infinite",
+          "point": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      {
+        "type": "line",
+        "value": {
+          "dimensions": 2,
+          "direction": {
+            "x": 1.0,
+            "y": 4.0,
+            "z": 0.0
+          },
+          "extent": "infinite",
+          "point": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        }
+      }
+    ]
+  },
+  "list_with_infinities": {
+    "type": "list",
+    "value": [
+      {
+        "type": "number",
+        "value": 1.0
+      },
+      {
+        "type": "number",
+        "value": "Infinity"
+      },
+      {
+        "type": "number",
+        "value": "-Infinity"
+      },
+      {
+        "type": "number",
+        "value": -0.25
+      }
+    ]
+  },
+  "matrix": {
+    "type": "matrix",
+    "value": [
+      [
+        1.0,
+        2.0
+      ],
+      [
+        3.0,
+        4.0
+      ]
+    ]
+  },
+  "mvn": {
+    "type": "multivariate_normal",
+    "value": {
+      "covariance": [
+        [
+          1.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0
+        ]
+      ],
+      "mean": [
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "nested_list": {
+    "type": "list",
+    "value": [
+      {
+        "type": "list",
+        "value": [
+          {
+            "type": "number",
+            "value": 1.0
+          },
+          {
+            "type": "number",
+            "value": 2.0
+          }
+        ]
+      },
+      {
+        "type": "list",
+        "value": []
+      },
+      {
+        "type": "point",
+        "value": [
+          1.0,
+          2.0
+        ]
+      },
+      {
+        "type": "undefined"
+      }
+    ]
+  },
+  "number": {
+    "type": "number",
+    "value": 1.5
+  },
+  "number_inf": {
+    "type": "number",
+    "value": "Infinity"
+  },
+  "number_neg_inf": {
+    "type": "number",
+    "value": "-Infinity"
+  },
+  "plot": {
+    "type": "plot",
+    "value": {
+      "data": {
+        "alignment": "centered",
+        "bin_width": 1.0,
+        "bins": [
+          {
+            "count": 1,
+            "density": 1.0,
+            "lower": 0.5,
+            "upper": 1.5
+          },
+          {
+            "count": 2,
+            "density": 2.0,
+            "lower": 1.5,
+            "upper": 2.5
+          },
+          {
+            "count": 1,
+            "density": 1.0,
+            "lower": 2.5,
+            "upper": 3.5
+          },
+          {
+            "count": 0,
+            "density": 0.0,
+            "lower": 3.5,
+            "upper": 4.5
+          },
+          {
+            "count": 1,
+            "density": 1.0,
+            "lower": 4.5,
+            "upper": 5.5
+          }
+        ],
+        "height": "count"
+      },
+      "kind": "histogram"
+    }
+  },
+  "point": {
+    "type": "point",
+    "value": [
+      1.0,
+      2.0
+    ]
+  },
+  "point3": {
+    "type": "point3",
+    "value": [
+      1.0,
+      2.0,
+      3.0
+    ]
+  },
+  "polygon": {
+    "type": "polygon",
+    "value": {
+      "vertices": [
+        {
+          "x": 0.0,
+          "y": 0.0
+        },
+        {
+          "x": 1.0,
+          "y": 0.0
+        },
+        {
+          "x": 0.0,
+          "y": 1.0
+        }
+      ]
+    }
+  },
+  "sphere": {
+    "type": "sphere",
+    "value": {
+      "center": {
+        "x": 1.0,
+        "y": 2.0,
+        "z": 3.0
+      },
+      "radius": 4.0
+    }
+  },
+  "stats": {
+    "type": "stats",
+    "value": {
+      "count": 5,
+      "max": 9.0,
+      "mean": 5.199999999999999,
+      "median": 4.0,
+      "min": 2.0,
+      "modes": [
+        4.0
+      ],
+      "q1": 4.0,
+      "q3": 7.0,
+      "range": 7.0,
+      "std_dev_population": 2.481934729198172,
+      "std_dev_sample": 2.774887385102322,
+      "variance_population": 6.160000000000003,
+      "variance_sample": 7.700000000000003
+    }
+  },
+  "tone": {
+    "type": "tone",
+    "value": {
+      "frequency": 440.0,
+      "gain": 1.0
+    }
+  },
+  "triangle": {
+    "type": "triangle",
+    "value": {
+      "vertices": [
+        {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        {
+          "x": 1.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        {
+          "x": 0.0,
+          "y": 1.0,
+          "z": 0.0
+        }
+      ]
+    }
+  },
+  "undefined": {
+    "type": "undefined"
+  },
+  "vector": {
+    "type": "vector",
+    "value": {
+      "end": {
+        "type": "point",
+        "value": [
+          1.0,
+          2.0
+        ]
+      },
+      "start": {
+        "type": "point",
+        "value": [
+          0.0,
+          0.0
+        ]
+      }
+    }
+  }
+}

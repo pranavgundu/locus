@@ -1,0 +1,328 @@
+import { axisArrows, polarGuides, pointLabelLayout, quadrantClip, type ExportPointLabel } from "./guides";
+import { PROJECTOR_SCALE } from "../state/model";
+import type { Built2D } from "./layers";
+import { Renderer2D, periodicPattern } from "./renderers/2d";
+import type { ImplicitLayer, PointLayer, Transform } from "./layer-types";
+import { gridStep, gridValues, parseTickStep, tickLabel } from "./ticks";
+import { useGraph } from "../state/store";
+import type { ImagePlacement } from "./images";
+
+/** `paint` draws a frame synchronously: WebGL canvases are not preserved, so export reads them in the same task. */
+type Plot = { canvases: () => HTMLCanvasElement[]; built: () => Built2D | null; transform: () => Transform; paint: () => void; images?: () => ImagePlacement[]; labels?: () => ExportPointLabel[] };
+let active: Plot | null = null;
+
+export function registerPlot(plot: Plot) {
+  active = plot;
+  return () => { if (active === plot) active = null; };
+}
+
+function download(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+const fileName = (ext: string) => `${useGraph.getState().title.trim().replace(/[^\w\- ]+/g, "").replace(/\s+/g, "-") || "graph"}.${ext}`;
+
+/** Decode the pictures of image rows for drawing into a canvas. A web image whose server
+ *  does not allow cross-origin reads would make the export unreadable, so it is left out. */
+async function pictures(images: ImagePlacement[]) {
+  const loaded = await Promise.all(images.map(async (im) => {
+    const img = new Image();
+    if (!im.row.src.startsWith("data:")) img.crossOrigin = "anonymous";
+    img.src = im.row.src;
+    try { await img.decode(); return { im, img }; } catch { return null; }
+  }));
+  return loaded.filter((x) => x !== null);
+}
+
+/** The canvases already hold the frame; stack them in order, with image rows between the grid
+ *  and the graphs (or over the graphs, for foreground images). */
+export async function exportPNG(): Promise<string | null> {
+  const plot = active;
+  if (!plot) return null;
+  const canvases = plot.canvases();
+  if (!canvases.length) return null;
+  // Freeze all frame inputs before awaiting image decode: sliders and cameras may
+  // advance while a remote image is loading.
+  const transform = { ...plot.transform() };
+  const placed = (plot.images?.() ?? []).map(im => ({ ...im, row: { ...im.row } }));
+  const labels = (plot.labels?.() ?? []).map(label => ({ ...label, row: { ...label.row } }));
+  plot.paint();
+  const frozen = canvases.map(source => {
+    const copy = document.createElement("canvas");
+    copy.width = source.width; copy.height = source.height;
+    copy.getContext("2d")!.drawImage(source, 0, 0);
+    return copy;
+  });
+  const images = await pictures(placed);
+  compositePNG(frozen, images, transform, labels);
+  const missing = placed.length - images.length;
+  return missing ? `${missing} image${missing === 1 ? "" : "s"} could not be included in the PNG export.` : null;
+}
+
+/** WebGL canvases are not preserved: paint and read back in one task. */
+function compositePNG(canvases: HTMLCanvasElement[], images: Awaited<ReturnType<typeof pictures>>, t: Transform, labels: ExportPointLabel[]) {
+  const [grid, ...rest] = canvases;
+  const out = document.createElement("canvas");
+  out.width = grid.width;
+  out.height = grid.height;
+  const ctx = out.getContext("2d")!;
+  const place = (foreground: boolean) => {
+    for (const { im, img } of images) if (!!im.row.foreground === foreground) {
+      const w = Math.abs(im.width) * t.sx, h = Math.abs(im.height) * t.sy;
+      ctx.save();
+      ctx.scale(out.width / t.width, out.height / t.height);
+      ctx.translate(t.width / 2 + (im.x - t.cx) * t.sx, t.height / 2 - (im.y - t.cy) * t.sy);
+      ctx.rotate(-im.angle);
+      ctx.scale(Math.sign(im.width), Math.sign(im.height));
+      ctx.globalAlpha = im.opacity;
+      ctx.drawImage(img, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    }
+  };
+  ctx.drawImage(grid, 0, 0);
+  place(false);
+  rest.forEach((c, i) => { ctx.drawImage(c, 0, 0); if (i === 0) place(true); });
+  drawLabels(ctx, labels, t);
+  out.toBlob((b) => b && download(b, fileName("png")), "image/png");
+}
+
+/** Persistent point labels are HTML overlays on screen; the PNG export draws the same text,
+ *  placement and halo from the same resolved labels. */
+function drawLabels(ctx: CanvasRenderingContext2D, labels: ExportPointLabel[], t: Transform) {
+  if (!labels.length || !t.width || !t.height) return;
+  const css = getComputedStyle(document.documentElement);
+  ctx.save();
+  ctx.scale(ctx.canvas.width / t.width, ctx.canvas.height / t.height);
+  ctx.fillStyle = css.getPropertyValue("--text").trim();
+  ctx.shadowColor = css.getPropertyValue("--graph").trim();
+  ctx.textBaseline = "middle";
+  for (const label of labels) {
+    const { size, x, y, dx, dy, angle } = pointLabelLayout(label.row);
+    const sx = t.width / 2 + (label.x - t.cx) * t.sx, sy = t.height / 2 - (label.y - t.cy) * t.sy;
+    ctx.save();
+    ctx.font = `${size}px 'Latin Modern', serif`;
+    ctx.translate(sx, sy);
+    ctx.rotate(angle);
+    ctx.shadowBlur = label.row.labelNoOutline ? 0 : 5 * (ctx.canvas.width / t.width);
+    ctx.fillText(label.text, x * ctx.measureText(label.text).width + dx, (y + 0.5) * 1.2 * size + dy);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/** Embed the bytes of remote pictures so the SVG works offline. */
+async function embeddedImage(src: string): Promise<string | null> {
+  if (src.startsWith("data:image/")) return src;
+  try {
+    const response = await fetch(src);
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    if (!blob.type.startsWith("image/")) return null;
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(reader.error);
+      reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** An image row as an SVG `<image>`, placed as the plot draws it. */
+function svgImage(im: ImagePlacement, t: Transform, src: string) {
+  const w = Math.abs(im.width) * t.sx, h = Math.abs(im.height) * t.sy;
+  const x = t.width / 2 + (im.x - t.cx) * t.sx, y = t.height / 2 - (im.y - t.cy) * t.sy;
+  const transform = `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${(-im.angle * 180 / Math.PI).toFixed(4)}) scale(${Math.sign(im.width)} ${Math.sign(im.height)})`;
+  return `<image href="${xml(src)}" x="${(-w / 2).toFixed(2)}" y="${(-h / 2).toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" preserveAspectRatio="none" opacity="${im.opacity}" transform="${transform}"/>`;
+}
+
+const hex = (c: [number, number, number]) => `#${c.map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("")}`;
+const xml = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]!);
+
+/** Vector export of the 2D view: grid, axes, numbers and every visible layer. */
+export async function exportSVG(): Promise<string | null> {
+  const plot = active;
+  const b = plot?.built(), t = plot?.transform();
+  if (!plot || !b || !t) return null;
+  const name = fileName("svg");
+  const css = getComputedStyle(document.documentElement), v = (n: string) => css.getPropertyValue(n).trim();
+  const { width: W, height: H } = t;
+  const X = (x: number) => (W / 2 + (x - t.cx) * t.sx).toFixed(2), Y = (y: number) => (H / 2 - (y - t.cy) * t.sy).toFixed(2);
+  const s = useGraph.getState().settings;
+  const out: string[] = [];
+  out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Latin Modern, CMU Serif, serif">`);
+  out.push(`<defs><clipPath id="v"><rect width="${W}" height="${H}"/></clipPath></defs><rect width="${W}" height="${H}" fill="${v("--graph")}"/>`);
+  out.push(`<g clip-path="url(#v)">`);
+  const x0 = t.cx - W / 2 / t.sx, x1 = t.cx + W / 2 / t.sx, y0 = t.cy - H / 2 / t.sy, y1 = t.cy + H / 2 / t.sy;
+  const spacing = s.gridSpacing, gx = gridStep(1 / t.sx, spacing, parseTickStep(s.xTickStep)), gy = gridStep(1 / t.sy, spacing, parseTickStep(s.yTickStep));
+  const lines = (xStep: number, yStep: number, color: string) => {
+    let d = "";
+    for (const x of gridValues(x0, x1, xStep)) d += `M${X(x)} 0V${H}`;
+    for (const y of gridValues(y0, y1, yStep)) d += `M0 ${Y(y)}H${W}`;
+    out.push(`<path d="${d}" stroke="${color}" stroke-width="${scale}" fill="none"/>`);
+  };
+  const scale = s.projector ? PROJECTOR_SCALE : 1;
+  const origin = { x: Number(X(0)), y: Number(Y(0)) };
+  if (s.firstQuadrant) {
+    const clip = quadrantClip(t, origin);
+    out.push(`<defs><clipPath id="quadrant"><rect x="${clip.x}" width="${clip.width}" height="${clip.height}"/></clipPath></defs><g clip-path="url(#quadrant)">`);
+  }
+  if (s.grid && s.polarGrid) {
+    for (const group of polarGuides(t, origin, Math.min(gx.major, gy.major), Math.min(gx.minor, gy.minor), s.minorGrid)) {
+      out.push(`<g stroke="${v(group.minor ? "--grid-2" : "--grid")}" stroke-width="${scale}" fill="none">`);
+      for (const r of group.radii) out.push(`<ellipse cx="${origin.x}" cy="${origin.y}" rx="${r * t.sx}" ry="${r * t.sy}"/>`);
+      for (const [x, y, endX, endY] of group.rays) out.push(`<path d="M${x} ${y}L${endX} ${endY}"/>`);
+      out.push("</g>");
+    }
+  } else if (s.grid) {
+    if (s.minorGrid) lines(gx.minor, gy.minor, v("--grid-2"));
+    lines(gx.major, gy.major, v("--grid"));
+  }
+  const showX = s.xAxis && origin.y >= 0 && origin.y <= H;
+  const showY = s.yAxis && origin.x >= 0 && origin.x <= W;
+  if (showX) out.push(`<path d="M0 ${Y(0)}H${W}" stroke="${v("--axis")}" stroke-width="${1.8 * scale}"/>`);
+  if (showY) out.push(`<path d="M${X(0)} 0V${H}" stroke="${v("--axis")}" stroke-width="${1.8 * scale}"/>`);
+  if (s.firstQuadrant) out.push("</g>");
+  const ax = Math.min(H, Math.max(0, origin.y)), ay = Math.min(W, Math.max(0, origin.x));
+  for (const [x, y, dx, dy] of axisArrows(s, W, H, ax, ay, showX, showY)) {
+    out.push(`<path d="M${x} ${y}L${x - dx * 9 - dy * 4} ${y - dy * 9 + dx * 4}L${x - dx * 9 + dy * 4} ${y - dy * 9 - dx * 4}Z" fill="${v("--axis")}"/>`);
+  }
+  if (s.axisNumbers) {
+    const label = (str: string, x: string, y: string, anchor: string) =>
+      out.push(`<text x="${x}" y="${y}" font-size="13" fill="${v("--muted")}" text-anchor="${anchor}" stroke="${v("--graph")}" stroke-width="4" paint-order="stroke">${str}</text>`);
+    for (const x of gridValues(x0, x1, gx.major)) if (s.xAxisNumbers && s.xAxis && x && (!s.firstQuadrant || x > 0) && Number(X(x)) >= 12 && Number(X(x)) <= W - 12) label(tickLabel(x, gx.major, gx.pi), X(x), (ax + 17 > H - 4 ? ax - 4 : ax + 17).toFixed(1), "middle");
+    for (const y of gridValues(y0, y1, gy.major)) if (s.yAxisNumbers && s.yAxis && y && (!s.firstQuadrant || y > 0) && Number(Y(y)) >= 10 && Number(Y(y)) <= H - 10) label(tickLabel(y, gy.major, gy.pi), (ay < 38 ? ay + 6 : ay - 6).toFixed(1), (Number(Y(y)) + 4).toFixed(1), ay < 38 ? "start" : "end");
+    if (s.xAxisNumbers && s.yAxisNumbers && showX && showY) label("0", (ay - 5).toFixed(1), (ax + 17).toFixed(1), "end");
+  }
+  if (s.xAxis && s.xLabel) out.push(`<text x="${W - 12}" y="${ax - 6}" font-size="16" font-style="italic" fill="${v("--text")}" text-anchor="end">${xml(s.xLabel)}</text>`);
+  if (s.yAxis && s.yLabel) out.push(`<text x="${ay + 8}" y="10" dominant-baseline="hanging" font-size="16" font-style="italic" fill="${v("--text")}">${xml(s.yLabel)}</text>`);
+  const images = plot.images?.() ?? [];
+  const embed = (foreground: boolean) => {
+    const index = out.length;
+    out.push("");
+    return Promise.all(images.filter(im => !!im.row.foreground === foreground).map(async im => {
+      const src = await embeddedImage(im.row.src);
+      return src && svgImage(im, t, src);
+    })).then(markup => {
+      out[index] = markup.filter(s => s !== null).join("\n");
+      return markup.filter(s => s === null).length;
+    });
+  };
+  const backgroundImages = embed(false);
+  const order = { fill: 0, implicit: 1, line: 1, periodic: 1, point: 2 } as const;
+  for (const layer of [...b.layers].sort((a, c) => order[a.kind] - order[c.kind])) {
+    const color = hex(layer.color);
+    if (layer.kind === "fill") {
+      if (layer.fallbackFor) continue;
+      let d = "";
+      const tr = layer.triangles;
+      for (let i = 0; i < tr.length; i += 6) d += `M${X(tr[i])} ${Y(tr[i + 1])}L${X(tr[i + 2])} ${Y(tr[i + 3])}L${X(tr[i + 4])} ${Y(tr[i + 5])}Z`;
+      out.push(`<path d="${d}" fill="${color}" fill-opacity="${layer.alpha.toFixed(3)}"/>`);
+    } else if (layer.kind === "line") {
+      if(layer.fallbackFor) continue;
+      const dash = layer.dash === "dashed" ? ` stroke-dasharray="${layer.width * 3} ${layer.width * 2.2}"` : layer.dash === "dotted" ? ` stroke-dasharray="0.01 ${layer.width * 2.2}"` : "";
+      if (layer.colored) {
+        // One stroke per segment, in the mean of its end colors: SVG has no per-vertex stroke color.
+        const strokes: string[] = [];
+        for (const path of layer.paths) for (let i = 1; i < path.length; i++) {
+          const a = path[i - 1], c = path[i];
+          if (!Number.isFinite(a.x + a.y + c.x + c.y)) continue;
+          const ca = a.c ?? layer.color, cb = c.c ?? layer.color;
+          strokes.push(`<path d="M${X(a.x)} ${Y(a.y)}L${X(c.x)} ${Y(c.y)}" stroke="${hex([(ca[0] + cb[0]) / 2, (ca[1] + cb[1]) / 2, (ca[2] + cb[2]) / 2])}"/>`);
+        }
+        out.push(`<g fill="none" stroke-opacity="${layer.alpha}" stroke-width="${layer.width}" stroke-linecap="round" stroke-linejoin="round"${dash}>${strokes.join("")}</g>`);
+        continue;
+      }
+      let d = "";
+      for (const path of layer.paths) {
+        let pen = false;
+        for (const p of path) {
+          if (!Number.isFinite(p.x + p.y)) { pen = false; continue; }
+          d += `${pen ? "L" : "M"}${X(p.x)} ${Y(p.y)}`;
+          pen = true;
+        }
+      }
+      out.push(`<path d="${d}" fill="none" stroke="${color}" stroke-opacity="${layer.alpha}" stroke-width="${layer.width}" stroke-linecap="round" stroke-linejoin="round"${dash}/>`);
+    } else if (layer.kind === "implicit") {
+      const url=await implicitImage(layer,t);
+      out.push(`<image x="0" y="0" width="${W}" height="${H}" href="${url}"/>`);
+    } else if (layer.kind === "periodic") {
+      const { period, phase } = periodicPattern(layer, { ...t, dpr: 1 });
+      const dash = layer.dash === "dashed" ? ` stroke-dasharray="${layer.width * 3} ${layer.width * 2.2}"` : layer.dash === "dotted" ? ` stroke-dasharray="0.01 ${layer.width * 2.2}"` : "";
+      if (period < 2 && layer.dash === "solid") {
+        out.push(`<rect width="${W}" height="${H}" fill="${color}" fill-opacity="${layer.alpha * Math.min(1, layer.width / period)}"/>`);
+      } else {
+        const id = `periodic-${out.length}`, vertical = layer.axis === "x";
+        const pw = vertical ? period : W, ph = vertical ? H : period;
+        const x = vertical ? W / 2 - phase : 0, y = vertical ? 0 : H / 2 + phase;
+        const d = vertical ? `M0 0V${H}M${period} 0V${H}` : `M0 0H${W}M0 ${period}H${W}`;
+        out.push(`<defs><pattern id="${id}" patternUnits="userSpaceOnUse" x="${x}" y="${y}" width="${pw}" height="${ph}"><path d="${d}" fill="none" stroke="${color}" stroke-opacity="${layer.alpha}" stroke-width="${layer.width}" stroke-linecap="round"${dash}/></pattern></defs><rect width="${W}" height="${H}" fill="url(#${id})"/>`);
+      }
+    } else {
+      for (const p of layer.points) {
+        const own = p.c ? hex(p.c) : color;
+        out.push(svgMark(layer.shape ?? (layer.open ? "open" : "point"), Number(X(p.x)), Number(Y(p.y)), layer.size, own, layer.alpha, layer.outline ? v("--graph") : undefined, v("--graph")));
+      }
+    }
+  }
+  const labels = plot.labels?.() ?? [];
+  for (const label of labels) {
+    const { size, x, y, dx, dy, angle } = pointLabelLayout(label.row);
+    const px = Number(X(label.x)), py = Number(Y(label.y));
+    const anchor = x === -1 ? "end" : x === -0.5 ? "middle" : "start";
+    const halo = label.row.labelNoOutline ? "" : ` stroke="${v("--graph")}" stroke-width="4" paint-order="stroke" stroke-linejoin="round"`;
+    out.push(`<text x="${px + dx}" y="${py + (y + 0.5) * 1.2 * size + dy}" font-size="${size}" fill="${v("--text")}" text-anchor="${anchor}" transform="rotate(${(angle * 180 / Math.PI).toFixed(4)} ${px} ${py})"${halo}>${xml(label.text)}</text>`);
+  }
+  const foregroundImages = embed(true);
+  out.push(`</g></svg>`);
+  const missing = (await backgroundImages) + (await foregroundImages);
+  download(new Blob([out.join("\n")], { type: "image/svg+xml" }), name);
+  return missing ? `${missing} image${missing === 1 ? "" : "s"} could not be included in the SVG export.` : null;
+}
+
+/** One point mark in SVG, in the proportions the point shader draws (see POINT_FS). */
+function svgMark(shape: NonNullable<PointLayer["shape"]>, x: number, y: number, s: number, color: string, alpha: number, outline: string | undefined, background: string): string {
+  const halo = outline ? ` stroke="${outline}" stroke-width="4" paint-order="stroke"` : "";
+  const fill = `fill="${color}" fill-opacity="${alpha}"${halo}`;
+  const w = 2 * Math.max(1, 0.24 * s);
+  const bar = (d: string) => (outline ? `<path d="${d}" stroke="${outline}" stroke-width="${w + 4}" stroke-linecap="butt"/>` : "")
+    + `<path d="${d}" stroke="${color}" stroke-opacity="${alpha}" stroke-width="${w}" stroke-linecap="butt"/>`;
+  const polygon = (points: [number, number][]) => `<polygon points="${points.map(([px, py]) => `${x + px},${y + py}`).join(" ")}" ${fill}/>`;
+  switch (shape) {
+    case "open": return `<circle cx="${x}" cy="${y}" r="${Math.max(1, s - 1)}" fill="${background}" stroke="${color}" stroke-width="2" stroke-opacity="${alpha}"/>`;
+    case "cross": { const c = s / Math.SQRT2; return bar(`M${x - c} ${y - c}L${x + c} ${y + c}M${x + c} ${y - c}L${x - c} ${y + c}`); }
+    case "plus": return bar(`M${x - s} ${y}H${x + s}M${x} ${y - s}V${y + s}`);
+    case "square": { const h = 0.86 * s; return `<rect x="${x - h}" y="${y - h}" width="${2 * h}" height="${2 * h}" ${fill}/>`; }
+    case "diamond": { const h = 1.25 * s; return polygon([[0, -h], [h, 0], [0, h], [-h, 0]]); }
+    case "triangle": { const r = 1.15 * s, k = Math.sqrt(3), dy = 0.25 * r; return polygon([[-r, r / k + dy], [r, r / k + dy], [0, -2 * r / k + dy]]); }
+    case "star": {
+      const outer = 1.35 * s, inner = 0.45 * outer;
+      return polygon(Array.from({ length: 10 }, (_, i) => {
+        const r = i % 2 ? inner : outer, a = -Math.PI / 2 + (i * Math.PI) / 5;
+        return [r * Math.cos(a), r * Math.sin(a)] as [number, number];
+      }));
+    }
+    default: return `<circle cx="${x}" cy="${y}" r="${s}" ${fill}/>`;
+  }
+}
+
+/** Preserve GPU curves in SVG as transparent raster layers. Other geometry stays
+ * vector. Drawing and readback share a task, as required by unpreserved WebGL. */
+async function implicitImage(layer: ImplicitLayer & { id: string }, transform: Transform): Promise<string> {
+  const canvas=document.createElement("canvas");
+  let pending=false, failure:Error|null=null;
+  const renderer=new Renderer2D(canvas,error=>{failure=error;},()=>{pending=true;});
+  try {
+    renderer.setLayers([layer],{x:transform.cx,y:transform.cy},transform.sx);
+    for(let i=0;i<120;i++) {
+      pending=false;renderer.draw(transform);
+      if(failure) throw failure;
+      if(!pending) return canvas.toDataURL("image/png");
+      await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+    }
+    throw new Error("Expression shader export compilation timed out");
+  } finally {renderer.dispose();}
+}
