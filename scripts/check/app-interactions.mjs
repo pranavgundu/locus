@@ -250,6 +250,18 @@ try {
     assert.equal(rows.find(r => r.id === 'outer').folder, undefined);
     assert.equal(rows.find(r => r.id === 'inner').folder, 'outer');
   });
+  await check('lists of lists show their values, reduce column by column and draw every item', async () => {
+    await fixture([
+      { id: 'm', latex: 'M=\\left[\\left[1,2\\right],\\left[3,4,5\\right]\\right]' },
+      { id: 't', latex: '\\operatorname{total}\\left(M\\right)' },
+      { id: 'f', latex: '\\operatorname{flatten}\\left(M\\right)' },
+      { id: 'g', latex: 'y=Mx' },
+    ]);
+    await page.locator('[data-row="m"]').getByText('= [[1, 2], [3, 4, 5]]').waitFor();
+    await page.locator('[data-row="t"]').getByText('= [4, 6]').waitFor();
+    await page.locator('[data-row="f"]').getByText('= [1, 2, 3, 4, 5]').waitFor();
+    await page.waitForFunction(() => window.__audit.useScene.getState().result?.rows.get('g')?.graph?.segments.length === 5);
+  });
   await check('a new folder takes its title and Enter starts expressions inside it', async () => {
     await fixture([{ id: 'g', latex: 'y=x' }]);
     await page.getByRole('button', { name: 'Add an expression, note, folder, table, image or ticker', exact: true }).click();

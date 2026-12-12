@@ -159,6 +159,20 @@ pub(super) fn call(name: &str, mut a: Vec<Value>) -> Result<Value, String> {
                 .collect::<Result<Vec<_>, _>>()?;
             finite(crate::statistics::mean_absolute_deviation(&vals).map_err(|e| e.to_string())?)
         }
+        // Every item of every inner list, at any depth, in order: `flatten([[1,2],[3,[4]]])` is [1,2,3,4].
+        "flatten" => {
+            arity(1)?;
+            fn add(value: Value, out: &mut Vec<Value>) -> Result<(), String> {
+                match value {
+                    Value::List(items) => items.into_iter().try_for_each(|item| add(item, out)),
+                    item if out.len() >= MAX_LIST_ITEMS => { let _ = item; Err("list is too large".into()) }
+                    item => { out.push(item); Ok(()) }
+                }
+            }
+            let mut out = Vec::new();
+            add(std::mem::replace(&mut a[0], Value::Undefined), &mut out)?;
+            Ok(Value::List(out))
+        }
         "join" => {
             if a.is_empty() {
                 return Err("join expects at least one list".into());

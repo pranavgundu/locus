@@ -84,7 +84,7 @@ const FUNCTIONS: [string, (string | [string, Action])[]][] = [
   ["Distributions", ["normaldist", "tdist", "chisqdist", "uniformdist", "binomialdist", "poissondist", "geodist", "pdf", "cdf", "inversecdf"]],
   ["Visualizations", ["histogram", "dotplot", "boxplot"]],
   ["Inference", ["ttest", "ztest", "zproptest", "chisqtest", "chisqgof"]],
-  ["Lists", ["repeat", "join", "sort", "shuffle", "unique", "length", "reverse", "cumsum"]],
+  ["Lists", ["repeat", "join", "flatten", "sort", "shuffle", "unique", "length", "reverse", "cumsum"]],
   ["Matrices", [["matrix", { text: "matrix" }], "det", "inverse", "transpose", "rref", "ref", "rank", "trace", "adj", "eigenvalues", "eigenvectors", "diag", "identity"]],
   ["Vectors", ["dot", "cross", "speed", "distance", "midpoint"]],
   // The polar formulas are templates: typing the bare name expands it (see polar-templates.ts).

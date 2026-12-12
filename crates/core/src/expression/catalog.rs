@@ -97,6 +97,7 @@ pub(super) const BUILTIN_NAMES: &[&str] = &[
     "mad",
     "stats",
     "join",
+    "flatten",
     "repeat",
     "reverse",
     "cumsum",

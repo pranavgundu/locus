@@ -6,6 +6,14 @@ import Examples from '../../components/Examples.astro';
 
 Square brackets make a list: `L=[2,4,4,7,9]`. Then `mean(L)`, `median(L)`, `stdev(L)`, `var(L)`, `min(L)`, `max(L)`, `sort(L)`, `unique(L)` and many more work on it. `stats(L)` gives a full summary. For paired data, use `corr`, `spearman` and `cov`.
 
+## Lists of lists
+
+A list can hold lists: `M=[[1,2],[3,4,5]]`. `M[2]` is the second inner list and `M[2][3]` is its third item, 5; `length(M)` counts the inner lists, 2. Arithmetic reaches every number (`M+1`), and `[total(l) for l=M]` works through the inner lists one at a time.
+
+Given a list of lists, `total`, `mean`, `median`, `min`, `max` and the other summaries go column by column, as they do given several lists: `total([[1,2],[3,4]])` is `[4,6]`, the same as `total([1,2],[3,4])`. That also adds up a list of matrices. To summarize every number at once, flatten first: `flatten(M)` is `[1,2,3,4,5]`, so `total(flatten(M))` is 15.
+
+A list of lists graphs everything in it: `y=[[1,2],[3]]x` draws three lines, a list of lists of points draws every point, and `polygon` given a list of point lists draws one polygon for each.
+
 ## Plots
 
 `histogram(L,1)` draws a histogram with bins of width 1. `dotplot(L)` and `boxplot(L)` work the same way.

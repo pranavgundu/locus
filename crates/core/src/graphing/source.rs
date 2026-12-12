@@ -44,11 +44,21 @@ fn geometry_group(id: &str, values: &[Value]) -> Option<GraphExpression> {
                     points: vec![Vec3 { x, y, z }],
                 },
                 Value::Vector { start, end } => vector_graph(*start, *end)?,
+                // A list inside the list draws each of its items, at any depth.
+                Value::List(inner) if inner.is_empty() => GraphKind::Points { points: vec![] },
+                Value::List(inner) => geometry_group(id, &inner).map_or(GraphKind::Points { points: vec![] }, |g| g.kind),
                 _ => return None,
             })
         })
         .collect::<Option<Vec<_>>>()?;
-    let drawn = values.iter().any(|value| !matches!(value, Value::Undefined));
+    fn drawn(value: &Value) -> bool {
+        match value {
+            Value::Undefined => false,
+            Value::List(items) => items.iter().any(drawn),
+            _ => true,
+        }
+    }
+    let drawn = values.iter().any(drawn);
     (drawn && !items.is_empty()).then(|| GraphExpression {
         id: id.into(),
         kind: GraphKind::Group { items },
@@ -312,17 +322,18 @@ fn broadcast_lists(kind: &GraphKind, context: &Context) -> Option<Vec<GraphKind>
     let Ok(Value::List(values)) = evaluate(syntax, &probe) else {
         return None;
     };
-    if values.is_empty()
-        || values.len() > MAX_BROADCAST_CURVES
-        || !values
-            .iter()
-            .all(|v| matches!(v, Value::Number(_) | Value::Undefined))
-    {
+    // One curve per number, at any depth: `[[1,2],[3]]x` is three lines, indexed `[1][1]`, `[1][2]`, `[2][1]`.
+    let mut paths = Vec::new();
+    if !number_paths(&values, &mut Vec::new(), &mut paths) || paths.is_empty() || paths.len() > MAX_BROADCAST_CURVES {
         return None;
     }
-    let lane = |k: usize| format!("({syntax})[{k}]{suffix}");
+    let lane = |path: &Vec<usize>| {
+        let index: String = path.iter().map(|k| format!("[{k}]")).collect();
+        format!("({syntax}){index}{suffix}")
+    };
     Some(
-        (1..=values.len())
+        paths
+            .iter()
             .map(|k| match kind {
                 GraphKind::Function { .. } => GraphKind::Function {
                     expression: lane(k),
@@ -349,6 +360,26 @@ fn broadcast_lists(kind: &GraphKind, context: &Context) -> Option<Vec<GraphKind>
             })
             .collect(),
     )
+}
+
+/// The 1-based index paths of the numbers in a list, at any depth; false if it holds anything else.
+fn number_paths(values: &[Value], prefix: &mut Vec<usize>, out: &mut Vec<Vec<usize>>) -> bool {
+    for (i, value) in values.iter().enumerate() {
+        prefix.push(i + 1);
+        let ok = match value {
+            Value::Number(_) | Value::Undefined => {
+                out.push(prefix.clone());
+                out.len() <= MAX_BROADCAST_CURVES
+            }
+            Value::List(inner) => number_paths(inner, prefix, out),
+            _ => false,
+        };
+        prefix.pop();
+        if !ok {
+            return false;
+        }
+    }
+    true
 }
 
 fn classify_single(id: &str, source: &str, context: &Context) -> Result<GraphExpression, String> {

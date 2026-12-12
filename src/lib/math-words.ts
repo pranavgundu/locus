@@ -71,7 +71,7 @@ const ENGINE_FUNCTIONS = [
   "arcsinh", "arccosh", "arctanh", "arsinh", "arcosh", "artanh", "arcsch", "arsech", "arcoth",
   "erf", "erfc", "cbrt", "trunc", "log10", "logbase", "log2", "real", "imag", "conj",
   "factorial", "product", "stddev", "var", "stdevp", "varp", "unique", "first", "last",
-  "pow", "quantile", "quartile", "covariance", "covp", "corr", "spearman", "mad", "stats", "join",
+  "pow", "quantile", "quartile", "covariance", "covp", "corr", "spearman", "mad", "stats", "join", "flatten",
   "repeat", "reverse", "cumsum", "zip", "trace", "rank", "rref", "ref", "rows", "columns",
   "inverse", "adjugate", "adj", "eigenvalues", "eigenvectors", "speed", "diag", "identity",
   "rgb", "rgb255", "hsv", "okhsv", "oklab", "oklch", "tone", "midpoint", "distance", "dot",

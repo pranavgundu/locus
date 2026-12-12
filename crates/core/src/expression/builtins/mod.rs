@@ -103,6 +103,39 @@ pub(super) fn builtin(
             }
         }
     }
+    // A list of lists reduces column by column, as several lists do (below):
+    // `total([[1,2],[3,4]])` is `[4,6]`, the same as `total([1,2],[3,4])`. Lists of
+    // matrices and deeper nesting reduce the same way, one level at a time; the result is
+    // as long as the shortest inner list.
+    if matches!(
+        name,
+        "mean" | "median" | "stdev" | "stddev" | "stdevp" | "var" | "variance" | "varp" | "mad"
+            | "total" | "sum" | "prod" | "product" | "min" | "max"
+    ) && a.len() == 1
+        && matches!(&a[0], Value::List(items) if !items.is_empty() && items.iter().all(|v| matches!(v, Value::List(_))))
+    {
+        let Some(Value::List(rows)) = a.pop() else { unreachable!() };
+        let rows: Vec<Vec<Value>> = rows.into_iter().map(|v| match v { Value::List(items) => items, _ => unreachable!() }).collect();
+        let len = rows.iter().map(Vec::len).min().unwrap_or(0);
+        let mut out = Vec::with_capacity(len);
+        for i in 0..len {
+            let column = Value::List(rows.iter().map(|row| row[i].clone()).collect());
+            out.push(builtin(name, vec![column], angle_mode, complex_mode, rng)?);
+        }
+        return Ok(Value::List(out));
+    }
+    // Shapes made from a list of points take a list of such lists and make one each.
+    if matches!(name, "polygon")
+        && a.len() == 1
+        && matches!(&a[0], Value::List(items) if !items.is_empty() && items.iter().all(|v| matches!(v, Value::List(_))))
+    {
+        let Some(Value::List(lists)) = a.pop() else { unreachable!() };
+        return lists
+            .into_iter()
+            .map(|list| builtin(name, vec![list], angle_mode, complex_mode, rng))
+            .collect::<Result<Vec<_>, _>>()
+            .map(Value::List);
+    }
     // Given several arguments, a reducer pairs them up index by index when any is a list,
     // as in Desmos: `mean([1,2],[3,10])` is `[2,6]` and `max([1,7],5)` is `[5,7]`. Scalars
     // repeat and the result is as long as the shortest list.
@@ -509,7 +542,7 @@ pub(super) fn builtin(
         | "variance" | "stddev" | "unique" | "first" | "last" | "count" | "stdev" | "var"
         | "stdevp" | "varp" | "stats" | "quartile" | "quantile" | "cov" | "covp" | "corr"
         | "spearman" | "mad" | "join" | "repeat" | "reverse" | "cumsum" | "diff" | "zip"
-        | "range" => collections::call(name, a),
+        | "range" | "flatten" => collections::call(name, a),
         "sin" | "cos" | "tan" | "csc" | "sec" | "cot" | "asin" | "acos" | "atan" | "arcsin"
         | "arccos" | "arctan" | "acsc" | "asec" | "acot" | "arccsc" | "arcsec" | "arccot"
         | "csch" | "sech" | "coth" | "acsch" | "asech" | "acoth" | "sinh" | "cosh" | "tanh"
