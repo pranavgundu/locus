@@ -13,7 +13,7 @@ const color = (v: unknown) => text(v) && ((INKS as readonly string[]).includes(v
 /** Images are embedded pictures or web addresses; never script or other URL schemes. */
 export const imageSource = (src: string) => /^data:image\/(png|jpeg|avif|gif|webp|svg\+xml|bmp);/i.test(src) || /^https?:\/\//i.test(src);
 
-const BOOL_KEYS = ["grid", "minorGrid", "axisNumbers", "arrows", "xAxisNumbers", "yAxisNumbers", "lockAspect", "fractions", "complex", "polarGrid", "xAxis", "yAxis", "firstQuadrant", "lockViewport", "projector",
+const BOOL_KEYS = ["grid", "minorGrid", "axisNumbers", "arrows", "xAxisNumbers", "yAxisNumbers", "lockAspect", "fractions", "complex", "polarGrid", "xAxis", "yAxis", "firstQuadrant", "lockViewport", "projector", "xLog", "yLog",
   "translucent", "noLighting", "noRotation", "noZoom", "noAxes3d", "noAxisNames"] as const;
 const unit = (v: unknown): v is number => finite(v) && v >= 0 && v <= 1;
 const TEXT_KEYS = ["xLabel", "yLabel", "xTickStep", "yTickStep"] as const;

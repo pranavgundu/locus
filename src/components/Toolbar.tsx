@@ -10,6 +10,7 @@ import {
 } from "./ui";
 import { evaluateNumericInput } from "../engine/numeric-input";
 import { parseTickStep } from "../graph/ticks";
+import { convertView, logAxes, realValue, squareUnits, viewValue } from "../graph/log-axes";
 import { GUIDE } from "../lib/guide";
 import { copyLatex as writeLatexToClipboard } from "../io/clipboard";
 import { DEFAULT_PERSPECTIVE, DEFAULT_SETTINGS, GRID_SPACING, validView, type GraphSettings, type View2D } from "../state/model";
@@ -149,8 +150,12 @@ function SettingsPopover({ children }: { children: ReactNode }) {
           <Check checked={settings.projector} onChange={(projector) => set({ projector })}>Projector mode</Check>
           </>}
         </div>
-        {mode === "2d" && <Segmented className="mt-2.5 flex w-full" value={settings.polarGrid ? "polar" : "cartesian"} onChange={(g) => set({ polarGrid: g === "polar" })}
+        {mode === "2d" && !settings.xLog && !settings.yLog && <Segmented className="mt-2.5 flex w-full" value={settings.polarGrid ? "polar" : "cartesian"} onChange={(g) => set({ polarGrid: g === "polar" })}
           options={[{ value: "cartesian", label: "Square grid" }, { value: "polar", label: "Polar grid" }]} />}
+        {mode === "2d" && <div className="mt-2.5 grid grid-cols-2 gap-x-2.5 gap-y-1.5">
+          <Check checked={!!settings.xLog} onChange={(on) => setLogAxis("x", on)}>Log x-axis</Check>
+          <Check checked={!!settings.yLog} onChange={(on) => setLogAxis("y", on)}>Log y-axis</Check>
+        </div>}
         <div className="mt-2.5 flex items-center justify-between gap-4">
           <span>Grid spacing</span>
           <Range label="Grid spacing" className="w-[140px]" value={settings.gridSpacing} min={GRID_SPACING.min} max={GRID_SPACING.max} step={5}
@@ -235,6 +240,17 @@ function SettingsPopover({ children }: { children: ReactNode }) {
   );
 }
 
+/** One undoable step: the view switches between values and their logarithms along that axis,
+ *  keeping what is in view where it can (graph/log-axes.ts). */
+function setLogAxis(axis: "x" | "y", on: boolean) {
+  const el = document.querySelector("[data-plot]") as HTMLElement | null;
+  const graph = useGraph.getState();
+  const settings: GraphSettings = { ...graph.settings, [axis === "x" ? "xLog" : "yLog"]: on || undefined, ...(on && { polarGrid: false }) };
+  let view = convertView(graph.view, logAxes(graph.settings), logAxes(settings));
+  if (squareUnits(settings) && el) view = fitAspect(view, el.clientWidth, el.clientHeight);
+  graph.commit(() => ({ settings, ...(validView(view) ? { view } : {}) }));
+}
+
 /** The graph's ticker is document content, not a display setting, so a reset keeps it. */
 const resettable = (s: GraphSettings) => {
   const { ticker: _ticker, tickerInterval: _interval, ...rest } = s;
@@ -250,8 +266,11 @@ function isDefaultSettings(settings: GraphSettings) {
 function resetSettings() {
   const el = document.querySelector("[data-plot]") as HTMLElement | null;
   const graph = useGraph.getState();
-  const view = DEFAULT_SETTINGS.lockAspect && !graph.settings.lockAspect && el
-    ? fitAspect(graph.view, el.clientWidth, el.clientHeight) : undefined;
+  // Log axes go back to linear, so the view does too.
+  const hadLog = !!(graph.settings.xLog || graph.settings.yLog);
+  const linear = hadLog ? convertView(graph.view, logAxes(graph.settings), { x: false, y: false }) : graph.view;
+  const view = DEFAULT_SETTINGS.lockAspect && !squareUnits(graph.settings) && el
+    ? fitAspect(linear, el.clientWidth, el.clientHeight) : hadLog ? linear : undefined;
   graph.commit((s) => ({
     settings: { ...DEFAULT_SETTINGS, ticker: s.settings.ticker, tickerInterval: s.settings.tickerInterval },
     ...(view && validView(view) ? { view } : {}),
@@ -273,11 +292,14 @@ const Heading = ({ children }: { children: ReactNode }) => (
 /** Subscribes to the view itself: it is mounted only while the settings popover is open. */
 function Bounds() {
   const view = useGraph((s) => s.view);
+  const settings = useGraph((s) => s.settings);
+  // On a log axis the view holds logarithms; the fields show and take the values themselves.
+  const log = (key: keyof View2D) => key.startsWith("x") ? !!settings.xLog : !!settings.yLog;
   const field = (key: keyof View2D) => (
-    <NumberField key={key} value={view[key]} label={key}
+    <NumberField key={key} value={realValue(log(key), view[key])} label={key}
       // One typed span is one edit: reject a bad window before it reaches the history.
-      validate={(v) => validView({ ...useGraph.getState().view, [key]: v })}
-      onCommit={(v) => useGraph.getState().commit((s) => ({ settings: { ...s.settings, lockAspect: false }, view: { ...s.view!, [key]: v } }))} />
+      validate={(v) => validView({ ...useGraph.getState().view, [key]: viewValue(log(key), v) })}
+      onCommit={(v) => useGraph.getState().commit((s) => ({ settings: { ...s.settings, lockAspect: false }, view: { ...s.view!, [key]: viewValue(log(key), v) } }))} />
   );
   return (
     <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-1.5">

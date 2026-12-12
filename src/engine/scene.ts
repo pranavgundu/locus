@@ -135,12 +135,12 @@ export async function refineKeyPoints(documentKey: string, points: KeyPointQuery
 
 /** Selected-curve features get numerical geometry independently of the coarse
  * shader preview and the rest of the scene's progressive tile queue. */
-export async function sampleKeyPointGeometry(documentKey: string, ids: string[], viewport: Bounds, signal?: AbortSignal) {
+export async function sampleKeyPointGeometry(documentKey: string, ids: string[], viewport: Bounds, signal?: AbortSignal, log?: { x: boolean; y: boolean }) {
   const prepared = await keyPointPreparation(documentKey);
   if (!prepared || prepared.fallback) return [];
   // The whole plan plus the selected ids: workers already holding this document reuse it.
   const out = await engine<{ rows: SceneRow[] }>({ operation: "sample_scene", priority: "interactive", prepared, ids,
-    viewport, options: { samples: 1600, contour_resolution: 100, prefer_implicit_shader: false } }, signal);
+    viewport, options: { samples: 1600, contour_resolution: 100, prefer_implicit_shader: false, log_x: !!log?.x, log_y: !!log?.y } }, signal);
   return out.rows.map(row => ({ ...row, featureKind: prepared.graphs.find(g => g.id === row.id)?.kind.type }));
 }
 
@@ -276,7 +276,9 @@ async function run() {
       implicit_surface_resolution: preview ? Math.max(8, Math.round(full.implicit_surface_resolution * Math.cbrt(PREVIEW_DENSITY)))
         : settledPass ? full.implicit_surface_resolution : Math.max(8, Math.round(full.implicit_surface_resolution * lod.volume)),
       // The shader flag follows availability; graphs whose own style needs CPU geometry opt out individually.
-      prefer_implicit_shader: shadersAvailable, cpu_implicit_ids: cpuOnlyGraphIds(doc.styles) };
+      prefer_implicit_shader: shadersAvailable, cpu_implicit_ids: cpuOnlyGraphIds(doc.styles),
+      // Log axes: the view and the geometry are in log₁₀ along them (graph/log-axes.ts).
+      log_x: mode === "2d" && !!settings.xLog, log_y: mode === "2d" && !!settings.yLog };
     if (preview) {
       clearTimeout(finalPass);
       const settle = () => {
@@ -291,7 +293,7 @@ async function run() {
       };
       finalPass = setTimeout(settle, parameterStillMs);
     }
-    const key = documentKey + "\n" + JSON.stringify([bounds, mode, density.samples, density.prefer_implicit_shader, density.cpu_implicit_ids,
+    const key = documentKey + "\n" + JSON.stringify([bounds, mode, density.samples, density.prefer_implicit_shader, density.cpu_implicit_ids, density.log_x, density.log_y,
       [density.implicit_surface_resolution, Math.round(lod.grid * 1000)],
       typeof window === "undefined" ? [1600, 1000, 1] : [window.innerWidth, window.innerHeight, window.devicePixelRatio || 1]]);
     // One interim frame from world-aligned tiles: only missing tiles are sampled, then the whole is composed.
@@ -402,6 +404,7 @@ async function run() {
     // Check again after awaited work so edits and camera moves always win.
     const latest = useGraph.getState();
     if (latest.rows !== rows || latest.settings.angleMode !== settings.angleMode || latest.settings.complex !== settings.complex
+      || !latest.settings.xLog !== !settings.xLog || !latest.settings.yLog !== !settings.yLog
       || latest.mode !== mode || (mode === "2d" ? needsSampling(latest.view, bounds)
         : cubeNeedsSample({ half: sh, live: !settledPass }, cubeHalf(latest.camera.zoom), cameraSettled))) dirty = true;
     // Browser cancellation can settle before the queued animation frame. Let
@@ -463,6 +466,7 @@ export function startSceneSync() {
   requestScene();
   const unsubscribe = useGraph.subscribe((s) => {
     const docChanged = s.rows !== last.rows || s.settings.angleMode !== last.settings.angleMode || s.settings.complex !== last.settings.complex || s.mode !== last.mode
+      || !s.settings.xLog !== !last.settings.xLog || !s.settings.yLog !== !last.settings.yLog
       || (s.graphSize !== last.graphSize && usesGraphSize(buildDocument(s.rows).expressions));
     const parameterChanged = s.rows !== last.rows && s.settings === last.settings && s.mode === last.mode
       && numericValuesChanged(last.rows, s.rows);

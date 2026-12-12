@@ -16,7 +16,7 @@ What Locus does against the Desmos help center's [Math Tools](https://help.desmo
 | Complex mode: `real`, `imag`, `conj`, `arg`, `|z|` | Supported |
 | Matrices: `det`, `trace`, `rref`, `rank`, `rows`, `columns`, `A^T`, `A^{-1}`, `A[i;j]`, the `#ab` dimension shortcut, matrix × point | Supported |
 | Settings: grid on/off, polar grid, minor gridlines, axis numbers, each axis, axis labels, π tick steps, bounds, Lock Viewport, radians/degrees, projector mode | Supported |
-| **Logarithmic axes** | **Missing.** Needs a non-linear world-to-screen map through the 2D renderer, the per-pixel implicit shaders, picking, labels, export and the engine's sampling density. |
+| **Logarithmic axes** | **Supported**, on either axis or both (Graph settings → Log x-axis / Log y-axis). The view and the engine's geometry are in log₁₀ coordinates along a log axis, so rendering, shaders, picking and panning stay linear; rows given by an expression are sampled in those coordinates, and the rest is mapped (`crates/core/src/graphing/sampling/log_axes.rs`, `src/graph/log-axes.ts`). Intercepts are not marked, data plots use a linear y-axis, and images keep linear positions. |
 | Create Table from a function or point ("Edit List") | Missing |
 | Audio trace, Braille mode, Enlarge Display | Missing (the light and dark themes stand in for reverse contrast) |
 

@@ -3,7 +3,7 @@ import { PROJECTOR_SCALE } from "../state/model";
 import type { Built2D } from "./layers";
 import { Renderer2D, periodicPattern } from "./renderers/2d";
 import type { ImplicitLayer, PointLayer, Transform } from "./layer-types";
-import { gridStep, gridValues, parseTickStep, tickLabel } from "./ticks";
+import { axisTicks, logAxes } from "./log-axes";
 import { useGraph } from "../state/store";
 import type { ImagePlacement } from "./images";
 
@@ -157,21 +157,24 @@ export async function exportSVG(): Promise<string | null> {
   out.push(`<defs><clipPath id="v"><rect width="${W}" height="${H}"/></clipPath></defs><rect width="${W}" height="${H}" fill="${v("--graph")}"/>`);
   out.push(`<g clip-path="url(#v)">`);
   const x0 = t.cx - W / 2 / t.sx, x1 = t.cx + W / 2 / t.sx, y0 = t.cy - H / 2 / t.sy, y1 = t.cy + H / 2 / t.sy;
-  const spacing = s.gridSpacing, gx = gridStep(1 / t.sx, spacing, parseTickStep(s.xTickStep)), gy = gridStep(1 / t.sy, spacing, parseTickStep(s.yTickStep));
-  const lines = (xStep: number, yStep: number, color: string) => {
+  const log = logAxes(s);
+  const gx = axisTicks(log.x, x0, x1, t.sx, s.gridSpacing, s.xTickStep), gy = axisTicks(log.y, y0, y1, t.sy, s.gridSpacing, s.yTickStep);
+  const lines = (xs: number[], ys: number[], color: string) => {
     let d = "";
-    for (const x of gridValues(x0, x1, xStep)) d += `M${X(x)} 0V${H}`;
-    for (const y of gridValues(y0, y1, yStep)) d += `M0 ${Y(y)}H${W}`;
+    for (const x of xs) d += `M${X(x)} 0V${H}`;
+    for (const y of ys) d += `M0 ${Y(y)}H${W}`;
     out.push(`<path d="${d}" stroke="${color}" stroke-width="${scale}" fill="none"/>`);
   };
   const scale = s.projector ? PROJECTOR_SCALE : 1;
-  const origin = { x: Number(X(0)), y: Number(Y(0)) };
-  if (s.firstQuadrant) {
+  // A log axis has no zero: the other axis is pinned to the edge, as when the origin is off screen.
+  const origin = { x: log.x ? -1 : Number(X(0)), y: log.y ? H + 1 : Number(Y(0)) };
+  const quadrant = s.firstQuadrant && !log.x && !log.y;
+  if (quadrant) {
     const clip = quadrantClip(t, origin);
     out.push(`<defs><clipPath id="quadrant"><rect x="${clip.x}" width="${clip.width}" height="${clip.height}"/></clipPath></defs><g clip-path="url(#quadrant)">`);
   }
-  if (s.grid && s.polarGrid) {
-    for (const group of polarGuides(t, origin, Math.min(gx.major, gy.major), Math.min(gx.minor, gy.minor), s.minorGrid)) {
+  if (s.grid && s.polarGrid && gx.step && gy.step) {
+    for (const group of polarGuides(t, origin, Math.min(gx.step.major, gy.step.major), Math.min(gx.step.minor, gy.step.minor), s.minorGrid)) {
       out.push(`<g stroke="${v(group.minor ? "--grid-2" : "--grid")}" stroke-width="${scale}" fill="none">`);
       for (const r of group.radii) out.push(`<ellipse cx="${origin.x}" cy="${origin.y}" rx="${r * t.sx}" ry="${r * t.sy}"/>`);
       for (const [x, y, endX, endY] of group.rays) out.push(`<path d="M${x} ${y}L${endX} ${endY}"/>`);
@@ -185,7 +188,7 @@ export async function exportSVG(): Promise<string | null> {
   const showY = s.yAxis && origin.x >= 0 && origin.x <= W;
   if (showX) out.push(`<path d="M0 ${Y(0)}H${W}" stroke="${v("--axis")}" stroke-width="${1.8 * scale}"/>`);
   if (showY) out.push(`<path d="M${X(0)} 0V${H}" stroke="${v("--axis")}" stroke-width="${1.8 * scale}"/>`);
-  if (s.firstQuadrant) out.push("</g>");
+  if (quadrant) out.push("</g>");
   const ax = Math.min(H, Math.max(0, origin.y)), ay = Math.min(W, Math.max(0, origin.x));
   for (const [x, y, dx, dy] of axisArrows(s, W, H, ax, ay, showX, showY)) {
     out.push(`<path d="M${x} ${y}L${x - dx * 9 - dy * 4} ${y - dy * 9 + dx * 4}L${x - dx * 9 + dy * 4} ${y - dy * 9 - dx * 4}Z" fill="${v("--axis")}"/>`);
@@ -193,8 +196,14 @@ export async function exportSVG(): Promise<string | null> {
   if (s.axisNumbers) {
     const label = (str: string, x: string, y: string, anchor: string) =>
       out.push(`<text x="${x}" y="${y}" font-size="13" fill="${v("--muted")}" text-anchor="${anchor}" stroke="${v("--graph")}" stroke-width="4" paint-order="stroke">${str}</text>`);
-    for (const x of gridValues(x0, x1, gx.major)) if (s.xAxisNumbers && s.xAxis && x && (!s.firstQuadrant || x > 0) && Number(X(x)) >= 12 && Number(X(x)) <= W - 12) label(tickLabel(x, gx.major, gx.pi), X(x), (ax + 17 > H - 4 ? ax - 4 : ax + 17).toFixed(1), "middle");
-    for (const y of gridValues(y0, y1, gy.major)) if (s.yAxisNumbers && s.yAxis && y && (!s.firstQuadrant || y > 0) && Number(Y(y)) >= 10 && Number(Y(y)) <= H - 10) label(tickLabel(y, gy.major, gy.pi), (ay < 38 ? ay + 6 : ay - 6).toFixed(1), (Number(Y(y)) + 4).toFixed(1), ay < 38 ? "start" : "end");
+    for (const x of gx.major) {
+      const text = gx.label(x);
+      if (text !== null && s.xAxisNumbers && s.xAxis && (!quadrant || x > 0) && Number(X(x)) >= 12 && Number(X(x)) <= W - 12) label(text, X(x), (ax + 17 > H - 4 ? ax - 4 : ax + 17).toFixed(1), "middle");
+    }
+    for (const y of gy.major) {
+      const text = gy.label(y);
+      if (text !== null && s.yAxisNumbers && s.yAxis && (!quadrant || y > 0) && Number(Y(y)) >= 10 && Number(Y(y)) <= H - 10) label(text, (ay < 38 ? ay + 6 : ay - 6).toFixed(1), (Number(Y(y)) + 4).toFixed(1), ay < 38 ? "start" : "end");
+    }
     if (s.xAxisNumbers && s.yAxisNumbers && showX && showY) label("0", (ay - 5).toFixed(1), (ax + 17).toFixed(1), "end");
   }
   if (s.xAxis && s.xLabel) out.push(`<text x="${W - 12}" y="${ax - 6}" font-size="16" font-style="italic" fill="${v("--text")}" text-anchor="end">${xml(s.xLabel)}</text>`);

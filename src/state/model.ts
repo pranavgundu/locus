@@ -194,6 +194,10 @@ export type GraphSettings = {
   complex: boolean;
   /** Circles and rays about the origin instead of a square grid. */
   polarGrid: boolean;
+  /** Logarithmic axes (2D). The view then holds log₁₀ of the bounds along that axis; see
+   *  `graph/log-axes.ts`. Optional so older saves load unchanged. */
+  xLog?: boolean;
+  yLog?: boolean;
   /** Draw each axis with its numbers. */
   xAxis: boolean;
   yAxis: boolean;

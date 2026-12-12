@@ -3,16 +3,16 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { nearestImportantPoint, POINT_LABELS, type GraphPoint } from "../lib/graph-points";
 import { formatKeyCoordinate, formatPointLabel } from "../lib/format";
 import type { Pt } from "../lib/types";
-import { disableExpressionShaders, refineKeyPoints, sampleKeyPointGeometry, useScene } from "../engine/scene";
+import { disableExpressionShaders, refineKeyPoints, sampleKeyPointGeometry, useScene, type KeyPointQuery } from "../engine/scene";
 import { resolveKeyPoints } from "../engine/key-points";
 import { sliderDisplay } from "../state/sliders";
 import { useGraph } from "../state/store";
-import { DEFAULT_SLIDER, DEFAULT_VIEW, PROJECTOR_SCALE, type ExpressionRow, type TableRow, type View2D } from "../state/model";
+import { DEFAULT_SLIDER, PROJECTOR_SCALE, type ExpressionRow, type TableRow, type View2D } from "../state/model";
 import { onThemeChange, rgb, themeVar } from "./colors";
 import { Renderer2D } from "./renderers/2d";
 import type { Transform } from "./layer-types";
 import { build2D, type Built2D } from "./layers";
-import { gridStep, gridValues, parseTickStep, tickLabel } from "./ticks";
+import { axisTicks, defaultView, logAxes, realPoint, realValue, squareUnits, anyLog, viewValue, type LogAxes } from "./log-axes";
 import { isNumber, pointParts, roundTo, sliderParts } from "./points";
 import { CurveIndex } from "./curve-index";
 import { registerPlot } from "./exporter";
@@ -34,6 +34,25 @@ export function fitAspect(v: View2D, width: number, height: number): View2D {
   if (!width || !height) return v;
   const cy = v.yMin + (v.yMax - v.yMin) / 2, half = (v.xMax - v.xMin) / 2 * (height / width);
   return { ...v, yMin: cy - half, yMax: cy + half };
+}
+
+/**
+ * `refineKeyPoints` with queries and answers in view coordinates. The engine refines in real
+ * values, so on a log axis a coordinate is 10ᵘ going in and log₁₀ coming out, and a search
+ * window of w decades around u is about u·ln 10·w in value.
+ */
+function refineInView(documentKey: string, queries: KeyPointQuery[], log: LogAxes, signal?: AbortSignal) {
+  if (!log.x && !log.y) return refineKeyPoints(documentKey, queries, signal);
+  const real = queries.map((q) => {
+    const x = realValue(log.x, q.x), y = q.y === undefined ? undefined : realValue(log.y, q.y);
+    return { ...q, x, y, window: log.x ? x * Math.LN10 * q.window : q.window,
+      window_y: log.y && y !== undefined && q.window_y !== undefined ? y * Math.LN10 * q.window_y : q.window_y };
+  });
+  return refineKeyPoints(documentKey, real, signal).then((points) => points?.map((p) => {
+    if (!p) return null;
+    const x = viewValue(log.x, p.x), y = viewValue(log.y, p.y);
+    return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+  }) ?? null);
 }
 
 export function Plot2D() {
@@ -112,10 +131,12 @@ export function Plot2D() {
     if (c.width !== Math.round(width * dpr)) { c.width = Math.round(width * dpr); }
     if (c.height !== Math.round(height * dpr)) { c.height = Math.round(height * dpr); }
     const s = useGraph.getState().settings;
-    const sx = gridStep(1 / t.sx, s.gridSpacing, parseTickStep(s.xTickStep)), sy = gridStep(1 / t.sy, s.gridSpacing, parseTickStep(s.yTickStep));
+    const log = logAxes(s);
     const world = { x0: toWorld(0, 0, t).x, x1: toWorld(width, 0, t).x, y0: toWorld(0, height, t).y, y1: toWorld(0, 0, t).y };
+    const sx = axisTicks(log.x, world.x0, world.x1, t.sx, s.gridSpacing, s.xTickStep), sy = axisTicks(log.y, world.y0, world.y1, t.sy, s.gridSpacing, s.yTickStep);
     const scale = s.projector ? PROJECTOR_SCALE : 1;
-    const o = toScreen({ x: 0, y: 0 }, t);
+    // A log axis has no zero: the other axis is pinned to the edge, as when the origin is off screen.
+    const zero = toScreen({ x: 0, y: 0 }, t), o = { x: log.x ? -1 : zero.x, y: log.y ? height + 1 : zero.y };
     // Pan reuse: only when everything but the centre is unchanged and the origin is on screen
     // (axes pinned to an edge do not move with the content).
     const rigid = o.x >= 0 && o.x <= width && o.y >= 0 && o.y <= height && !s.firstQuadrant && !s.polarGrid;
@@ -124,17 +145,17 @@ export function Plot2D() {
       force, next: t, sx: t.sx, sy: t.sy, width, height, dpr, key, rigid,
       hasTie: () => {
         const tie = (v: number) => nearRoundingTie(v);
-        for (const st of [sx.minor, sx.major]) for (const x of gridValues(world.x0, world.x1, st)) if (tie(toScreen({ x, y: 0 }, t).x)) return true;
-        for (const st of [sy.minor, sy.major]) for (const y of gridValues(world.y0, world.y1, st)) if (tie(toScreen({ x: 0, y }, t).y)) return true;
+        for (const x of [...sx.minor, ...sx.major]) if (tie(toScreen({ x, y: 0 }, t).x)) return true;
+        for (const y of [...sy.minor, ...sy.major]) if (tie(toScreen({ x: 0, y }, t).y)) return true;
         return tie(o.x) || tie(o.y);
       },
       margin: () => {
         // Label overhang past the culling zone, axis captions, and the flip zones near the edges.
         ctx.font = `${13 * scale}px 'Latin Modern'`;
         let ext = 0;
-        const tick = (value: number, step: typeof sx) => { ext = Math.max(ext, textWidth(ctx, tickLabel(value, step.major, step.pi)) / 2); };
-        for (const x of gridValues(world.x0, world.x1, sx.major)) tick(x, sx);
-        for (const y of gridValues(world.y0, world.y1, sy.major)) tick(y, sy);
+        const tick = (label: string | null) => { if (label) ext = Math.max(ext, textWidth(ctx, label) / 2); };
+        for (const x of sx.major) tick(sx.label(x));
+        for (const y of sy.major) tick(sy.label(y));
         ctx.font = `italic ${16 * scale}px 'Latin Modern'`;
         for (const label of [s.xLabel, s.yLabel]) if (label) ext = Math.max(ext, textWidth(ctx, label));
         return 48 * scale + ext;
@@ -159,30 +180,27 @@ export function Plot2D() {
     ctx.fillRect(0, 0, width, height);
     const vline = (x: number) => { const X = Math.round(toScreen({ x, y: 0 }, t).x) + 0.5; ctx.moveTo(X, 0); ctx.lineTo(X, height); };
     const hline = (y: number) => { const Y = Math.round(toScreen({ x: 0, y }, t).y) + 0.5; ctx.moveTo(0, Y); ctx.lineTo(width, Y); };
-    const each = (lo: number, hi: number, step: number, fn: (v: number) => void) => {
-      for (const value of gridValues(lo, hi, step)) fn(value);
-    };
     // First quadrant only: grid and axes stop at the origin.
     ctx.save();
-    if (s.firstQuadrant) {
+    if (s.firstQuadrant && !log.x && !log.y) {
       const clip = quadrantClip(t, o);
       ctx.beginPath(); ctx.rect(clip.x, 0, clip.width, clip.height); ctx.clip();
     }
-    if (s.grid && s.polarGrid) drawPolarGrid(ctx, t, o, Math.min(sx.major, sy.major), Math.min(sx.minor, sy.minor), s.minorGrid, v("--grid"), v("--grid-2"), scale);
+    if (s.grid && s.polarGrid && sx.step && sy.step) drawPolarGrid(ctx, t, o, Math.min(sx.step.major, sy.step.major), Math.min(sx.step.minor, sy.step.minor), s.minorGrid, v("--grid"), v("--grid-2"), scale);
     else if (s.grid) {
       if (s.minorGrid) {
         ctx.beginPath();
         ctx.strokeStyle = v("--grid-2");
         ctx.lineWidth = scale;
-        each(world.x0, world.x1, sx.minor, vline);
-        each(world.y0, world.y1, sy.minor, hline);
+        sx.minor.forEach(vline);
+        sy.minor.forEach(hline);
         ctx.stroke();
       }
       ctx.beginPath();
       ctx.strokeStyle = v("--grid");
       ctx.lineWidth = scale;
-      each(world.x0, world.x1, sx.major, vline);
-      each(world.y0, world.y1, sy.major, hline);
+      sx.major.forEach(vline);
+      sy.major.forEach(hline);
       ctx.stroke();
     }
     // Axes, pinned to the edge when the origin is off screen so numbers stay readable.
@@ -213,22 +231,24 @@ export function Plot2D() {
       const below = ax + 16 * scale > height - 4;
       ctx.textAlign = "center";
       ctx.textBaseline = below ? "bottom" : "top";
-      const hidden = (value: number, axis: boolean) => !axis || (s.firstQuadrant && value < 0);
-      each(world.x0, world.x1, sx.major, (x) => {
-        if (!s.axisNumbers || !s.xAxisNumbers || Math.abs(x) < sx.major * 1e-9 || hidden(x, s.xAxis)) return;
+      const hidden = (value: number, axis: boolean, log: boolean) => !axis || (s.firstQuadrant && !log && value < 0);
+      for (const x of sx.major) {
+        const label = sx.label(x);
+        if (!s.axisNumbers || !s.xAxisNumbers || label === null || hidden(x, s.xAxis, log.x)) continue;
         const X = toScreen({ x, y: 0 }, t).x;
-        if (X < 12 || X > width - 12) return;
-        text(tickLabel(x, sx.major, sx.pi), X, below ? ax - 4 : ax + 4);
-      });
+        if (X < 12 || X > width - 12) continue;
+        text(label, X, below ? ax - 4 : ax + 4);
+      }
       const left = ay - 8 < 30;
       ctx.textAlign = left ? "left" : "right";
       ctx.textBaseline = "middle";
-      each(world.y0, world.y1, sy.major, (y) => {
-        if (!s.axisNumbers || !s.yAxisNumbers || Math.abs(y) < sy.major * 1e-9 || hidden(y, s.yAxis)) return;
+      for (const y of sy.major) {
+        const label = sy.label(y);
+        if (!s.axisNumbers || !s.yAxisNumbers || label === null || hidden(y, s.yAxis, log.y)) continue;
         const Y = toScreen({ x: 0, y }, t).y;
-        if (Y < 10 || Y > height - 10) return;
-        text(tickLabel(y, sy.major, sy.pi), left ? ay + 6 : ay - 6, Y);
-      });
+        if (Y < 10 || Y > height - 10) continue;
+        text(label, left ? ay + 6 : ay - 6, Y);
+      }
       if (s.xAxisNumbers && s.yAxisNumbers && s.xAxis && s.yAxis && o.x >= 0 && o.x <= width && o.y >= 0 && o.y <= height) { ctx.textAlign = "right"; ctx.textBaseline = "top"; text("0", ay - 5, ax + 4); }
     }
     if (s.xLabel || s.yLabel) {
@@ -309,7 +329,7 @@ export function Plot2D() {
       size.current = { width, height };
       const s = useGraph.getState();
       s.setGraphSize(width, height);
-      if (s.settings.lockAspect && width && height) {
+      if (squareUnits(s.settings) && width && height) {
         // Preserve the horizontal window when the canvas first appears, then keep px/unit on resize.
         const v = s.view;
         const next = prev.width
@@ -395,10 +415,14 @@ export function Plot2D() {
     const box = { x_min: v.xMin, x_max: v.xMax, y_min: v.yMin, y_max: v.yMax };
     const controller = new AbortController();
     const key = r.documentKey ?? "";
+    const log = logAxes(useGraph.getState().settings);
     void resolveKeyPoints({ graphs: b.graphs, mine, others: ids.filter(id => !mine.includes(id)), bounds: box,
-      sample: () => sampleKeyPointGeometry(key, mine, box, controller.signal),
-      refine: queries => refineKeyPoints(key, queries, controller.signal),
-      publish: setKeyPoints, cancelled: () => controller.signal.aborted,
+      sample: () => sampleKeyPointGeometry(key, mine, box, controller.signal, log),
+      refine: queries => refineInView(key, queries, log, controller.signal),
+      // Intercepts are where a value is 0, which a log axis cannot show; turning points and
+      // crossings are the same in any scale.
+      publish: points => setKeyPoints(log.x || log.y ? points.filter(p => !p.kind.endsWith("intercept")) : points),
+      cancelled: () => controller.signal.aborted,
       yield: () => new Promise(resolve => requestAnimationFrame(() => resolve())),
     }).catch(() => {});
     return () => controller.abort();
@@ -443,7 +467,8 @@ export function Plot2D() {
   /** Formatting uses numerical tolerance, independent of camera scale. */
   const keyText = (p: { x: number; y: number }) => {
     const coord = (n: number) => formatKeyCoordinate(n, settings.decimals, settings.angleMode === "radians");
-    return `(${coord(p.x)}, ${coord(p.y)})`;
+    const r = realPoint(p, logAxes(settings));
+    return `(${coord(r.x)}, ${coord(r.y)})`;
   };
   useEffect(() => {
     const refresh = (label: Label | null, hover = false): Label | null => {
@@ -479,8 +504,8 @@ export function Plot2D() {
     const exact = built.current?.pick.exact, documentKey = useScene.getState().result?.documentKey;
     if (!exact?.length || !documentKey) return null;
     const t = transform(), pointer = toWorld(sx, sy, t);
-    const points = await refineKeyPoints(documentKey, exact.map(({ id }) => ({ kind: "trace" as const, graph: id, ...pointer,
-      window: radius / t.sx, window_y: radius / t.sy })), signal);
+    const points = await refineInView(documentKey, exact.map(({ id }) => ({ kind: "trace" as const, graph: id, ...pointer,
+      window: radius / t.sx, window_y: radius / t.sy })), logAxes(useGraph.getState().settings), signal);
     if (signal.aborted || !points || useScene.getState().result?.documentKey !== documentKey) return null;
     let best: { d: number; p: Pt; id: string; owner: string } | null = null;
     for (let i = 0; i < points.length; i++) {
@@ -551,7 +576,10 @@ export function Plot2D() {
       setHovered((h) => (hitPoint ? (h?.id === hitPoint.id && h.index === hitPoint.index ? h : { id: hitPoint.id, index: hitPoint.index }) : null));
       host.current!.style.cursor = !hitPoint?.visibleMark ? "" : clickOf(hitPoint.owner) ? "pointer" : draggable(hitPoint) ? "grab" : "";
       const hit = nearest(p.x, p.y, 10);
-      const label = (h: { p: Pt; owner: string }): Label => ({ ...h.p, text: `(${fmt(h.p.x, settings.decimals)}, ${fmt(h.p.y, settings.decimals)})`, color: colorOf(h.owner) });
+      const label = (h: { p: Pt; owner: string }): Label => {
+        const r = realPoint(h.p, logAxes(settings));
+        return { ...h.p, text: `(${fmt(r.x, settings.decimals)}, ${fmt(r.y, settings.decimals)})`, color: colorOf(h.owner) };
+      };
       if (!built.current?.pick.exact.length) return setTrace(hit ? label(hit) : null);
       // Shader curves answer asynchronously. Until they do, keep the previous
       // label rather than blinking it off on every move along such a curve.
@@ -585,10 +613,12 @@ export function Plot2D() {
     } else if (g.drag) dragTo(g.drag, toWorld(p.x, p.y));
   };
 
-  const dragTo = (d: DragTarget, w: Pt) => {
-    const t = transform(), s = useGraph.getState();
-    const upp = 1 / t.sx;
-    const x = roundTo(w.x, upp), y = roundTo(w.y, 1 / t.sy);
+  const dragTo = (d: DragTarget, at: Pt) => {
+    const t = transform(), s = useGraph.getState(), log = logAxes(s.settings);
+    // Dragging writes real values; on a log axis a pixel is a fraction of the value.
+    const w = realPoint(at, log);
+    const upp = log.x ? w.x * Math.LN10 / t.sx : 1 / t.sx;
+    const x = roundTo(w.x, upp), y = roundTo(w.y, log.y ? w.y * Math.LN10 / t.sy : 1 / t.sy);
     if (d.kind === "cell") {
       // Editing the cells refits any regression on the table as the point moves.
       const table = s.rows.find((r) => r.id === d.table);
@@ -698,18 +728,20 @@ export function Plot2D() {
     // One lock rule for the camera: a locked viewport refuses every interactive change, while
     // typed bounds stay manual edits.
     if (useGraph.getState().settings.lockViewport) return;
-    const { width, height } = size.current;
-    useGraph.getState().setView(useGraph.getState().settings.lockAspect ? fitAspect(DEFAULT_VIEW, width, height) : DEFAULT_VIEW);
+    const { width, height } = size.current, settings = useGraph.getState().settings, start = defaultView(logAxes(settings));
+    useGraph.getState().setView(squareUnits(settings) ? fitAspect(start, width, height) : start);
   };
 
   /** Frame the data: table points and plotted residuals, or every point when there are none. */
   const zoomFit = () => {
     const b = built.current;
     if (!b) return;
-    const { rows, settings: { lockAspect } } = useGraph.getState();
+    const { rows, settings } = useGraph.getState(), lockAspect = squareUnits(settings);
     if (useGraph.getState().settings.lockViewport) return;
     const data = new Set(rows.flatMap((r) => r.kind === "table" ? [r.id] : r.kind === "expression" && r.regression?.residualsRow ? [r.regression.residualsRow] : []));
-    const own = b.pick.points.filter((p) => data.has(p.owner)), pts = (own.length ? own : b.pick.points).map((p) => p.p).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+    const own = b.pick.points.filter((p) => data.has(p.owner)), pts = (own.length ? own : b.pick.points).map((p) => p.p)
+      // Points a log axis cannot show are parked far off screen (OFF_AXIS in the engine).
+      .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y) && (!anyLog(settings) || (p.x > -1e5 && p.y > -1e5)));
     if (!pts.length) return;
     const lo = { x: Math.min(...pts.map((p) => p.x)), y: Math.min(...pts.map((p) => p.y)) };
     const hi = { x: Math.max(...pts.map((p) => p.x)), y: Math.max(...pts.map((p) => p.y)) };
@@ -785,9 +817,9 @@ export function Plot2D() {
       count.set(p.owner, n);
       const dynamic = row.label!.includes("${") ? engineText(p.owner, p.p) : undefined;
       if (row.labelOnHover && (hovered?.id !== p.id || hovered.index !== p.index)) return [];
-      return [{ ...p.p, text: dynamic ?? formatPointLabel(row.label!, p.p, n - 1), row }];
+      return [{ ...p.p, text: dynamic ?? formatPointLabel(row.label!, realPoint(p.p, logAxes(useGraph.getState().settings)), n - 1), row }];
     });
-  }, [plotRows, builtSeq, hovered, result]);
+  }, [plotRows, builtSeq, hovered, result, settings.xLog, settings.yLog]);
   exportLabels.current = pointLabels.filter(l => !l.row.labelOnHover);
   const images = useMemo(() => imagePlacements(plotRows, result?.rows, settings.angleMode === "degrees"), [plotRows, result, settings.angleMode]);
 

@@ -401,6 +401,12 @@ pub struct SamplingOptions {
     pub x_scale_constant: f64,
     #[serde(default = "default_sampling_exponent")]
     pub x_scale_exponent: f64,
+    /// Logarithmic axes: the viewport and every output coordinate on such an axis are
+    /// log₁₀ of the value (see `sampling/log_axes.rs`).
+    #[serde(default)]
+    pub log_x: bool,
+    #[serde(default)]
+    pub log_y: bool,
 }
 fn default_sampling_constant() -> f64 {
     1.0
@@ -423,6 +429,8 @@ impl Default for SamplingOptions {
             x_scale: SamplingScale::Linear,
             x_scale_constant: default_sampling_constant(),
             x_scale_exponent: default_sampling_exponent(),
+            log_x: false,
+            log_y: false,
         }
     }
 }

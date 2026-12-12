@@ -4,6 +4,7 @@ mod distributions;
 mod functions;
 mod geometry;
 mod implicit;
+mod log_axes;
 mod parametric;
 mod surfaces;
 
@@ -84,6 +85,9 @@ pub fn sample_graphs_with_context(
     context: &Context,
 ) -> Result<Vec<GraphOutput>, String> {
     viewport.validate()?;
+    if options.log_x || options.log_y {
+        return log_axes::sample_log_axes(expressions, viewport, options, context);
+    }
     if expressions
         .iter()
         .any(|g| matches!(g.kind, GraphKind::Group { .. }))
