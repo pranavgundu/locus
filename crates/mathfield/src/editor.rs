@@ -365,6 +365,11 @@ impl Editor {
             if !waiting {
                 for len in (2..=longest.min(chars.len() - i)).rev() {
                     let word: String = chars[i..i + len].iter().collect();
+                    // `mp` (minus-plus) is also the middle of `amp` and `temp`, so it only
+                    // counts when it starts the run of letters.
+                    if word == "mp" && i != 0 {
+                        continue;
+                    }
                     if let Some(node) = self.word_node(&word) {
                         nodes.push(node);
                         i += len;

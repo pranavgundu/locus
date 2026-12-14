@@ -515,3 +515,12 @@ fn a_slash_divides_a_whole_function_call() {
     // A bare name is not a call; the slash still takes what is before it.
     assert_eq!(typed("x/2"), "\\frac{x}{2}");
 }
+
+#[test]
+fn mp_types_minus_plus_but_not_inside_words() {
+    assert_eq!(typed("a mp b"), "a\\ \\mp\\ b");
+    assert_eq!(typed("1mp2"), "1\\mp2");
+    assert_eq!(typed("amp"), "amp");
+    assert_eq!(typed("temp"), "temp");
+    assert_eq!(typed("pm"), "\\pm");
+}

@@ -29,7 +29,7 @@ const GREEK = [
 
 const SYMBOLS = [
   "forall", "exists", "leq", "geq", "neq", "approx", "sim",
-  "cdot", "times", "div", "pm", "sqrt",
+  "cdot", "times", "div", "pm", "mp", "sqrt",
 ];
 
 /** Desmos' typing shortcuts: `sum`, `prod` and `int` become Σ, ∏ and ∫ with
