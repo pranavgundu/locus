@@ -327,7 +327,7 @@ try {
   await check('import dialog handles invalid JSON, imports a graph, and Undo restores its viewport', async () => {
     await fixture([{ id: 'g', latex: 'y=x' }]);
     const before = await state();
-    await page.getByRole('button', { name: 'Export and import', exact: true }).click();
+    await page.getByRole('button', { name: 'File', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Import from Desmos…', exact: true }).click();
     const input = page.getByRole('dialog').getByRole('textbox');
     await input.fill('{invalid');
@@ -362,7 +362,7 @@ try {
       }).catch(() => {});
     });
     try {
-      await page.getByRole('button', { name: 'Export and import', exact: true }).click();
+      await page.getByRole('button', { name: 'File', exact: true }).click();
       await page.getByRole('menuitem', { name: 'Import from Desmos…', exact: true }).click();
       await page.getByRole('dialog').getByRole('textbox').fill(routeUrl);
       const sent = page.waitForRequest(routeUrl);
@@ -456,7 +456,7 @@ try {
   });
   for (const [menu, extension] of [['Export image', 'png'], ['Export SVG', 'svg']]) await check(`actual ${extension} download succeeds`, async () => {
     await fixture([{ id: 'g', latex: 'y=x^2' }], { title: 'Export fixture' });
-    await page.getByRole('button', { name: 'Export and import', exact: true }).click();
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
     const download = page.waitForEvent('download');
     await page.getByRole('menuitem', { name: menu, exact: true }).click();
     const file = await download;
@@ -650,7 +650,7 @@ try {
       ], [ok, denied]);
       await fixture(pictures);
       await page.locator('[data-plot] img').first().waitFor();
-      await page.getByRole('button', { name: 'Export and import', exact: true }).click();
+      await page.getByRole('button', { name: 'Export', exact: true }).click();
       const pending = page.waitForEvent('download');
       await page.getByRole('menuitem', { name: 'Export SVG', exact: true }).click();
       const svg = (await readFile(await (await pending).path())).toString();

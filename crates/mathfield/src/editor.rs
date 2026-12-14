@@ -529,7 +529,17 @@ impl Editor {
         let mut start = end;
         {
             let row = self.row();
-            while start > 0 && row[start - 1].is_operand() {
+            loop {
+                while start > 0 && row[start - 1].is_operand() {
+                    start -= 1;
+                }
+                // A function applied to a bracket is one operand: `sin(x)/2` divides `sin(x)`.
+                let applied = start > 0
+                    && matches!(row[start - 1], Node::Func(_))
+                    && matches!(row.get(start), Some(Node::Delim { .. } | Node::Script { .. }));
+                if !applied {
+                    break;
+                }
                 start -= 1;
             }
         }

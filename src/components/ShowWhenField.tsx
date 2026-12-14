@@ -1,3 +1,4 @@
+import { humanizeError } from "../lib/humanize-error";
 import type { Row } from "../state/model";
 import { useGraph } from "../state/store";
 import { useScene } from "../engine/scene";
@@ -11,7 +12,7 @@ import { cn } from "./ui";
 export function ShowWhenField({ row, className, autoFocus }: { row: Row; className?: string; autoFocus?: boolean }) {
   const scene = useScene((s) => s.result?.rows.get(conditionId(row.id)));
   const text = row.showWhen ?? "";
-  const error = text.trim() && scene?.error ? scene.error : null;
+  const error = text.trim() && scene?.error ? humanizeError(scene.error) : null;
   const off = !!text.trim() && !!scene && !conditionHolds(scene);
   return (
     <div className={className}>

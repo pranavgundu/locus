@@ -506,3 +506,12 @@ fn bars_nest_and_text_keeps_its_spaces() {
     // Spaces outside a \text stay insignificant.
     assert_eq!(Editor::from_latex("a  b").latex(), "ab");
 }
+
+#[test]
+fn a_slash_divides_a_whole_function_call() {
+    assert_eq!(typed("sin(x)/2"), "\\frac{\\sin\\left(x\\right)}{2}");
+    assert_eq!(typed("2sin(x)/3"), "\\frac{2\\sin\\left(x\\right)}{3}");
+    assert_eq!(typed("ln(x+1)/x"), "\\frac{\\ln\\left(x+1\\right)}{x}");
+    // A bare name is not a call; the slash still takes what is before it.
+    assert_eq!(typed("x/2"), "\\frac{x}{2}");
+}

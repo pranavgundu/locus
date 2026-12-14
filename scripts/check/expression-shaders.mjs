@@ -327,7 +327,7 @@ try {
   assert.equal(injected,true);
  }
  await page.screenshot({path:'/tmp/locus-expression-shader.png'});
- await page.getByRole('button',{name:'Export and import',exact:true}).click();
+ await page.getByRole('button',{name:'Export',exact:true}).click();
  const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('menuitem',{name:'Export SVG',exact:true}).click()]);
  const svg=await readFile(await download.path(),'utf8');
  assert.match(svg,/<image[^>]+href="data:image\/png;base64,/);

@@ -1,3 +1,4 @@
+import { humanizeError } from "../lib/humanize-error";
 import { useShallow } from "zustand/react/shallow";
 import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode, type RefObject } from "react";
 import { MathInput } from "./MathInput";
@@ -184,7 +185,7 @@ function AddRow() {
           title={withKeys("Add expression", "add-expression")}
           onClick={() => add(expression("", nextInk(rows())))}><Icon name="plus" className="expression-add-icon hidden" />Add expression</button>
         <Menu>
-          <MenuTrigger asChild><IconButton label="Add an expression, note, folder, table, image or ticker" className="mr-2"><Icon name="plus" /></IconButton></MenuTrigger>
+          <MenuTrigger asChild><IconButton label="Add an expression, note, folder, table, image or ticker" className="mr-2"><Icon name="chevron" /></IconButton></MenuTrigger>
           <MenuContent align="end" onCloseAutoFocus={(e) => { if (picked.current) { e.preventDefault(); useGraph.getState().focusRow(picked.current); picked.current = null; } }}>
             <MenuItem onSelect={() => pick(expression("", nextInk(rows())))}>Expression</MenuItem>
             <MenuItem onSelect={() => pick({ id: newId(), kind: "note", text: "" })}>Note</MenuItem>
@@ -257,7 +258,7 @@ const RowBody = memo(function RowBody({ row, number, styleOpen, setStyleOpen: se
   // Undefined variables are an offer to add sliders, not an error.
   const error = useScene((s) => {
     const r = row.kind === "expression" && row.latex.trim() ? s.result?.rows.get(row.id) : undefined;
-    return r?.error && !r.missing?.length ? r.error : null;
+    return r?.error && !r.missing?.length ? humanizeError(r.error) : null;
   });
   const color = row.kind === "expression" ? row.color : row.kind === "table" ? row.columns[1]?.color : undefined;
   // A row hidden by its show-when condition (or a folder's) looks hidden too.
@@ -788,7 +789,7 @@ const IMAGE_LABELS: Record<ImageField, string> = { center: "center", width: "wid
 function ImageBody({ row }: { row: ImageRow }) {
   const errors = useScene((s) => IMAGE_FIELDS.map((f) => {
     const r = s.result?.rows.get(imageFieldId(row.id, f));
-    return r?.error && row[f].trim() ? `${IMAGE_LABELS[f]}: ${r.error}` : null;
+    return r?.error && row[f].trim() ? `${IMAGE_LABELS[f]}: ${humanizeError(r.error)}` : null;
   }).filter(Boolean).join("; "));
   const update = (patch: Partial<ImageRow>, key?: string) => useGraph.getState().updateRow(row.id, patch, key);
   return (

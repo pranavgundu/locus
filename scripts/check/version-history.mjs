@@ -37,7 +37,7 @@ const write = (page, title, latex) => page.evaluate(({ title, latex }) => {
 const titles = page => page.evaluate(async () => (await window.__audit.versions.listVersions()).map(v => v.title));
 const current = page => page.evaluate(() => { const s = window.__audit.useGraph.getState(); return { title: s.title, latex: s.rows.map(r => r.latex) }; });
 const openHistory = async page => {
-  await page.getByRole('button', { name: 'Export and import' }).click();
+  await page.getByRole('button', { name: 'File' }).click();
   await page.getByRole('menuitem', { name: 'Version history…' }).click();
   await page.locator('[data-version]').first().waitFor();
 };

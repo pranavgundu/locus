@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useGraph } from "../state/store";
 import { exportPNG, exportSVG } from "../graph/exporter";
 import { readDesmos } from "../io/desmos";
@@ -76,24 +76,32 @@ export function Toolbar() {
         <IconButton label="Graph settings"><Icon name="settings" /></IconButton>
       </SettingsPopover>
       <Menu>
-        <Tip label="Export and import"><MenuTrigger asChild><IconButton label="Export and import"><Icon name="export" /></IconButton></MenuTrigger></Tip>
+        <Tip label="File"><MenuTrigger asChild><IconButton label="File"><Icon name="folder" /></IconButton></MenuTrigger></Tip>
+        <MenuContent align="end">
+          <MenuItem onSelect={saveGraphFile} hint={keysFor("save")} aria-keyshortcuts={ariaKeys("save")}>Save graph…</MenuItem>
+          <MenuItem onSelect={() => fileInput.current?.click()} hint={keysFor("open")} aria-keyshortcuts={ariaKeys("open")}>Open graph…</MenuItem>
+          <MenuItem onSelect={() => setImporting(true)}>Import from Desmos…</MenuItem>
+          <MenuItem onSelect={() => runCommand("history")}>Version history…</MenuItem>
+          <MenuSeparator />
+          <MenuItem onSelect={() => setClearing(true)} hint={keysFor("clear")} aria-keyshortcuts={ariaKeys("clear")}>New graph…</MenuItem>
+          {mobile && <><MenuSeparator /><MenuItem onSelect={openGuideWindow}>Guide</MenuItem></>}
+        </MenuContent>
+      </Menu>
+      <Menu>
+        <Tip label="Export"><MenuTrigger asChild><IconButton label="Export"><Icon name="export" /></IconButton></MenuTrigger></Tip>
         <MenuContent align="end">
           <MenuItem onSelect={() => { void exportImage("png"); }} hint={keysFor("export")} aria-keyshortcuts={ariaKeys("export")}>Export image</MenuItem>
           <MenuItem onSelect={() => { void exportImage("svg"); }} disabled={mode === "3d"} className="data-[disabled]:opacity-40">Export SVG</MenuItem>
           <MenuItem onSelect={copyLatex}>Copy LaTeX</MenuItem>
-          <MenuSeparator />
-          <MenuItem onSelect={saveGraphFile} hint={keysFor("save")} aria-keyshortcuts={ariaKeys("save")}>Save graph to file</MenuItem>
-          <MenuItem onSelect={() => fileInput.current?.click()} hint={keysFor("open")} aria-keyshortcuts={ariaKeys("open")}>Open graph file…</MenuItem>
-          <MenuItem onSelect={() => setImporting(true)}>Import from Desmos…</MenuItem>
-          <MenuItem onSelect={() => runCommand("history")}>Version history…</MenuItem>
-          <MenuSeparator />
-          <MenuItem onSelect={() => setClearing(true)} hint={keysFor("clear")} aria-keyshortcuts={ariaKeys("clear")}>Clear graph…</MenuItem>
-          {mobile && <MenuItem onSelect={openGuideWindow}>Guide</MenuItem>}
-          {!mobile && <MenuItem onSelect={() => runCommand("help")} hint={keysFor("help")} aria-keyshortcuts={ariaKeys("help")}>Keyboard shortcuts</MenuItem>}
         </MenuContent>
       </Menu>
-      {!mobile && <Tip label={withKeys("Guide", "guide")}><a href={GUIDE} target="_blank" rel="noopener" aria-label="Guide" onClick={openGuide}
-        className="grid h-8 w-8 place-items-center rounded-md text-muted transition-colors hover:bg-hover hover:text-text"><Icon name="help" /></a></Tip>}
+      {!mobile && <Menu>
+        <Tip label="Help"><MenuTrigger asChild><IconButton label="Help"><Icon name="help" /></IconButton></MenuTrigger></Tip>
+        <MenuContent align="end">
+          <MenuItem onSelect={openGuideWindow} hint={keysFor("guide")} aria-keyshortcuts={ariaKeys("guide")}>Guide</MenuItem>
+          <MenuItem onSelect={() => runCommand("help")} hint={keysFor("help")} aria-keyshortcuts={ariaKeys("help")}>Keyboard shortcuts</MenuItem>
+        </MenuContent>
+      </Menu>}
       <input ref={fileInput} type="file" accept={`${GRAPH_FILE_EXTENSION},application/json`} className="hidden" aria-label="Open graph file"
         onChange={(e) => { void openFile(e.target.files?.[0]); e.target.value = ""; }} />
       <ImportDialog open={importing} onOpenChange={setImporting} />
@@ -103,12 +111,6 @@ export function Toolbar() {
 }
 
 /** Browsers open the guide in a new tab; the desktop app gives it a window of its own. */
-function openGuide(e: MouseEvent) {
-  if (!isTauri()) return;
-  e.preventDefault();
-  void openGuideWindow();
-}
-
 async function openGuideWindow() {
   if (!isTauri()) {
     window.open(GUIDE, "_blank", "noopener");
@@ -132,7 +134,11 @@ function SettingsPopover({ children }: { children: ReactNode }) {
     <Popover open={open} onOpenChange={setOpen}>
       <Tip label={withKeys("Graph settings", "settings")}><PopoverTrigger asChild>{children}</PopoverTrigger></Tip>
       <PopoverContent align="end" className="w-[304px]">
-        <div className="mb-2.5 text-[17px]">Graph settings</div>
+        <div className="mb-2.5 flex items-baseline justify-between">
+          <span className="text-[17px]">Graph settings</span>
+          <button className="text-[13px] italic text-muted underline-offset-2 hover:text-text hover:underline disabled:pointer-events-none disabled:opacity-40"
+            disabled={isDefaultSettings(settings)} onClick={resetSettings}>Reset</button>
+        </div>
         <ThemeSwitch />
         <div className="mb-2.5" />
         <div className="grid grid-cols-2 gap-x-2.5 gap-y-1.5">
@@ -145,8 +151,8 @@ function SettingsPopover({ children }: { children: ReactNode }) {
           <Check checked={settings.axisNumbers} onChange={(axisNumbers) => set({ axisNumbers, ...(axisNumbers && { xAxisNumbers: true, yAxisNumbers: true }) })}>Axis numbers</Check>
           {mode === "2d" && <>
           <Check checked={settings.arrows} onChange={(arrows) => set({ arrows, ...(arrows && { xAxisArrowMode: undefined, yAxisArrowMode: undefined }) })}>Axis arrows</Check>
-          <Check checked={settings.xAxis} onChange={(xAxis) => set({ xAxis })}>x-axis</Check>
-          <Check checked={settings.yAxis} onChange={(yAxis) => set({ yAxis })}>y-axis</Check>
+          <Check checked={settings.xAxis} onChange={(xAxis) => set({ xAxis })}>Show x-axis</Check>
+          <Check checked={settings.yAxis} onChange={(yAxis) => set({ yAxis })}>Show y-axis</Check>
           <Check checked={settings.firstQuadrant} onChange={(firstQuadrant) => set({ firstQuadrant })}>First quadrant</Check>
           <Check checked={settings.projector} onChange={(projector) => set({ projector })}>Projector mode</Check>
           </>}
@@ -207,7 +213,7 @@ function SettingsPopover({ children }: { children: ReactNode }) {
         </div>
         </>}
         <div className="mt-1.5"><Check checked={settings.lockViewport} onChange={(lockViewport) => set({ lockViewport })}>Lock viewport (no pan or zoom)</Check></div>
-        <Heading>Angles</Heading>
+        <Heading>Angle unit</Heading>
         <Segmented className="flex w-full" value={settings.angleMode} onChange={(angleMode) => set({ angleMode })}
           options={[{ value: "radians", label: "Radians" }, { value: "degrees", label: "Degrees" }]} />
         <Heading>Numbers</Heading>
@@ -231,11 +237,6 @@ function SettingsPopover({ children }: { children: ReactNode }) {
           <span>Scientific notation above</span>
           <SciExponent value={settings.sciAbove} onCommit={(v) => set({ sciAbove: v })} />
         </div>
-        <button
-          className="mt-3 w-full rounded-[5px] border border-rule py-1 text-muted hover:bg-hover hover:text-text disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted"
-          disabled={isDefaultSettings(settings)}
-          onClick={resetSettings}
-        >Reset to defaults</button>
       </PopoverContent>
     </Popover>
   );
@@ -370,10 +371,10 @@ function SciExponent({ value, onCommit }: { value: number; onCommit: (v: number)
 function ClearDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Clear graph" description="This removes every expression and resets the title, settings, view, and mode. Undo brings it all back.">
+      <DialogContent title="New graph" description="This removes every expression and resets the title, settings, view, and mode. Undo brings it all back.">
         <div className="mt-3 flex justify-end gap-2">
           <DialogClose className="rounded border border-rule px-3 py-1 hover:bg-hover">Cancel</DialogClose>
-          <button onClick={() => { useGraph.getState().clearAll(); onOpenChange(false); }} className="rounded bg-text px-3 py-1 text-paper">Clear</button>
+          <button onClick={() => { useGraph.getState().clearAll(); onOpenChange(false); }} className="rounded bg-text px-3 py-1 text-paper">New graph</button>
         </div>
       </DialogContent>
     </Dialog>
