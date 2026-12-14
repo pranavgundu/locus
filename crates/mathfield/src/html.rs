@@ -191,7 +191,9 @@ impl Renderer<'_> {
         out.push('>');
         out.push_str(&room(self.lead.replace(0.0)));
         if row.is_empty() {
-            out.push_str("<mspace class=\"mf-hole\" width=\"0.5em\" height=\"0.65em\"></mspace>");
+            // Bigger in a script row, whose em is smaller, so it is as easy to hit.
+            let (w, h) = if in_script { ("0.85em", "0.95em") } else { ("0.55em", "0.7em") };
+            out.push_str(&format!("<mspace class=\"mf-hole\" width=\"{w}\" height=\"{h}\"></mspace>"));
         }
         // The atom class before the node being drawn; scripts attach to the node before them.
         let mut previous: Option<Class> = None;
@@ -472,32 +474,12 @@ impl Renderer<'_> {
                 let glyph = kind.glyph();
                 let op = format!("<mo class=\"mf-bigop{mark}\" largeop=\"true\" movablelimits=\"true\" lspace=\"0\" rspace=\"0\" stretchy=\"false\">{glyph}</mo>");
                 if *kind == BigKind::Int {
-                    // An integral keeps its limits beside it, and only as many as it has;
-                    // an empty one shows while the caret is in it.
-                    path.push(Step { node: index, slot: 0 });
-                    let lower_open = !lower.is_empty() || self.caret_within(path);
-                    path.pop();
-                    path.push(Step { node: index, slot: 1 });
-                    let upper_open = !upper.is_empty() || self.caret_within(path);
-                    path.pop();
-                    let tag = match (lower_open, upper_open) {
-                        (true, true) => "msubsup",
-                        (true, false) => "msub",
-                        (false, true) => "msup",
-                        _ => "",
-                    };
-                    if tag.is_empty() {
-                        out.push_str(&op.replace("movablelimits=\"true\"", "movablelimits=\"false\""));
-                    } else {
-                        out.push_str(&format!("<{tag} class=\"mf-int\">{}", op.replace("movablelimits=\"true\"", "movablelimits=\"false\"")));
-                        if lower_open {
-                            self.slot(node, index, 0, path, "mf-lower", true, out);
-                        }
-                        if upper_open {
-                            self.slot(node, index, 1, path, "mf-upper", true, out);
-                        }
-                        out.push_str(&format!("</{tag}>"));
-                    }
+                    // An integral keeps its limits beside it. Both are always there, so an empty
+                    // one is a box to click; the stylesheet hides empty ones in a field not being edited.
+                    out.push_str(&format!("<msubsup class=\"mf-int\">{}", op.replace("movablelimits=\"true\"", "movablelimits=\"false\"")));
+                    self.slot(node, index, 0, path, "mf-lower", true, out);
+                    self.slot(node, index, 1, path, "mf-upper", true, out);
+                    out.push_str("</msubsup>");
                 } else {
                     out.push_str(&format!("<munderover class=\"mf-limits\">{op}"));
                     self.slot(node, index, 0, path, "mf-lower", true, out);

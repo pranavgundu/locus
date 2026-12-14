@@ -496,8 +496,8 @@ fn rendering_groups_a_node_with_its_scripts() {
     // Lower-case Greek is a single letter for the browser to set in italic; capitals are upright.
     assert!(!html("\\alpha").contains("mathvariant"));
     assert!(html("\\Gamma").contains("mathvariant=\"normal\""));
-    // An integral shows only the limits it has, or the one the caret is in.
-    assert!(html("\\int x").contains("largeop") && !html("\\int x").contains("<msub") && !html("\\int x").contains("<msup"));
+    // An integral always has both limits, so an empty one is a box to click.
+    assert!(html("\\int x").contains("largeop") && html("\\int x").contains("<msubsup"));
     assert!(html("\\int_0^1x").contains("<msubsup"));
 }
 

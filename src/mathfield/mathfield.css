@@ -69,10 +69,11 @@ msqrt > .mf-radicand, mroot > .mf-radicand { padding-top: 0.1em; }
 /* Fractions are set off from their neighbours by TeX's null delimiter space. */
 .mf-frac { padding: 0 0.12em; }
 
-/* An empty slot is a box, lighter than the text, while the field is being edited. */
-.mf-empty { background: color-mix(in srgb, currentColor 11%, transparent); border-radius: 0.12em; }
-.mf-root.mf-empty { background: none; }
-.mf-field:not(.mf-focused) .mf-limits .mf-empty { background: none; }
+/* An empty slot is a box, lighter than the text. */
+.mf-empty { background: color-mix(in srgb, currentColor 14%, transparent); border-radius: 0.12em; outline: 1px solid color-mix(in srgb, currentColor 32%, transparent); outline-offset: -1px; }
+.mf-root.mf-empty { background: none; outline: none; }
+/* Every slot that is not filled in is a box, in a closed cell as well as an open one, so what is
+ * missing is always visible. Only the whole field being empty shows nothing (the placeholder does). */
 
 /* The caret is one element, placed by the view from measured boxes. */
 .mf-caret {
