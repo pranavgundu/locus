@@ -170,12 +170,12 @@ fn rendering_marks_structure_and_the_caret() {
     let html = mathfield::html::render(&editor, true);
     assert!(html.contains("mf-frac"), "{html}");
     assert!(html.contains("mf-numer"));
-    // The caret sits in the denominator, after the 2.
+    // The caret sits in the denominator, after the 2: that row carries its offset.
     let denom = html.split("mf-denom").nth(1).unwrap();
-    assert!(denom.contains("mf-caret"), "{html}");
-    assert!(!mathfield::html::render(&editor, false).contains("mf-caret"));
+    assert!(denom.contains("data-caret=\"1\""), "{html}");
+    assert!(!mathfield::html::render(&editor, false).contains("data-caret"));
     let empty = mathfield::html::render(&Editor::new(), true);
-    assert!(empty.contains("mf-empty") && empty.contains("mf-caret"));
+    assert!(empty.contains("mf-empty") && empty.contains("data-caret=\"0\""));
 }
 
 #[test]
@@ -453,28 +453,52 @@ fn selecting_by_word_and_to_either_end() {
 #[test]
 fn rendering_spaces_atoms_the_way_tex_does() {
     let html = |latex: &str| mathfield::html::render(&Editor::from_latex(latex), false);
+    // Spacing is an `mspace.mf-sp` between atoms (the browser's operator dictionary is off).
+    let gaps = |h: &str| h.matches("class=\"mf-sp\"").count();
+    let width = |h: &str| h.split("mf-sp\" width=\"").nth(1).unwrap().split("em").next().unwrap().to_string();
     // A sign at the start is not an infix; a plus between operands has medium space.
-    assert!(!html("-3").contains("mf-g"), "{}", html("-3"));
-    assert!(html("a+b").contains("mf-g2"));
-    assert!(html("a=b").contains("mf-g3"));
+    assert_eq!(gaps(&html("-3")), 0, "{}", html("-3"));
+    assert_eq!(width(&html("a+b")), "0.2222");
+    assert_eq!(width(&html("a=b")), "0.2778");
+    // A sign after a relation is a sign too.
+    assert_eq!(gaps(&html("a=-b")), 2, "{}", html("a=-b"));
     // No space before a comma, a thin one after; none between an operator name and its bracket.
-    assert!(!html("a,b").split("mf-op").nth(1).unwrap().starts_with(" mf-g"));
-    assert!(!html("\\sin(x)").contains("mf-g"), "{}", html("\\sin(x)"));
-    assert!(html("\\sin x").contains("mf-g1"));
+    assert_eq!(gaps(&html("a,b")), 1);
+    assert_eq!(gaps(&html("\\sin(x)")), 0, "{}", html("\\sin(x)"));
+    assert_eq!(width(&html("\\sin x")), "0.1667");
+    // None inside a script.
+    assert_eq!(gaps(&html("x^{a+b}")), 0, "{}", html("x^{a+b}"));
+    // Every operator carries explicit zero spacing, so the browser's own never applies.
+    assert!(html("a+b").contains("lspace=\"0\" rspace=\"0\""));
 }
 
 #[test]
-fn rendering_sizes_brackets_and_scripts_from_their_contents() {
+fn rendering_groups_a_node_with_its_scripts() {
     let html = |latex: &str| mathfield::html::render(&Editor::from_latex(latex), false);
-    assert!(html("\\left(x\\right)").contains("mf-flat"));
-    assert!(html("\\left(\\frac{a}{b}\\right)").contains("mf-tall"));
-    // An exponent clears the top of a tall base instead of sitting at a fixed height.
-    let low = html("x^2");
-    let high = html("\\left(\\frac{a}{b}\\right)^2");
-    let raise = |h: &str| h.split("mf-script").nth(1).unwrap().split("vertical-align:").nth(1).unwrap().split("em").next().unwrap().parse::<f32>().unwrap();
-    assert!(raise(&high) > raise(&low) + 0.3, "{low} {high}");
-    // Lower-case Greek is slanted; capitals are not.
-    assert!(html("\\alpha").contains("mf-greek") && !html("\\Gamma").contains("mf-greek"));
+    // One element holds the base and its scripts, and says how many nodes it stands for.
+    assert!(html("x^2").contains("<msup class=\"mf-group\" data-n=\"2\">"), "{}", html("x^2"));
+    assert!(html("x_1^2").contains("<msubsup"), "{}", html("x_1^2"));
+    // Primes are marks set right after the letter, inside the base, so a script follows them.
+    assert!(html("a_n'").contains("<msub") && html("a_n'").contains("data-n=\"3\""), "{}", html("a_n'"));
+    assert!(html("f'(x)").contains("mf-prime") && !html("f'(x)").contains("<msup"));
+    assert!(html("x'^2").contains("<msup") && html("x'^2").contains("data-n=\"3\""), "{}", html("x'^2"));
+    // Limits sit under `lim`; a bare script has an empty base.
+    assert!(html("\\lim_{x\\to0}x").contains("<munder"), "{}", html("\\lim_{x\\to0}x"));
+    // Stretchy fences are in their own row, so they size to that row and nothing else.
+    let fenced = html("f\\left(\\frac{a}{b}\\right)");
+    assert!(fenced.contains("<mrow class=\"mf-delim\"><mo class=\"mf-fence mf-f-paren\""), "{fenced}");
+    assert!(fenced.contains("stretchy=\"true\""), "{fenced}");
+    // Around plain text the ordinary glyph; around an exponent a strut sets the size.
+    assert!(html("\\left(x\\right)").contains("stretchy=\"false\""));
+    assert!(html("\\left(x^2\\right)").contains("<mspace height=\"0.845em\""));
+    // Two and three primes are single glyphs.
+    assert!(html("y''").contains("\u{2033}") && html("y'''").contains("\u{2034}"));
+    // Lower-case Greek is a single letter for the browser to set in italic; capitals are upright.
+    assert!(!html("\\alpha").contains("mathvariant"));
+    assert!(html("\\Gamma").contains("mathvariant=\"normal\""));
+    // An integral shows only the limits it has, or the one the caret is in.
+    assert!(html("\\int x").contains("largeop") && !html("\\int x").contains("<msub") && !html("\\int x").contains("<msup"));
+    assert!(html("\\int_0^1x").contains("<msubsup"));
 }
 
 #[test]

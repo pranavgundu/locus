@@ -7,7 +7,26 @@
 import init, { Field, Outcome, renderLatex, latexFromTyping } from "./pkg/mathfield_wasm.js";
 import "./mathfield.css";
 
-export const ready: Promise<void> = init().then(() => undefined);
+export const ready: Promise<void> = Promise.all([init(), detectWideFences()]).then(() => undefined);
+
+/** Some engines (Chromium) give a stretched bracket the box of its widest variant, whatever
+ *  glyph it draws. Measure one on a hidden probe, and tell the stylesheet to take the surplus
+ *  back (`.mf-wide-fences`, see mathfield.css). */
+async function detectWideFences(): Promise<void> {
+  try {
+    await document.fonts.load('1em "LM MathML"');
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:absolute;visibility:hidden;left:-9999px;top:0;font-size:100px";
+    probe.innerHTML = '<math class="mf-math"><mrow><mo stretchy="true" lspace="0" rspace="0">(</mo><mspace height="0.845em" depth="0.345em"></mspace></mrow></math>';
+    document.body.append(probe);
+    const width = probe.querySelector("mo")!.getBoundingClientRect().width;
+    probe.remove();
+    // The glyph at this size is 0.46em wide; the widest variant 0.88em.
+    document.documentElement.classList.toggle("mf-wide-fences", width > 70);
+  } catch {
+    // No fonts API or no document: leave the fences as the engine draws them.
+  }
+}
 
 /** Retry the editor load after a failed startup, for the recovery action. */
 export const retry = (): Promise<void> => init().then(() => undefined);
@@ -244,29 +263,67 @@ export class MathField {
   private render() {
     this.content.innerHTML = this.field.html(this.focused);
     this.paintSelection();
+    this.paintCaret();
   }
 
   /** One band behind the whole selected run. Per-node backgrounds come out ragged, because a
    *  letter's box, a bracket's and a fraction's are different heights; the renderer only marks
    *  the nodes (`mf-sel`), and the band is measured from them here. */
   private paintSelection() {
-    const nodes = Array.from(this.content.querySelectorAll<HTMLElement>(".mf-sel"));
+    const nodes = Array.from(this.content.querySelectorAll(".mf-sel"));
     if (!nodes.length) return;
     const origin = this.content.getBoundingClientRect();
     let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
-    nodes.forEach((node, i) => {
+    for (const node of nodes) {
       const box = node.getBoundingClientRect();
-      // The space set before the first node belongs to the gap, not to the selection.
-      const gap = i === 0 ? parseFloat(getComputedStyle(node).paddingLeft) || 0 : 0;
-      left = Math.min(left, box.left + gap);
+      left = Math.min(left, box.left);
       right = Math.max(right, box.right);
       top = Math.min(top, box.top);
       bottom = Math.max(bottom, box.bottom);
-    });
+    }
     const band = document.createElement("span");
     band.className = "mf-selection";
     band.style.cssText = `left:${left - origin.left}px;top:${top - origin.top}px;width:${right - left}px;height:${bottom - top}px`;
     this.content.append(band);
+  }
+
+  /** The nodes of a row as elements: each node's element, or the one element that holds a
+   *  node with its scripts (`n` nodes). Spacing between atoms and empty-slot fillers are not nodes. */
+  private units(row: Element): { el: Element; n: number }[] {
+    return Array.from(row.children)
+      .filter((c) => !c.classList.contains("mf-sp") && !c.classList.contains("mf-hole"))
+      .map((el) => ({ el, n: Number(el.getAttribute("data-n") ?? 1) }));
+  }
+
+  /** The caret: one element, as tall as what it stands beside, placed from measured boxes. */
+  private paintCaret() {
+    const row = this.content.querySelector("[data-caret]");
+    if (!row) return;
+    const at = Number(row.getAttribute("data-caret"));
+    const origin = this.content.getBoundingClientRect();
+    let before: Element | null = null;
+    let after: Element | null = null;
+    let offset = 0;
+    for (const { el, n } of this.units(row)) {
+      if (offset === at) { after = el; break; }
+      if (offset + n > at) { before = el.firstElementChild ?? el; break; } // between a base and its script
+      offset += n;
+      before = el;
+    }
+    const boxes = [before, after].filter((e): e is Element => !!e).map((e) => e.getBoundingClientRect());
+    const hole = row.querySelector(":scope > .mf-hole")?.getBoundingClientRect();
+    if (!boxes.length && hole) boxes.push(hole);
+    if (!boxes.length) boxes.push(row.getBoundingClientRect());
+    const top = Math.min(...boxes.map((b) => b.top));
+    const bottom = Math.max(...boxes.map((b) => b.bottom));
+    const own = row.getBoundingClientRect();
+    // Past the room the renderer leaves after an italic letter, so the caret clears its ink.
+    const room = before?.nextElementSibling?.classList.contains("mf-ic") ? before.nextElementSibling : null;
+    const x = room ? room.getBoundingClientRect().right : before ? before.getBoundingClientRect().right : after ? after.getBoundingClientRect().left : hole ? hole.left : own.left;
+    const caret = document.createElement("span");
+    caret.className = "mf-caret";
+    caret.style.cssText = `left:${x - origin.left}px;top:${top - origin.top}px;height:${bottom - top}px`;
+    this.content.append(caret);
   }
 
   private changed() {
@@ -384,18 +441,15 @@ export class MathField {
   private position(x: number, y: number, target: EventTarget | null): { path: string; offset: number } | null {
     let el = target instanceof Element ? target : null;
     if (!el || !this.content.contains(el)) el = document.elementFromPoint(x, y);
-    const row = el?.closest<HTMLElement>(".mf-row");
+    const row = el?.closest(".mf-row");
     if (!row || !this.content.contains(row)) return null;
     let offset = 0;
-    // A stacked-limits wrapper holds two nodes of the row; count them, not the wrapper.
-    const nodes = Array.from(row.children).flatMap((c) => (c.classList.contains("mf-limits") ? Array.from(c.children) : [c])) as HTMLElement[];
-    for (const child of nodes) {
-      if (child.classList.contains("mf-caret")) continue;
+    for (const { el: child, n } of this.units(row)) {
       const box = child.getBoundingClientRect();
       if (x < box.left + box.width / 2) break;
-      offset++;
+      offset += n;
     }
-    return { path: row.dataset.path ?? "", offset };
+    return { path: row.getAttribute("data-path") ?? "", offset };
   }
 
   private mouseDown(e: MouseEvent) {

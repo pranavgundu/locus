@@ -1,8 +1,9 @@
-/* Stylesheet for the math editor's rendering (crates/mathfield, src/mathfield).
+/* Stylesheet for the math editor (crates/mathfield, src/mathfield).
  *
- * Layout is plain CSS: fractions and big operators are stacked blocks, scripts are raised
- * or lowered inline boxes, and brackets and radicals are drawn as stretched SVG so they
- * grow with what they hold. Sizes are in `em`, so the field scales with its font size. */
+ * The renderer emits MathML and the browser lays it out from the font's MATH table: fraction
+ * bars, radicals, stretchy brackets, big operators and script placement are the font's own,
+ * set the way TeX sets them. This file only sets the font, the field around it, the empty-slot
+ * boxes, the caret and the selection. */
 
 .mf-field {
   position: relative;
@@ -36,190 +37,49 @@
   pointer-events: none;
 }
 
-/* Lowercase Greek is italic in mathematics. The math face is only cut upright, so it is
- * declared as its own family and the browser slants it. */
+/* Latin Modern Math with its MATH table and the italic alphabets: a single letter in an
+ * `mi` is drawn from the font's math-italic block, as in TeX. */
 @font-face {
-  font-family: "LM Greek";
+  font-family: "LM MathML";
   font-style: normal;
   font-weight: 400;
   font-display: block;
-  ascent-override: 80%;
-  descent-override: 30%;
-  line-gap-override: 0%;
-  src: url(../fonts/latin-modern/latinmodern-math.woff2) format("woff2");
-  unicode-range: U+0370-03FF;
+  src: url(../fonts/latin-modern/latinmodern-math-ml.woff2) format("woff2");
+}
+math.mf-math {
+  font-family: "LM MathML", "Latin Modern Math", math;
+  font-size: 1em;
+  /* Display style: fractions at full size, limits above and below, large operators. */
+  math-style: normal;
+  color: inherit;
 }
 
-.mf-row { display: inline-block; vertical-align: baseline; }
-.mf-empty {
-  min-width: 0.55em;
-  border-radius: 0.12em;
-  background: color-mix(in srgb, currentColor 11%, transparent);
-}
+/* Chromium sizes a stretched bracket's box to its widest variant, whatever glyph it draws, and
+ * centres the glyph in it, so brackets around tall content get gaps either side. `mf-wide-fences`
+ * is set on the page when a probe shows that (index.ts); the margins take back the surplus,
+ * for the sizes brackets usually come in. WebKit measures the glyph and needs nothing. */
+.mf-wide-fences .mf-fence[stretchy="true"].mf-f-paren { margin-inline: -0.17em; }
+.mf-wide-fences .mf-fence[stretchy="true"].mf-f-bracket { margin-inline: -0.113em; }
+.mf-wide-fences .mf-fence[stretchy="true"].mf-f-brace { margin-inline: -0.14em; }
+
+/* A radical's bar clears its content by TeX's display-style gap (the browser leaves the
+ * smaller text-style one). */
+msqrt > .mf-radicand, mroot > .mf-radicand { padding-top: 0.1em; }
+
+/* Fractions are set off from their neighbours by TeX's null delimiter space. */
+.mf-frac { padding: 0 0.12em; }
+
+/* An empty slot is a box, lighter than the text, while the field is being edited. */
+.mf-empty { background: color-mix(in srgb, currentColor 11%, transparent); border-radius: 0.12em; }
 .mf-root.mf-empty { background: none; }
+.mf-field:not(.mf-focused) .mf-limits .mf-empty { background: none; }
 
-/* Characters. Letters are italic; digits, operators and operator names upright. */
-.mf-var { font-style: italic; }
-.mf-greek { font-family: "LM Greek", "Latin Modern"; font-style: italic; }
-.mf-num, .mf-op, .mf-func, .mf-sym, .mf-up { font-style: normal; }
-.mf-prime { font-style: normal; font-size: 0.75em; vertical-align: 0.28em; }
-
-
-/* Space between atoms, set by the renderer from TeX's table: thin, medium, thick. */
-.mf-g1 { padding-left: 0.1667em; }
-.mf-g2 { padding-left: 0.2222em; }
-.mf-g3 { padding-left: 0.2778em; }
-.mf-space { display: inline-block; height: 0.5em; }
-.mf-thin { width: 0.1667em; }
-.mf-medium { width: 0.2222em; }
-.mf-thick { width: 0.2778em; }
-.mf-negative { width: 0; margin-left: -0.1667em; }
-.mf-word { width: 0.3333em; }
-.mf-quad { width: 1em; }
-.mf-qquad { width: 2em; }
-
-/* A box that draws its own edges (fraction rule, tall fence) takes its gap as margin. */
-.mf-frac.mf-g1 { margin-left: 0.2267em; }
-.mf-frac.mf-g2 { margin-left: 0.2822em; }
-.mf-frac.mf-g3 { margin-left: 0.3378em; }
-.mf-frac[class*="mf-g"] { padding-left: 0; }
-.mf-tall.mf-g1 { margin-left: 0.1667em; padding-left: 0.36em; }
-.mf-tall.mf-g2 { margin-left: 0.2222em; padding-left: 0.36em; }
-.mf-tall.mf-g3 { margin-left: 0.2778em; padding-left: 0.36em; }
-
-/* Fractions: the rule is the numerator's bottom border. The box's baseline is the denominator's, and
- * the renderer sets a vertical-align that puts the rule on the math axis. */
-.mf-frac {
-  display: inline-block;
-  text-align: center;
-  margin: 0 0.06em;
-}
-.mf-frac > .mf-row { display: block; padding: 0 0.06em; line-height: 1.1; }
-.mf-numer { border-bottom: 0.04em solid currentColor; padding-bottom: 0.11em !important; }
-.mf-denom { padding-top: 0.13em !important; }
-.mf-frac .mf-frac { font-size: 0.7em; }
-.mf-script .mf-frac { font-size: 0.72em; }
-.mf-frac .mf-frac .mf-frac { font-size: 1em; }
-
-/* Roots: the radical sign is drawn by the radicand's ::before, stretched to its height;
- * the radicand carries the bar. The root's baseline is the radicand's. */
-.mf-sqrt { position: relative; display: inline-block; margin: 0 0.03em; }
-.mf-radicand {
-  position: relative;
-  display: inline-block;
-  margin-left: 0.86em;
-  padding: 0.07em 0.02em 0 0.06em;
-  border-top: 0.04em solid currentColor;
-  line-height: 1.1;
-}
-/* The long stroke stretches with the radicand; the hook at its foot keeps its shape. */
-.mf-radicand::before, .mf-radicand::after {
-  content: "";
-  position: absolute;
-  right: 100%;
-  width: 0.86em;
-  margin-right: -0.06em;
-  background-color: currentColor;
-  -webkit-mask: var(--mf-radical) no-repeat 0 0 / 100% 100%;
-  mask: var(--mf-radical) no-repeat 0 0 / 100% 100%;
-}
-.mf-radicand::before {
-  top: -0.04em;
-  bottom: 0.08em;
-  --mf-radical: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M35 100 L41 100 L100 0 L96 0 Z'/%3E%3C/svg%3E");
-}
-.mf-radicand::after {
-  bottom: 0.08em;
-  height: min(1em, calc(100% - 0.1em));
-  --mf-radical: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M1 73 L9 64 L12 67 L4 76 Z M8 65 L14 62 L38 100 L29 100 Z'/%3E%3C/svg%3E");
-  mask-position: 0 100%;
-  -webkit-mask-position: 0 100%;
-}
-.mf-rindex {
-  display: inline-block;
-  font-size: 0.6em;
-  vertical-align: 0.95em;
-  margin: 0 -0.6em 0 0.25em;
-  line-height: 1.2;
-}
-
-/* Scripts, raised or lowered by offsets the renderer works out from the base. */
-.mf-script { display: inline-block; font-size: 0.7em; line-height: 1.2; text-align: left; }
-.mf-script .mf-script .mf-script { font-size: 1em; }
-.mf-both > .mf-row { display: block; }
-.mf-both > .mf-sup { margin-bottom: calc(var(--mf-apart, 1.2em) - 1.2em); }
-/* Brackets. At text height a fence is the typeface's own glyph; around taller content it
- * is drawn, stretched to the box, at the same weight. */
-.mf-delim { position: relative; display: inline-block; }
-.mf-flat > .mf-fence { display: inline; }
-.mf-flat > .mf-lparen::before { content: "("; }
-.mf-flat > .mf-rparen::before { content: ")"; }
-.mf-flat > .mf-lbracket::before { content: "["; }
-.mf-flat > .mf-rbracket::before { content: "]"; }
-.mf-flat > .mf-lbrace::before { content: "{"; }
-.mf-flat > .mf-rbrace::before { content: "}"; }
-.mf-flat > .mf-bar::before { content: "|"; }
-.mf-flat > .mf-inner { vertical-align: baseline; }
-.mf-tall { padding-left: 0.36em; padding-right: 0.36em; }
-.mf-tall > .mf-inner { padding: 0.04em 0; }
-.mf-tall > .mf-fence {
-  position: absolute;
-  top: 0.2em;
-  bottom: 0.2em;
-  width: 0.36em;
-  box-sizing: border-box;
-  background-color: currentColor;
-  -webkit-mask: var(--mf-fence) no-repeat center / 100% 100%;
-  mask: var(--mf-fence) no-repeat center / 100% 100%;
-}
-.mf-tall > .mf-fence:first-child { left: 0; }
-.mf-tall > .mf-fence:last-child { right: 0; }
-.mf-tall > .mf-lparen { --mf-fence: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 100' preserveAspectRatio='none'%3E%3Cpath d='M8.2 0 C2 12 1 35 1 50 C1 65 2 88 8.2 100 L9.2 100 C3.2 88 3 65 3 50 C3 35 3.2 12 9.2 0 Z'/%3E%3C/svg%3E"); }
-.mf-tall > .mf-rparen { --mf-fence: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 100' preserveAspectRatio='none'%3E%3Cpath d='M1.8 0 C8 12 9 35 9 50 C9 65 8 88 1.8 100 L0.8 100 C6.8 88 7 65 7 50 C7 35 6.8 12 0.8 0 Z'/%3E%3C/svg%3E"); }
-.mf-tall > .mf-lbrace { --mf-fence: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 100' preserveAspectRatio='none'%3E%3Cpath d='M9 0 C5 0 5 3 5 8 L5 40 C5 47 3 50 0.5 50 C3 50 5 53 5 60 L5 92 C5 97 5 100 9 100 L9 98.8 C6.6 98.8 6.6 97 6.6 92 L6.6 60 C6.6 54 5 51.6 3.2 50 C5 48.4 6.6 46 6.6 40 L6.6 8 C6.6 3 6.6 1.2 9 1.2 Z'/%3E%3C/svg%3E"); }
-.mf-tall > .mf-rbrace { --mf-fence: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 100' preserveAspectRatio='none'%3E%3Cpath d='M1 0 C5 0 5 3 5 8 L5 40 C5 47 7 50 9.5 50 C7 50 5 53 5 60 L5 92 C5 97 5 100 1 100 L1 98.8 C3.4 98.8 3.4 97 3.4 92 L3.4 60 C3.4 54 5 51.6 6.8 50 C5 48.4 3.4 46 3.4 40 L3.4 8 C3.4 3 3.4 1.2 1 1.2 Z'/%3E%3C/svg%3E"); }
-/* Square brackets and bars are plain borders: exact weight at any height. */
-.mf-tall > .mf-lbracket, .mf-tall > .mf-rbracket, .mf-tall > .mf-bar {
-  background: none;
-  -webkit-mask: none;
-  mask: none;
-  width: 0.26em;
-  border: 0 solid currentColor;
-}
-.mf-tall > .mf-lbracket { border-width: 0.04em 0 0.04em 0.04em; }
-.mf-tall > .mf-rbracket { border-width: 0.04em 0.04em 0.04em 0; }
-.mf-tall > .mf-bar { border-left-width: 0.04em; width: 0.12em; }
-.mf-tall > .mf-bar:last-child { left: auto; right: 0.04em; }
-
-/* Big operators: the glyph on the axis with its limits stacked above and below. */
-.mf-bigop {
-  position: relative;
-  top: -0.035em;
-  display: inline-grid;
-  grid-template-rows: 1fr auto 1fr;
-  justify-items: center;
-  vertical-align: middle;
-  margin: 0 0.06em;
-}
-.mf-glyph { font-size: 1.35em; line-height: 1; font-style: normal; }
-.mf-upper { align-self: end; font-size: 0.7em; padding-bottom: 0.1em; }
-.mf-lower { align-self: start; font-size: 0.7em; padding-top: 0.1em; }
-/* Integrals are tall, slanted signs with their limits beside them. */
-.mf-int { grid-template-columns: auto auto; grid-template-rows: 1fr 1fr; grid-template-areas: "glyph upper" "glyph lower"; justify-items: start; align-items: center; }
-.mf-int > .mf-glyph { grid-area: glyph; font-size: 2em; line-height: 1.2; margin-right: 0.04em; align-self: center; }
-.mf-int > .mf-upper { grid-area: upper; align-self: start; padding: 0; margin-left: -0.08em; }
-.mf-int > .mf-lower { grid-area: lower; align-self: end; padding: 0; margin-left: -0.8em; }
-.mf-int > .mf-row.mf-empty { min-width: 0.4em; }
-
-/* The caret, only while the field has focus; its height comes from the renderer. */
+/* The caret is one element, placed by the view from measured boxes. */
 .mf-caret {
-  display: inline-block;
+  position: absolute;
   width: 0;
-  height: 0.95em;
-  margin: 0 -0.5px;
   border-left: 1px solid transparent;
-  vertical-align: -0.2em;
-  position: relative;
+  pointer-events: none;
 }
 .mf-focused .mf-caret { border-left-color: var(--cursor, currentColor); animation: mf-blink 1.05s steps(1) infinite; }
 @keyframes mf-blink { 50% { border-left-color: transparent; } }
@@ -227,14 +87,4 @@
 
 /* The renderer marks selected nodes (`mf-sel`); the view paints one band behind them
  * (`mf-selection`, see paintSelection in index.ts), so it is the same height throughout. */
-.mf-sel { background: none; }
 .mf-selection { position: absolute; z-index: -1; pointer-events: none; background: var(--selection, rgb(120 150 255 / 0.35)); }
-
-/* Empty limits only show while they matter: an integral's vanish until the caret is in one,
- * a sum's or product's stay as boxes in a field being edited and clear when it is not. */
-.mf-int > .mf-row.mf-empty:not(:has(.mf-caret)) { display: none; }
-.mf-field:not(.mf-focused) .mf-bigop .mf-empty { background: none; }
-
-/* `lim` with its subscript underneath. */
-.mf-limits { display: inline-flex; flex-direction: column; align-items: center; }
-.mf-limits > .mf-script { line-height: 1; padding-top: 0.02em; vertical-align: baseline; }
