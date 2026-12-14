@@ -17,7 +17,7 @@
   user-select: none;
 }
 .mf-field::-webkit-scrollbar { display: none; }
-.mf-content { display: inline-block; min-width: 0.5em; padding-right: 0.15em; line-height: 1.25; }
+.mf-content { position: relative; isolation: isolate; display: inline-block; min-width: 0.5em; padding-right: 0.15em; line-height: 1.25; }
 
 /* The text box that receives keys and IME input is present but invisible. */
 .mf-input {
@@ -223,10 +223,10 @@
 @keyframes mf-blink { 50% { border-left-color: transparent; } }
 @media (prefers-reduced-motion: reduce) { .mf-focused .mf-caret { animation: none; } }
 
-/* A selection is one band: no rounding or gaps between its nodes. */
-.mf-sel { background: var(--selection, rgb(120 150 255 / 0.35)); }
-/* The gap before the first selected node is not part of the selection. */
-.mf-sel:not(.mf-sel + .mf-sel) { background-clip: content-box; }
+/* The renderer marks selected nodes (`mf-sel`); the view paints one band behind them
+ * (`mf-selection`, see paintSelection in index.ts), so it is the same height throughout. */
+.mf-sel { background: none; }
+.mf-selection { position: absolute; z-index: -1; pointer-events: none; background: var(--selection, rgb(120 150 255 / 0.35)); }
 
 /* Empty limits only show while they matter: an integral's vanish until the caret is in one,
  * a sum's or product's stay as boxes in a field being edited and clear when it is not. */

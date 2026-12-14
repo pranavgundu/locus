@@ -243,6 +243,30 @@ export class MathField {
 
   private render() {
     this.content.innerHTML = this.field.html(this.focused);
+    this.paintSelection();
+  }
+
+  /** One band behind the whole selected run. Per-node backgrounds come out ragged, because a
+   *  letter's box, a bracket's and a fraction's are different heights; the renderer only marks
+   *  the nodes (`mf-sel`), and the band is measured from them here. */
+  private paintSelection() {
+    const nodes = Array.from(this.content.querySelectorAll<HTMLElement>(".mf-sel"));
+    if (!nodes.length) return;
+    const origin = this.content.getBoundingClientRect();
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    nodes.forEach((node, i) => {
+      const box = node.getBoundingClientRect();
+      // The space set before the first node belongs to the gap, not to the selection.
+      const gap = i === 0 ? parseFloat(getComputedStyle(node).paddingLeft) || 0 : 0;
+      left = Math.min(left, box.left + gap);
+      right = Math.max(right, box.right);
+      top = Math.min(top, box.top);
+      bottom = Math.max(bottom, box.bottom);
+    });
+    const band = document.createElement("span");
+    band.className = "mf-selection";
+    band.style.cssText = `left:${left - origin.left}px;top:${top - origin.top}px;width:${right - left}px;height:${bottom - top}px`;
+    this.content.append(band);
   }
 
   private changed() {
