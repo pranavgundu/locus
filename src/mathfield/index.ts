@@ -363,7 +363,9 @@ export class MathField {
     const row = el?.closest<HTMLElement>(".mf-row");
     if (!row || !this.content.contains(row)) return null;
     let offset = 0;
-    for (const child of Array.from(row.children) as HTMLElement[]) {
+    // A stacked-limits wrapper holds two nodes of the row; count them, not the wrapper.
+    const nodes = Array.from(row.children).flatMap((c) => (c.classList.contains("mf-limits") ? Array.from(c.children) : [c])) as HTMLElement[];
+    for (const child of nodes) {
       if (child.classList.contains("mf-caret")) continue;
       const box = child.getBoundingClientRect();
       if (x < box.left + box.width / 2) break;

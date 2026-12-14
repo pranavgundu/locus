@@ -32,6 +32,14 @@ pub fn glyph(symbol: &str) -> Option<&'static str> {
     SYMBOLS.iter().find(|(n, _)| *n == symbol).map(|(_, g)| *g)
 }
 
+/// The name of the symbol drawn as this character, so typing `≤` or `π` gives the same
+/// document as typing `<=` or `pi`.
+pub fn name_of(c: char) -> Option<&'static str> {
+    let mut buf = [0u8; 4];
+    let glyph: &str = c.encode_utf8(&mut buf);
+    SYMBOLS.iter().find(|(_, g)| *g == glyph).map(|(n, _)| *n)
+}
+
 pub fn is_symbol(name: &str) -> bool {
     glyph(name).is_some()
 }

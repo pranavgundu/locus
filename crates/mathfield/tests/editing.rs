@@ -449,3 +449,60 @@ fn selecting_by_word_and_to_either_end() {
     editor.select_to_start();
     assert_eq!(editor.selected_latex().as_deref(), Some("ab+cd"));
 }
+
+#[test]
+fn rendering_spaces_atoms_the_way_tex_does() {
+    let html = |latex: &str| mathfield::html::render(&Editor::from_latex(latex), false);
+    // A sign at the start is not an infix; a plus between operands has medium space.
+    assert!(!html("-3").contains("mf-g"), "{}", html("-3"));
+    assert!(html("a+b").contains("mf-g2"));
+    assert!(html("a=b").contains("mf-g3"));
+    // No space before a comma, a thin one after; none between an operator name and its bracket.
+    assert!(!html("a,b").split("mf-op").nth(1).unwrap().starts_with(" mf-g"));
+    assert!(!html("\\sin(x)").contains("mf-g"), "{}", html("\\sin(x)"));
+    assert!(html("\\sin x").contains("mf-g1"));
+}
+
+#[test]
+fn rendering_sizes_brackets_and_scripts_from_their_contents() {
+    let html = |latex: &str| mathfield::html::render(&Editor::from_latex(latex), false);
+    assert!(html("\\left(x\\right)").contains("mf-flat"));
+    assert!(html("\\left(\\frac{a}{b}\\right)").contains("mf-tall"));
+    // An exponent clears the top of a tall base instead of sitting at a fixed height.
+    let low = html("x^2");
+    let high = html("\\left(\\frac{a}{b}\\right)^2");
+    let raise = |h: &str| h.split("mf-script").nth(1).unwrap().split("vertical-align:").nth(1).unwrap().split("em").next().unwrap().parse::<f32>().unwrap();
+    assert!(raise(&high) > raise(&low) + 0.3, "{low} {high}");
+    // Lower-case Greek is slanted; capitals are not.
+    assert!(html("\\alpha").contains("mf-greek") && !html("\\Gamma").contains("mf-greek"));
+}
+
+#[test]
+fn a_sign_typed_first_belongs_to_the_exponent() {
+    let typed_app = |text: &str| {
+        let mut o = mathfield::Options::default();
+        o.break_out_of_scripts = "+-=<>~,*".into();
+        o.scripts_require_operand = true;
+        let mut e = Editor::with_options(o);
+        e.type_text(text);
+        e.latex()
+    };
+    assert_eq!(typed_app("x^-1"), "x^{-1}");
+    assert_eq!(typed_app("e^-x+1"), "e^{-x}+1");
+    assert_eq!(typed_app("x^2-1"), "x^{2}-1");
+    // Typed symbols are the same as their words.
+    assert_eq!(typed_app("x≤π"), "x\\le\\pi");
+    assert_eq!(typed_app("2×3"), "2\\times3");
+}
+
+#[test]
+fn bars_nest_and_text_keeps_its_spaces() {
+    assert_eq!(typed("||x||"), "\\left|\\left|x\\right|\\right|");
+    assert_eq!(typed("|x||y|"), "\\left|x\\right|\\left|y\\right|");
+    assert_eq!(typed("|x|"), "\\left|x\\right|");
+    let e = Editor::from_latex("\\text{two words}");
+    assert_eq!(e.latex(), "\\operatorname{two words}");
+    assert!(mathfield::html::render(&e, false).contains("two\u{a0}words"));
+    // Spaces outside a \text stay insignificant.
+    assert_eq!(Editor::from_latex("a  b").latex(), "ab");
+}

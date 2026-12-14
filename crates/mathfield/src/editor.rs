@@ -231,13 +231,16 @@ impl Editor {
                 self.complete_word();
             }
             c if c.is_control() => {}
+            '\u{2212}' => self.insert(Node::Char('-')),
+            c if names::name_of(c).is_some() => self.insert(Node::Symbol(names::name_of(c).unwrap().into())),
             c => self.insert(Node::Char(c)),
         }
     }
 
     /// Whether `c` typed now should first step out of the script the caret ends.
     fn leaves_script_before(&self, c: char) -> bool {
-        if !self.options.break_out_of_scripts.contains(c) || self.cursor.path.is_empty() {
+        // A sign typed first is the exponent's own (`x^-1`); only a finished one is left.
+        if !self.options.break_out_of_scripts.contains(c) || self.cursor.path.is_empty() || self.row().is_empty() {
             return false;
         }
         self.cursor.offset == self.row().len()
@@ -564,8 +567,12 @@ impl Editor {
     }
 
     fn bar(&mut self) {
-        // A bar closes an absolute value the caret is inside, and otherwise opens one.
-        if self.close_delim('|') {
+        // A bar closes an absolute value the caret is inside, and otherwise opens one. In a
+        // pair with nothing in it yet it opens another: `||x||` nests.
+        let in_empty_pair = !self.cursor.path.is_empty()
+            && self.row().is_empty()
+            && matches!(self.owner_at(self.cursor.path.len() - 1), Node::Delim { open: '|', .. });
+        if !in_empty_pair && self.close_delim('|') {
             return;
         }
         self.open_delim('|', '|');

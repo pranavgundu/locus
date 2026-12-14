@@ -142,10 +142,25 @@ fn tokenize(source: &str) -> Vec<Token> {
     let chars: Vec<char> = source.chars().collect();
     let mut tokens = Vec::new();
     let mut i = 0;
+    // Brace depth inside a `\text{...}`, where spaces are part of the words.
+    let mut text_depth = 0usize;
+    let mut text_next = false;
     while i < chars.len() {
         match chars[i] {
-            '{' => tokens.push(Token::Open),
-            '}' => tokens.push(Token::Close),
+            '{' => {
+                if text_depth > 0 {
+                    text_depth += 1;
+                } else if text_next {
+                    text_depth = 1;
+                }
+                text_next = false;
+                tokens.push(Token::Open);
+            }
+            '}' => {
+                text_depth = text_depth.saturating_sub(1);
+                tokens.push(Token::Close);
+            }
+            c if c.is_whitespace() && text_depth > 0 => tokens.push(Token::Char('\u{a0}')),
             '\\' => {
                 let mut j = i + 1;
                 if j < chars.len() && chars[j].is_ascii_alphabetic() {
@@ -155,7 +170,9 @@ fn tokenize(source: &str) -> Vec<Token> {
                 } else if j < chars.len() {
                     j += 1;
                 }
-                tokens.push(Token::Command(chars[i + 1..j].iter().collect()));
+                let name: String = chars[i + 1..j].iter().collect();
+                text_next = matches!(name.as_str(), "text" | "textrm");
+                tokens.push(Token::Command(name));
                 i = j;
                 continue;
             }
@@ -288,8 +305,8 @@ impl Parser<'_> {
 
     fn command(&mut self, name: &str) -> Option<Node> {
         Some(match name {
-            // Every kind of horizontal space reads as one ordinary space.
-            "," | ";" | ":" | "!" | " " | "quad" | "qquad" => Node::Space(" ".into()),
+            // Each kind of horizontal space keeps its width; the engine reads them all as a space.
+            "," | ";" | ":" | "!" | " " | "quad" | "qquad" => Node::Space(name.into()),
             "displaystyle" | "textstyle" => return None,
             "frac" | "dfrac" | "tfrac" | "cfrac" => {
                 let num = self.argument();
@@ -340,11 +357,11 @@ impl Parser<'_> {
                 let (lower, upper) = self.big_limits();
                 Node::BigOp { kind, lower, upper }
             }
-            "operatorname" | "mathrm" => {
+            "operatorname" | "mathrm" | "text" | "textrm" => {
                 let row = self.argument();
                 let word: String = row
                     .iter()
-                    .filter_map(|n| if let Node::Char(c) = n { Some(*c) } else { None })
+                    .filter_map(|n| if let Node::Char(c) = n { Some(if *c == '\u{a0}' { ' ' } else { *c }) } else { None })
                     .collect();
                 if word.is_empty() {
                     return None;

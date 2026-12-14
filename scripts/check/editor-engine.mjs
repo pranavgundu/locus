@@ -217,7 +217,7 @@ try {
     });
     const row = result.rows?.find(r => r.id === "knot");
     check(`spacing \\${spacing} survives editor-to-engine round trip`, !result.error && row && !row.error && !row.missing.length && row.graph?.segments.length > 0, { source, error: result.error, row });
-    check(`spacing \\${spacing} does not become a literal comma`, (source.match(/,/g) || []).length === 1, source);
+    check(`spacing \\${spacing} does not become a literal comma`, (source.match(/(?<!\\),/g) || []).length === 1, source);
   }
 
   console.log("editor: emitted latex feeds the engine");

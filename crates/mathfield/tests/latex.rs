@@ -38,8 +38,8 @@ fn alternative_spellings_read_as_the_canonical_document() {
     same("\\left\\lvert x\\right\\rvert", "\\left|x\\right|");
     same("\\operatorname{sin}x", "\\sin x");
     same("a\\leq b", "a\\le b");
-    same("a\\,b", "a\\ b");
-    same("a\\quad b", "a\\ b");
+    same("a\\,b", "a\\,b");
+    same("a\\quad b", "a\\quad b");
     same("1 000", "1000");
     same("{x+1}^2", "x+1^{2}");
     same("a\\ast b", "a\\cdot b");
