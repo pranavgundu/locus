@@ -11,6 +11,8 @@ fn escape(c: char, out: &mut String) {
     match c {
         // A minus sign, not a hyphen.
         '-' => out.push('\u{2212}'),
+        // An apostrophe is the derivative mark: draw the prime, which is raised and narrow.
+        '\'' => out.push('\u{2032}'),
         '<' => out.push_str("&lt;"),
         '>' => out.push_str("&gt;"),
         '&' => out.push_str("&amp;"),

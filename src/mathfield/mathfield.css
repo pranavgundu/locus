@@ -205,8 +205,8 @@
 /* Integrals are tall, slanted signs with their limits beside them. */
 .mf-int { grid-template-columns: auto auto; grid-template-rows: 1fr 1fr; grid-template-areas: "glyph upper" "glyph lower"; justify-items: start; align-items: center; }
 .mf-int > .mf-glyph { grid-area: glyph; font-size: 2em; line-height: 1.2; margin-right: 0.04em; align-self: center; }
-.mf-int > .mf-upper { grid-area: upper; align-self: start; padding: 0; margin-left: -0.25em; }
-.mf-int > .mf-lower { grid-area: lower; align-self: end; padding: 0; margin-left: -0.95em; }
+.mf-int > .mf-upper { grid-area: upper; align-self: start; padding: 0; margin-left: -0.08em; }
+.mf-int > .mf-lower { grid-area: lower; align-self: end; padding: 0; margin-left: -0.8em; }
 .mf-int > .mf-row.mf-empty { min-width: 0.4em; }
 
 /* The caret, only while the field has focus; its height comes from the renderer. */
