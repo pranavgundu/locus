@@ -7,7 +7,9 @@ import katex from "katex";
 import "katex/dist/katex.min.css";
 import { ready, renderStatic } from "../../src/mathfield";
 import "../../src/mathfield/editor.css";
-import { CORPUS } from "./mathfield-corpus";
+import { CORPUS as BASE } from "./mathfield-corpus";
+import { CORPUS2 } from "./mathfield-corpus2";
+const CORPUS: Record<string, string[]> = { ...BASE, ...CORPUS2 };
 
 const SIZE = Number(new URLSearchParams(location.search).get("size") ?? 36);
 declare global { interface Window { __rows: Row[] } }
