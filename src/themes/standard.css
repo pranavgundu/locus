@@ -14,8 +14,8 @@
   --graph: #ffffff;
   --text: #1f1f1f;
   --muted: #6b6b6b;
-  --rule: #dddddd;
-  --rule-2: #ececec;
+  --rule: #cdcdcd;
+  --rule-2: #dedede;
   --grid: #d6d6d6;
   --grid-2: #eeeeee;
   --axis: #1f1f1f;
@@ -44,8 +44,8 @@
     --graph: #181818;     /* canvas, a step deeper than the sidebar */
     --text: #e6e6e6;
     --muted: #9e9e9e;
-    --rule: #363636;
-    --rule-2: #2b2b2b;
+    --rule: #4a4a4a;
+    --rule-2: #3c3c3c;
     --grid: #333333;      /* major lines */
     --grid-2: #242424;    /* minor lines, barely there */
     --axis: #c8c8c8;      /* bright enough to read, softer than pure white */
@@ -75,8 +75,8 @@
   --graph: #181818;     /* canvas, a step deeper than the sidebar */
   --text: #e6e6e6;
   --muted: #9e9e9e;
-  --rule: #363636;
-  --rule-2: #2b2b2b;
+  --rule: #4a4a4a;
+  --rule-2: #3c3c3c;
   --grid: #333333;      /* major lines */
   --grid-2: #242424;    /* minor lines, barely there */
   --axis: #c8c8c8;      /* bright enough to read, softer than pure white */
