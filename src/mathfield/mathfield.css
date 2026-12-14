@@ -70,7 +70,7 @@ msqrt > .mf-radicand, mroot > .mf-radicand { padding-top: 0.1em; }
 .mf-frac { padding: 0 0.12em; }
 
 /* An empty slot is a box, lighter than the text. */
-.mf-empty { background: color-mix(in srgb, currentColor 14%, transparent); border-radius: 0.12em; outline: 1px solid color-mix(in srgb, currentColor 32%, transparent); outline-offset: -1px; }
+.mf-empty { background: color-mix(in srgb, currentColor 14%, transparent); border-radius: 1px; outline: 1px solid color-mix(in srgb, currentColor 38%, transparent); outline-offset: -1px; }
 .mf-root.mf-empty { background: none; outline: none; }
 /* Every slot that is not filled in is a box, in a closed cell as well as an open one, so what is
  * missing is always visible. Only the whole field being empty shows nothing (the placeholder does). */
