@@ -4,6 +4,7 @@
 //! empty for the root), so a click on the page can be mapped back to a caret position.
 use crate::editor::{Editor, Selection};
 use crate::model::{BigKind, Cursor, Node, Row, Step};
+use crate::ink;
 use crate::names;
 
 fn escape(c: char, out: &mut String) {
@@ -117,6 +118,9 @@ const SCRIPT: f32 = 0.7;
 const FLOOR: Ext = Ext { h: 0.43, d: 0.0 };
 
 impl Ext {
+    fn scaled(self, k: f32) -> Ext {
+        Ext { h: self.h * k, d: self.d * k }
+    }
     fn max(self, o: Ext) -> Ext {
         Ext { h: self.h.max(o.h), d: self.d.max(o.d) }
     }
@@ -140,11 +144,17 @@ fn char_ext(c: char) -> Ext {
 /// The heights above and below a fraction's rule: each row is a line tall at least, plus
 /// the clearance either side of the rule.
 fn frac_rows(num: &Row, den: &Row) -> (f32, f32) {
-    let line = |row: &Row| (row_ext(row).total() + 0.1).max(1.1) + 0.13;
+    // A fraction inside a fraction is drawn at 70% size, so it counts for that much here.
+    let line = |row: &Row| (row_ext_k(row, 0.7).total() + 0.1).max(1.1) + 0.13;
     (line(num), line(den))
 }
 
 fn row_ext(row: &Row) -> Ext {
+    row_ext_k(row, 1.0)
+}
+
+/// [`row_ext`] with fractions in the row scaled by `frac_scale`.
+fn row_ext_k(row: &Row, frac_scale: f32) -> Ext {
     let mut ext = Ext { h: 0.0, d: 0.0 };
     let mut previous: Option<Ext> = None;
     for node in row {
@@ -160,6 +170,7 @@ fn row_ext(row: &Row) -> Ext {
                 }
                 e
             }
+            Node::Frac { .. } => node_ext(node).scaled(frac_scale),
             other => node_ext(other),
         };
         if !matches!(node, Node::Script { .. }) {
@@ -246,8 +257,15 @@ impl Renderer<'_> {
                 e = e.max(node_ext(node));
             }
         }
+        let e = Ext { h: e.h.min(5.0), d: e.d.min(3.0) };
+        // A letter whose ink reaches left of its origin (the descender of an italic f or j)
+        // would run through a caret drawn at the boundary, unless the letter before it already
+        // left room.
+        let before_room = at.checked_sub(1).is_some_and(|i| !italic_padding(row, i).is_empty());
+        let left = row.get(at).and_then(italic_letter).map_or(0.0, ink::left);
+        let shift = if before_room || left < 0.01 { String::new() } else { format!(";left:-{}em", fmt(left)) };
         out.push_str(&format!(
-            "<span class=\"mf-caret\" style=\"height:{}em;vertical-align:-{}em\"></span>",
+            "<span class=\"mf-caret\" style=\"height:{}em;vertical-align:-{}em{shift}\"></span>",
             fmt(e.total()),
             fmt(e.d)
         ));
@@ -261,6 +279,11 @@ impl Renderer<'_> {
             out.push_str(" mf-empty");
         }
         out.push_str(&format!("\" data-path=\"{}\">", format_path(path)));
+        // A zero-width space gives an empty row a line to stand on; text, not a pseudo-element,
+        // so the stylesheet can use both pseudo-elements for drawing (the radical sign).
+        if row.is_empty() {
+            out.push('\u{200b}');
+        }
         // The atom class before the node being drawn; scripts attach to the node before them.
         let mut previous: Option<Class> = None;
         let mut stacked = false;
@@ -342,14 +365,12 @@ impl Renderer<'_> {
                     "mf-num"
                 } else if is_greek_lower(*c) {
                     "mf-var mf-greek"
-                } else if *c == 'f' {
-                    "mf-var mf-f"
                 } else if c.is_alphabetic() {
                     "mf-var"
                 } else {
                     "mf-op"
                 };
-                out.push_str(&format!("<span class=\"{class}{gap}{mark}\">"));
+                out.push_str(&format!("<span class=\"{class}{gap}{mark}\"{}>", italic_padding(row, index)));
                 escape(*c, out);
                 out.push_str("</span>");
             }
@@ -366,7 +387,7 @@ impl Renderer<'_> {
                 } else {
                     "mf-sym"
                 };
-                out.push_str(&format!("<span class=\"{class}{gap}{mark}\">{glyph}</span>"));
+                out.push_str(&format!("<span class=\"{class}{gap}{mark}\"{}>{glyph}</span>", italic_padding(row, index)));
             }
             Node::Func(name) => out.push_str(&format!("<span class=\"mf-func{gap}{mark}\">{}</span>", name.replace(' ', "\u{a0}"))),
             Node::Space(command) => {
@@ -385,9 +406,9 @@ impl Renderer<'_> {
                 // The box's baseline is the denominator's; lower it until the rule is on the
                 // axis. Inside another fraction the stylesheet shrinks the font, so work in
                 // that smaller em.
-                let nested = self.fracs.get() > 0;
-                let k = if nested { 0.7 } else { 1.0 };
-                let above = row_ext(den).h.max(0.8);
+                // The stylesheet shrinks a fraction inside one fraction, and stops shrinking after that.
+                let k = if self.fracs.get() == 1 { 0.7 } else { 1.0 };
+                let above = row_ext_k(den, 0.7).h.max(0.8);
                 let lower = FRAC_PAD_DEN + above - AXIS / k;
                 out.push_str(&format!("<span class=\"mf-frac{gap}{mark}\" style=\"vertical-align:-{}em\">", fmt(lower)));
                 self.fracs.set(self.fracs.get() + 1);
@@ -451,6 +472,29 @@ impl Renderer<'_> {
             }
         }
     }
+}
+
+/// The letter a node is drawn as when that letter is italic (so its ink can overhang).
+fn italic_letter(node: &Node) -> Option<char> {
+    match node {
+        Node::Char(c) if c.is_alphabetic() => Some(*c),
+        Node::Symbol(name) => names::glyph(name).and_then(|g| g.chars().next()).filter(|c| is_greek_lower(*c)),
+        _ => None,
+    }
+}
+
+/// The italic correction after the node at `index`: room for the ink that reaches past the
+/// letter's box, so what follows (a bracket, an exponent, the caret) clears it. A subscript
+/// alone sits under the letter, so it needs none.
+fn italic_padding(row: &Row, index: usize) -> String {
+    let Some(c) = italic_letter(&row[index]) else { return String::new() };
+    let under = matches!(row.get(index + 1), Some(Node::Script { sup: None, sub: Some(_) }));
+    let ink = ink::right(c);
+    if under || ink < 0.01 {
+        return String::new();
+    }
+    // A hair more than the ink, so a caret beside it does not touch.
+    format!(" style=\"padding-right:{}em\"", fmt(ink + 0.02))
 }
 
 fn is_greek_lower(c: char) -> bool {

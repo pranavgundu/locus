@@ -56,7 +56,6 @@
   border-radius: 0.12em;
   background: color-mix(in srgb, currentColor 11%, transparent);
 }
-.mf-empty::before { content: "\200b"; }
 .mf-root.mf-empty { background: none; }
 
 /* Characters. Letters are italic; digits, operators and operator names upright. */
@@ -98,6 +97,7 @@
 .mf-numer { border-bottom: 0.04em solid currentColor; padding-bottom: 0.11em !important; }
 .mf-denom { padding-top: 0.13em !important; }
 .mf-frac .mf-frac { font-size: 0.7em; }
+.mf-frac .mf-frac .mf-frac { font-size: 1em; }
 
 /* Roots: the radical sign is drawn by the radicand's ::before, stretched to its height;
  * the radicand carries the bar. The root's baseline is the radicand's. */
@@ -146,11 +146,6 @@
 .mf-script .mf-script .mf-script { font-size: 1em; }
 .mf-both > .mf-row { display: block; }
 .mf-both > .mf-sup { margin-bottom: calc(var(--mf-apart, 1.2em) - 1.2em); }
-/* An italic letter leans into an exponent; give it the italic correction. */
-.mf-var + .mf-sup-only { padding-left: 0.06em; }
-/* The same correction after an `f`, whose hook overhangs its advance. */
-.mf-f { padding-right: 0.08em; }
-
 /* Brackets. At text height a fence is the typeface's own glyph; around taller content it
  * is drawn, stretched to the box, at the same weight. */
 .mf-delim { position: relative; display: inline-block; }
@@ -228,7 +223,10 @@
 @keyframes mf-blink { 50% { border-left-color: transparent; } }
 @media (prefers-reduced-motion: reduce) { .mf-focused .mf-caret { animation: none; } }
 
-.mf-sel { background: var(--selection, rgb(120 150 255 / 0.35)); border-radius: 0.06em; }
+/* A selection is one band: no rounding or gaps between its nodes. */
+.mf-sel { background: var(--selection, rgb(120 150 255 / 0.35)); }
+/* The gap before the first selected node is not part of the selection. */
+.mf-sel:not(.mf-sel + .mf-sel) { background-clip: content-box; }
 
 /* Empty limits only show while they matter: an integral's vanish until the caret is in one,
  * a sum's or product's stay as boxes in a field being edited and clear when it is not. */

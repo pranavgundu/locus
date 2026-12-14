@@ -3,6 +3,7 @@
 //! whole editor can be tested natively; a thin WebAssembly layer attaches it to a page.
 pub mod editor;
 pub mod html;
+pub mod ink;
 pub mod latex;
 pub mod model;
 pub mod options;
