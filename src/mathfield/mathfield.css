@@ -62,6 +62,7 @@
 .mf-var { font-style: italic; }
 .mf-greek { font-family: "LM Greek", "Latin Modern"; font-style: italic; }
 .mf-num, .mf-op, .mf-func, .mf-sym, .mf-up { font-style: normal; }
+.mf-prime { font-style: normal; font-size: 0.75em; vertical-align: 0.28em; }
 
 
 /* Space between atoms, set by the renderer from TeX's table: thin, medium, thick. */
@@ -97,6 +98,7 @@
 .mf-numer { border-bottom: 0.04em solid currentColor; padding-bottom: 0.11em !important; }
 .mf-denom { padding-top: 0.13em !important; }
 .mf-frac .mf-frac { font-size: 0.7em; }
+.mf-script .mf-frac { font-size: 0.72em; }
 .mf-frac .mf-frac .mf-frac { font-size: 1em; }
 
 /* Roots: the radical sign is drawn by the radicand's ::before, stretched to its height;
@@ -162,8 +164,8 @@
 .mf-tall > .mf-inner { padding: 0.04em 0; }
 .mf-tall > .mf-fence {
   position: absolute;
-  top: 0.1em;
-  bottom: 0.1em;
+  top: 0.2em;
+  bottom: 0.2em;
   width: 0.36em;
   box-sizing: border-box;
   background-color: currentColor;

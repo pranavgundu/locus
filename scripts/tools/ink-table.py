@@ -3,9 +3,10 @@
 advance box, read from the bundled fonts. TeX adds this "italic correction" after a letter
 so that what follows (an exponent, a bracket, the caret) clears the glyph. Latin italics
 come from LM Roman Italic as drawn; lower-case Greek is upright in its font and slanted by
-the browser, so it is sheared by the same 0.25 the browser uses."""
+the browser, so its outline is sheared by the same 0.25 the browser uses."""
 from fontTools.ttLib import TTFont
 from fontTools.pens.boundsPen import BoundsPen
+from fontTools.pens.transformPen import TransformPen
 
 SHEAR = 0.25
 FONTS = "src/fonts/latin-modern/"
@@ -18,12 +19,13 @@ def scan(path, chars, shear):
         if ord(ch) not in cmap:
             continue
         g = gs[cmap[ord(ch)]]
-        pen = BoundsPen(gs); g.draw(pen)
+        pen = BoundsPen(gs)
+        g.draw(TransformPen(pen, (1, 0, shear, 1, 0, 0)))  # shear the outline itself
         if not pen.bounds:
             continue
         x0, y0, x1, y1 = pen.bounds
-        right = (x1 + shear * y1 - g.width) / upm
-        left = -(x0 + shear * y0) / upm
+        right = (x1 - g.width) / upm
+        left = -x0 / upm
         if right >= 0.01 or left >= 0.01:
             rows[ch] = (max(0.0, right), max(0.0, left))
 

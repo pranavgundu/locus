@@ -130,6 +130,12 @@ impl Writer {
     }
 }
 
+/// Commands that only decorate their argument (`\bar{x}`, `\mathbf{v}`): read as the argument.
+const WRAPPERS: &[&str] = &[
+    "bar", "overline", "underline", "hat", "widehat", "vec", "tilde", "widetilde", "dot", "ddot", "mathbf", "mathit",
+    "mathsf", "mathcal", "mathbb", "boldsymbol", "textbf", "textit", "mathtt",
+];
+
 #[derive(Debug, Clone, PartialEq)]
 enum Token {
     Char(char),
@@ -250,6 +256,12 @@ impl Parser<'_> {
                     self.at += 1;
                     let argument = self.argument();
                     attach(&mut row, up, argument);
+                }
+                // Accents and font switches have no drawing of their own here: keep what they wrap.
+                Token::Command(name) if WRAPPERS.contains(&name.as_str()) => {
+                    self.at += 1;
+                    let mut inner = self.argument();
+                    row.append(&mut inner);
                 }
                 _ => {
                     if let Some(node) = self.atom() {
@@ -380,7 +392,8 @@ impl Parser<'_> {
             "dots" | "cdots" => Node::Symbol("ldots".into()),
             name if names::is_function(name) => Node::Func(name.to_string()),
             name if names::is_symbol(name) => Node::Symbol(name.to_string()),
-            // Unknown commands survive as their letters rather than vanishing.
+            // An unknown command stays visible as its name, upright, rather than losing letters.
+            other if other.chars().count() > 1 && other.chars().all(|c| c.is_ascii_alphabetic()) => Node::Func(other.to_string()),
             other => {
                 return other.chars().next().map(Node::Char);
             }

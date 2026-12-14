@@ -77,8 +77,9 @@ fn node_class(node: &Node) -> Class {
     match node {
         Node::Char(c) => char_class(*c),
         Node::Symbol(name) => match name.as_str() {
-            "cdot" | "times" | "div" | "pm" | "mp" => Class::Bin,
-            "le" | "ge" | "ne" | "approx" | "to" | "sim" | "in" => Class::Rel,
+            "cdot" | "times" | "div" | "pm" | "mp" | "cup" | "cap" | "circ" => Class::Bin,
+            "le" | "ge" | "ne" | "approx" | "to" | "sim" | "in" | "notin" | "subset" | "supset" | "subseteq" | "supseteq" | "equiv" | "cong" | "propto"
+            | "perp" | "parallel" => Class::Rel,
             _ => Class::Ord,
         },
         Node::Func(_) | Node::BigOp { .. } => Class::Op,
@@ -165,10 +166,10 @@ fn row_ext_k(row: &Row, frac_scale: f32) -> Ext {
                 let base = previous.unwrap_or(FLOOR);
                 let mut e = Ext { h: 0.0, d: 0.0 };
                 if let Some(sup) = sup {
-                    e.h = sup_shift(base) + row_ext(sup).h * SCRIPT;
+                    e.h = sup_shift(base) + row_ext_k(sup, 0.72).h * SCRIPT;
                 }
                 if let Some(sub) = sub {
-                    e.d = sub_shift(base) + row_ext(sub).d * SCRIPT;
+                    e.d = sub_shift(base) + row_ext_k(sub, 0.72).d * SCRIPT;
                 }
                 e
             }
@@ -316,8 +317,11 @@ impl Renderer<'_> {
             }
             // A bracket pair stands as an opening atom after an operator name (`sin(x)`).
             let left = if matches!(node, Node::Delim { .. }) && previous == Some(Class::Op) { Class::Open } else { class };
+            let tall = |n: &Node| matches!(n, Node::Delim { body, .. } if row_ext(body).max(Ext { h: 0.0, d: 0.0 }).total() > 1.02);
             let spaced = match node {
                 Node::Script { .. } | Node::Space(_) => 0,
+                // Two bracket groups side by side, one of them stretched, get a thin space (TeX's inner atoms).
+                Node::Delim { .. } if i > 0 && matches!(row[i - 1], Node::Delim { .. }) && (tall(node) || tall(&row[i - 1])) => 1,
                 _ => previous.map_or(0, |p| gap(p, left)),
             };
             self.node(row, node, i, sel, if in_script { 0 } else { spaced }, path, out);
@@ -369,6 +373,8 @@ impl Renderer<'_> {
                     "mf-var mf-greek"
                 } else if c.is_alphabetic() {
                     "mf-var"
+                } else if *c == '\'' {
+                    "mf-prime"
                 } else {
                     "mf-op"
                 };
@@ -409,7 +415,7 @@ impl Renderer<'_> {
                 // axis. Inside another fraction the stylesheet shrinks the font, so work in
                 // that smaller em.
                 // The stylesheet shrinks a fraction inside one fraction, and stops shrinking after that.
-                let k = if self.fracs.get() == 1 { 0.7 } else { 1.0 };
+                let k = if self.fracs.get() == 1 { 0.7 } else if self.fracs.get() == 0 && self.script.get() > 0 { 0.72 } else { 1.0 };
                 let above = row_ext_k(den, 0.7).h.max(0.8);
                 let lower = FRAC_PAD_DEN + above - AXIS / k;
                 out.push_str(&format!("<span class=\"mf-frac{gap}{mark}\" style=\"vertical-align:-{}em\">", fmt(lower)));

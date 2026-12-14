@@ -28,7 +28,7 @@ impl Default for Options {
             auto_commands: names::SYMBOLS
                 .iter()
                 .map(|(n, _)| n.to_string())
-                .filter(|n| !matches!(n.as_str(), "le" | "ge" | "ne" | "to" | "in"))
+                .filter(|n| !matches!(n.as_str(), "le" | "ge" | "ne" | "to" | "in" | "cup" | "cap" | "circ" | "ell" | "perp" | "angle" | "cong"))
                 .chain(
                     ["sqrt", "sum", "prod", "int", "nthroot", "cbrt", "infinity", "cross", "leq", "geq", "neq"]
                         .map(String::from),

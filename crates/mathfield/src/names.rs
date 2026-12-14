@@ -3,17 +3,20 @@
 
 /// `(name, glyph)` for symbols written `\name` in LaTeX.
 pub const SYMBOLS: &[(&str, &str)] = &[
-    ("alpha", "α"), ("beta", "β"), ("gamma", "γ"), ("delta", "δ"), ("epsilon", "ε"),
-    ("varepsilon", "ϵ"), ("zeta", "ζ"), ("eta", "η"), ("theta", "θ"), ("vartheta", "ϑ"),
+    ("alpha", "α"), ("beta", "β"), ("gamma", "γ"), ("delta", "δ"), ("epsilon", "ϵ"),
+    ("varepsilon", "ε"), ("zeta", "ζ"), ("eta", "η"), ("theta", "θ"), ("vartheta", "ϑ"),
     ("iota", "ι"), ("kappa", "κ"), ("lambda", "λ"), ("mu", "μ"), ("nu", "ν"), ("xi", "ξ"),
     ("pi", "π"), ("varpi", "ϖ"), ("rho", "ρ"), ("varrho", "ϱ"), ("sigma", "σ"), ("tau", "τ"),
-    ("upsilon", "υ"), ("phi", "φ"), ("varphi", "ϕ"), ("chi", "χ"), ("psi", "ψ"), ("omega", "ω"),
+    ("upsilon", "υ"), ("phi", "ϕ"), ("varphi", "φ"), ("chi", "χ"), ("psi", "ψ"), ("omega", "ω"),
     ("Gamma", "Γ"), ("Delta", "Δ"), ("Theta", "Θ"), ("Lambda", "Λ"), ("Xi", "Ξ"), ("Pi", "Π"),
     ("Sigma", "Σ"), ("Upsilon", "Υ"), ("Phi", "Φ"), ("Psi", "Ψ"), ("Omega", "Ω"),
     ("infty", "∞"), ("partial", "∂"), ("nabla", "∇"), ("degree", "°"),
     ("cdot", "·"), ("times", "×"), ("div", "÷"), ("pm", "±"), ("mp", "∓"),
     ("le", "≤"), ("ge", "≥"), ("ne", "≠"), ("approx", "≈"), ("to", "→"), ("ldots", "…"),
     ("forall", "∀"), ("exists", "∃"), ("sim", "∼"), ("varsigma", "ς"), ("in", "∈"),
+    ("notin", "∉"), ("subset", "⊂"), ("supset", "⊃"), ("subseteq", "⊆"), ("supseteq", "⊇"), ("cup", "∪"), ("cap", "∩"),
+    ("emptyset", "∅"), ("equiv", "≡"), ("cong", "≅"), ("propto", "∝"), ("perp", "⟂"), ("parallel", "∥"),
+    ("angle", "∠"), ("therefore", "∴"), ("circ", "∘"), ("hbar", "ℏ"), ("ell", "ℓ"),
 ];
 
 /// Operator names set upright. `(name, takes the \name form in LaTeX)`: names LaTeX

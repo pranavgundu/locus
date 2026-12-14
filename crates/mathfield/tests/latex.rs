@@ -56,3 +56,13 @@ fn malformed_input_never_panics_and_keeps_what_it_can() {
     assert_eq!(round_trip("\\frac{1}{"), "\\frac{1}{}");
     assert_eq!(round_trip("\\left(x"), "\\left(x\\right)");
 }
+
+#[test]
+fn unknown_commands_keep_their_name_and_wrappers_their_argument() {
+    // `\subset` used to keep only its `s`.
+    assert_eq!(mathfield::Editor::from_latex("A\\subset B").latex(), "A\\subset B");
+    assert_eq!(mathfield::Editor::from_latex("A\\cup B").latex(), "A\\cup B");
+    assert_eq!(mathfield::Editor::from_latex("\\frobnicate x").latex(), "\\operatorname{frobnicate}x");
+    assert_eq!(mathfield::Editor::from_latex("\\bar{x}+\\vec{F}").latex(), "x+F");
+    assert_eq!(mathfield::Editor::from_latex("\\phi+\\varphi").latex(), "\\phi+\\varphi");
+}
