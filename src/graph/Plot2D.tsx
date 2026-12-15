@@ -7,12 +7,12 @@ import { disableExpressionShaders, refineKeyPoints, sampleKeyPointGeometry, useS
 import { resolveKeyPoints } from "../engine/key-points";
 import { sliderDisplay } from "../state/sliders";
 import { useGraph } from "../state/store";
-import { DEFAULT_SLIDER, PROJECTOR_SCALE, type ExpressionRow, type TableRow, type View2D } from "../state/model";
+import { containAspect, DEFAULT_VIEW, DEFAULT_SLIDER, PROJECTOR_SCALE, type ExpressionRow, type TableRow, type View2D } from "../state/model";
 import { onThemeChange, rgb, themeVar } from "./colors";
 import { Renderer2D } from "./renderers/2d";
 import type { Transform } from "./layer-types";
 import { build2D, type Built2D } from "./layers";
-import { axisTicks, defaultView, logAxes, realPoint, realValue, squareUnits, anyLog, viewValue, type LogAxes } from "./log-axes";
+import { axisTicks, defaultView, logAxes, realPoint, realValue, squareUnits, viewValue, type LogAxes } from "./log-axes";
 import { isNumber, pointParts, roundTo, sliderParts } from "./points";
 import { CurveIndex } from "./curve-index";
 import { registerPlot } from "./exporter";
@@ -335,14 +335,14 @@ export function Plot2D() {
       const s = useGraph.getState();
       s.setGraphSize(width, height);
       if (squareUnits(s.settings) && width && height) {
-        // Preserve the horizontal window when the canvas first appears, then keep px/unit on resize.
+        // Fit saved bounds in full. Only a fresh graph starts with a fixed horizontal span.
         const v = s.view;
         const next = prev.width
           ? (() => {
               const ppu = prev.width / (v.xMax - v.xMin), cx = v.xMin + (v.xMax - v.xMin) / 2, cy = v.yMin + (v.yMax - v.yMin) / 2;
               return { xMin: cx - width / ppu / 2, xMax: cx + width / ppu / 2, yMin: cy - height / ppu / 2, yMax: cy + height / ppu / 2 };
             })()
-          : fitAspect(v, width, height);
+          : (v === DEFAULT_VIEW ? fitAspect : containAspect)(v, width, height);
         s.setLayoutView(next);
       }
       schedule();
@@ -425,9 +425,9 @@ export function Plot2D() {
     void resolveKeyPoints({ graphs: b.graphs, mine, others: ids.filter(id => !mine.includes(id)), bounds: box,
       sample: () => sampleKeyPointGeometry(key, mine, box, controller.signal, log),
       refine: queries => refineInView(key, queries, log, controller.signal),
-      // Intercepts are where a value is 0, which a log axis cannot show; turning points and
-      // crossings are the same in any scale.
-      publish: points => setKeyPoints(log.x || log.y ? points.filter(p => !p.kind.endsWith("intercept")) : points),
+      // An x-intercept needs y=0, and a y-intercept needs x=0.
+      publish: points => setKeyPoints(points.filter(p =>
+        !(log.y && p.kind === "x-intercept") && !(log.x && p.kind === "y-intercept"))),
       cancelled: () => controller.signal.aborted,
       yield: () => new Promise(resolve => requestAnimationFrame(() => resolve())),
     }).catch(() => {});
@@ -747,10 +747,25 @@ export function Plot2D() {
     const data = new Set(rows.flatMap((r) => r.kind === "table" ? [r.id] : r.kind === "expression" && r.regression?.residualsRow ? [r.regression.residualsRow] : []));
     const own = b.pick.points.filter((p) => data.has(p.owner)), pts = (own.length ? own : b.pick.points).map((p) => p.p)
       // Points a log axis cannot show are parked far off screen (OFF_AXIS in the engine).
-      .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y) && (!anyLog(settings) || (p.x > -1e5 && p.y > -1e5)));
+      .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y) && (!settings.xLog || p.x > -1e5) && (!settings.yLog || p.y > -1e5));
+    // Standalone points outside the sampled viewport are culled by the
+    // renderer. Include their evaluated coordinates when fitting the graph.
+    const scene = useScene.getState().result;
+    if (!own.length && scene) {
+      for (const [id, graph] of b.graphs) {
+        if (scene.doc.styles.get(id)?.hidden || graph.points.length) continue;
+        const value = scene.rows.get(id)?.value;
+        if (value?.type !== "point" || !Array.isArray(value.value)) continue;
+        const x = viewValue(!!settings.xLog, value.value[0]), y = viewValue(!!settings.yLog, value.value[1]);
+        if (Number.isFinite(x) && Number.isFinite(y)) pts.push({ x, y });
+      }
+    }
     if (!pts.length) return;
-    const lo = { x: Math.min(...pts.map((p) => p.x)), y: Math.min(...pts.map((p) => p.y)) };
-    const hi = { x: Math.max(...pts.map((p) => p.x)), y: Math.max(...pts.map((p) => p.y)) };
+    const lo = { x: Infinity, y: Infinity }, hi = { x: -Infinity, y: -Infinity };
+    for (const p of pts) {
+      lo.x = Math.min(lo.x, p.x); lo.y = Math.min(lo.y, p.y);
+      hi.x = Math.max(hi.x, p.x); hi.y = Math.max(hi.y, p.y);
+    }
     // A single point or a flat run of points still needs a window to land in.
     const padX = (hi.x - lo.x || Math.abs(lo.x) || 1) * 0.1, padY = (hi.y - lo.y || Math.abs(lo.y) || 1) * 0.1;
     const view = { xMin: lo.x - padX, xMax: hi.x + padX, yMin: lo.y - padY, yMax: hi.y + padY };

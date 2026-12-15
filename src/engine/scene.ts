@@ -405,7 +405,7 @@ async function run() {
     const latest = useGraph.getState();
     if (latest.rows !== rows || latest.settings.angleMode !== settings.angleMode || latest.settings.complex !== settings.complex
       || !latest.settings.xLog !== !settings.xLog || !latest.settings.yLog !== !settings.yLog
-      || latest.mode !== mode || (mode === "2d" ? needsSampling(latest.view, bounds)
+      || latest.mode !== mode || (mode === "2d" ? latest.view !== view && needsSampling(latest.view, bounds)
         : cubeNeedsSample({ half: sh, live: !settledPass }, cubeHalf(latest.camera.zoom), cameraSettled))) dirty = true;
     // Browser cancellation can settle before the queued animation frame. Let
     // that frame start the next generation, rather than calculating it twice.

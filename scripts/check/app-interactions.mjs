@@ -59,6 +59,33 @@ try {
   await page.waitForSelector('[data-math-editor]');
   await connect();
 
+  await check('slider keyboard steps stay relative to a fractional minimum', async () => {
+    await fixture([a({ latex: 'a=0.5', slider: { min: 0.5, max: 5, step: 1 } })]);
+    const slider = page.getByRole('slider', { name: 'Slider a' });
+    await slider.focus();
+    for (const [key, value] of [['ArrowRight', 1.5], ['ArrowRight', 2.5], ['ArrowLeft', 1.5], ['Home', 0.5]]) {
+      await page.keyboard.press(key);
+      assert.equal(await slider.getAttribute('aria-valuenow'), String(value));
+    }
+  });
+  await check('a drop over the plot leaves the expression in its folder', async () => {
+    await fixture([{ id: 'f', kind: 'folder', title: 'F', collapsed: false, hidden: false },
+      a({ folder: 'f' }), { id: 'b', latex: 'y=x' }]);
+    const from = await page.locator('[data-row="a"] .expression-gutter').boundingBox();
+    await page.mouse.move(from.x + from.width / 2, from.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(900, 600, { steps: 10 });
+    await page.mouse.up();
+    assert.deepEqual((await state()).rows.map(r => [r.id, r.folder]), [['f', undefined], ['a', 'f'], ['b', undefined]]);
+  });
+  await check('Zoom fit includes offscreen negative y coordinates on a log x graph', async () => {
+    await fixture([{ id: 'low', latex: '(1,-200000)' }, { id: 'high', latex: '(10,2)' }]);
+    await page.evaluate(() => window.__audit.useGraph.getState().setSettings({ xLog: true }));
+    await page.waitForFunction(() => window.__audit.useScene.getState().result?.rows.get('high')?.graph?.points[0]?.x === 1);
+    await page.getByRole('button', { name: 'Zoom fit', exact: true }).click();
+    const { view } = await state();
+    assert.ok(view.yMin <= -200000 && view.yMax >= 2 && view.xMin <= 0 && view.xMax >= 1);
+  });
   await check('step label is fixed; only the numeric step is edited and can be undone', async () => {
     await fixture([a()]);
     await page.getByRole('button', { name: 'Slider step', exact: true }).click();

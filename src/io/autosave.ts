@@ -7,22 +7,23 @@ const KEY = "locus:autosave:v1";
 /** Restore this tab's graph after a reload, if any. Runs before the first render.
  *  Each tab keeps its own graph in sessionStorage, so tabs never overwrite each other. */
 export function restore() {
-  let saved: unknown = null;
-  try { saved = JSON.parse(sessionStorage.getItem(KEY) ?? takeLegacy() ?? "null"); } catch { return; }
-  // A save with a sound document but an unrestorable viewport recovers its rows and
-  // title with default bounds, instead of dropping the graph for one bad field.
-  const parsed = readSavedGraph(saved);
-  if (parsed) applySavedGraph(parsed);
-}
-
-/** Earlier builds kept one graph shared by every tab in localStorage. The first tab
- *  to open after the update adopts it, and the shared copy is removed. */
-function takeLegacy() {
+  let legacy: string | null = null;
+  let saved: unknown;
   try {
-    const legacy = localStorage.getItem(KEY);
-    localStorage.removeItem(KEY);
-    return legacy;
-  } catch { return null; }
+    const raw = sessionStorage.getItem(KEY) ?? (legacy = localStorage.getItem(KEY));
+    saved = JSON.parse(raw ?? "null");
+  } catch { return; }
+  const parsed = readSavedGraph(saved);
+  if (!parsed) return;
+  applySavedGraph(parsed);
+  // Restore runs before autosave subscribes. Transfer the shared copy now,
+  // even if the user reloads without editing. Keep it if the write fails.
+  if (legacy !== null) {
+    try {
+      sessionStorage.setItem(KEY, legacy);
+      if (localStorage.getItem(KEY) === legacy) localStorage.removeItem(KEY);
+    } catch { /* the original copy is still available */ }
+  }
 }
 
 /** A sound document, or the rows and title of a damaged one with default bounds. */

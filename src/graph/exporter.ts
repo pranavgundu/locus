@@ -286,6 +286,7 @@ export async function exportSVG(): Promise<string | null> {
       }
     }
   }
+  const foregroundImages = embed(true);
   const labels = plot.labels?.() ?? [];
   for (const label of labels) {
     const { size, x, y, dx, dy, angle } = pointLabelLayout(label.row);
@@ -294,7 +295,6 @@ export async function exportSVG(): Promise<string | null> {
     const halo = label.row.labelNoOutline ? "" : ` stroke="${v("--graph")}" stroke-width="4" paint-order="stroke" stroke-linejoin="round"`;
     out.push(`<text x="${px + dx}" y="${py + (y + 0.5) * 1.2 * size + dy}" font-size="${size}" fill="${v("--text")}" text-anchor="${anchor}" transform="rotate(${(angle * 180 / Math.PI).toFixed(4)} ${px} ${py})"${halo}>${xml(label.text)}</text>`);
   }
-  const foregroundImages = embed(true);
   out.push(`</g></svg>`);
   const missing = (await backgroundImages) + (await foregroundImages);
   download(new Blob([out.join("\n")], { type: "image/svg+xml" }), name);

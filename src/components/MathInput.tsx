@@ -54,9 +54,6 @@ const NO_HISTORY = -1e9;
 const LETTER = /^[a-z]$/i;
 const MODIFIER = /^(Shift|Control|Alt|Meta|CapsLock|AltGraph|Dead|Process|Unidentified)$/;
 
-/** The tails of `UNDERSCORED_FUNCTIONS`, checked in insertion order. */
-const UNDERSCORED_TAILS = Object.values(UNDERSCORED_FUNCTIONS).flat();
-
 /** The editor (`crates/mathfield`, `src/mathfield`) owns rendering, caret,
  *  selection, clipboard, and IME. */
 export function MathInput(props: Props) {
@@ -69,6 +66,7 @@ export function MathInput(props: Props) {
   const suspended = useRef(false);
   /** Letters buffered between a function-name `_` and its finished subscript. */
   const pending = useRef<string | null>(null);
+  const tails = useRef<string[]>([]);
   /** The run of letters typed since the last other key, for template names. */
   const word = useRef("");
   /** `#` and the digits typed after it, toward a `#24` matrix shortcut. */
@@ -126,7 +124,11 @@ export function MathInput(props: Props) {
     const field = fieldRef.current;
     const buffered = pending.current;
     pending.current = null;
-    if (!field || !buffered) return;
+    if (!field || buffered === null) return;
+    if (!buffered) {
+      field.typedText("_");
+      return;
+    }
     field.write(`_{${buffered}}`);
     if (reenter) field.keystroke("Left");
     editedRef.current();
@@ -140,15 +142,15 @@ export function MathInput(props: Props) {
         // Case is kept as typed; only the comparison with the known tails ignores it.
         const next = pending.current + text;
         const folded = next.toLowerCase();
-        const isPrefix = UNDERSCORED_TAILS.some((tail) => tail.startsWith(folded));
-        if (isPrefix && !UNDERSCORED_TAILS.includes(folded)) {
+        const isPrefix = tails.current.some((tail) => tail.startsWith(folded));
+        if (isPrefix && !tails.current.includes(folded)) {
           pending.current = next;
           return;
         }
         // Either a finished name or a subscript of the user's own; the
         // finished-name case ends outside the subscript, the diverged case
         // re-enters it so typing can continue there.
-        const finished = UNDERSCORED_TAILS.includes(folded);
+        const finished = tails.current.includes(folded);
         pending.current = finished ? folded : next;
         flushPending(!finished);
         return;
@@ -157,6 +159,7 @@ export function MathInput(props: Props) {
     } else if (text === "_") {
       const head = /([a-zA-Z]+)\}?$/.exec(field.latexAroundCaret().before)?.[1];
       if (head && UNDERSCORED_FUNCTIONS[head]) {
+        tails.current = UNDERSCORED_FUNCTIONS[head];
         pending.current = "";
         return;
       }
@@ -268,6 +271,11 @@ export function MathInput(props: Props) {
             else undo();
             return true;
           }
+        }
+        if (event.key === "Backspace" && pending.current !== null) {
+          event.preventDefault();
+          pending.current = pending.current === "" ? null : pending.current.slice(0, -1);
+          return true;
         }
         // Letters reach `overrideTypedText` right after their keydown, so only
         // non-letter keys (navigation, deletion, punctuation) flush the buffer.

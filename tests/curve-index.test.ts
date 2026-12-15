@@ -33,3 +33,11 @@ test("short segments, invalid points, and distant queries do not produce false h
   expect(index.nearest({ x: 9.9, y: 9.9 }, 100, 100, 5)?.d).toBe(0);
   expect(index.nearest({ x: 1000, y: 1000 }, 100, 100, 5)).toBeNull();
 });
+
+test("dense periodic families project to the closest line on either axis", () => {
+  for (const axis of ["x", "y"] as const) {
+    const index = new CurveIndex([{ id: "g", owner: "row", paths: [], periodic: { axis, offset: 0.001, spacing: 0.01 } }], bounds);
+    const p = { x: -0.018, y: 0.022 };
+    expect(index.nearest(p, 100, 100, 2)?.p[axis]).toBeCloseTo(p[axis] - 0.001, 10);
+  }
+});

@@ -443,12 +443,10 @@ impl Parser {
             }
             let rhs = self.expr(prec + if right { 0 } else { 1 }, depth + 1)?;
             if prec == 3 {
-                let (mut operands, mut operators) = match lhs {
-                    Expr::CompareChain(values, ops) => (values, ops),
-                    other => (vec![other], Vec::new()),
-                };
-                operators.push(op);
-                operands.push(rhs);
+                // This loop consumes the entire chain. A chain already on the
+                // left came from a grouped expression and is a single operand.
+                let mut operands = vec![lhs, rhs];
+                let mut operators = vec![op];
                 while is_comparison(self.peek()) {
                     let next = self.take();
                     operators.push(next);

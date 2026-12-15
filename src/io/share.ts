@@ -53,6 +53,7 @@ export async function shareFragment(): Promise<{ fragment: string; omitted?: num
   const omitted = stripped.removed;
   if (!(stripped.graph as { rows?: unknown[] }).rows?.length) return { error: "This graph holds only pictures from the web, which links leave out. Save it as a file instead." };
   const json = new TextEncoder().encode(JSON.stringify(stripped.graph));
+  if (json.byteLength > MAX_JSON_BYTES) return { error: "This graph is too large to share as a link. Save it as a file instead." };
   let fragment: string;
   if (canCompress()) fragment = `${PARAM}=1.${bytesToBase64Url(await pump(json, new CompressionStream("deflate-raw"), MAX_JSON_BYTES))}`;
   else fragment = `${PARAM}=0.${bytesToBase64Url(json)}`;

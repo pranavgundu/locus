@@ -14,7 +14,6 @@ import { useGraph } from "./state/store";
 import { cubeHalf, useScene } from "./engine/scene";
 import { buildDocument } from "./engine/document";
 import { needsSampling } from "./engine/viewport";
-import { containAspect } from "./state/model";
 import { warmEngine } from "./engine/backend";
 import "./index.css";
 
@@ -65,23 +64,8 @@ function openExampleFromAddress() {
   history.replaceState(history.state, "", `${location.pathname}${rest ? `?${rest}` : ""}${location.hash}`);
   // The example catalogue loads only when an address asks for one.
   void import("./guide/examples").then(({ exampleById, exampleDocument }) => {
-  const example = exampleById(id);
-  if (!example) return;
-  const doc = exampleDocument(example);
-  useGraph.getState().load(doc);
-  // `load` keeps all of a square-unit view in sight, but the graph has no size yet at startup,
-  // and on first layout the plot keeps only the horizontal range. Fit the example's whole box
-  // once that layout is done.
-  const view = doc.view;
-  if (!view || doc.mode !== "2d" || !doc.settings.lockAspect || useGraph.getState().graphSize.width) return;
-  const stop = useGraph.subscribe((s, prev) => {
-    if (!s.graphSize.width || s.graphSize === prev.graphSize) return;
-    stop();
-    queueMicrotask(() => {
-      const { width, height } = useGraph.getState().graphSize;
-      useGraph.getState().setLayoutView(containAspect(view, width, height));
-    });
-  });
+    const example = exampleById(id);
+    if (example) useGraph.getState().load(exampleDocument(example));
   });
 }
 const fontsReady = Promise.allSettled(fonts);

@@ -8,7 +8,7 @@ import type { Layer } from "./layer-types";
 
 /** Geometry the pointer can find: traced curves and draggable points, by owning list row. */
 export type Pickable = {
-  curves: { id: string; owner: string; paths: Pt[][] }[];
+  curves: { id: string; owner: string; paths: Pt[][]; periodic?: NonNullable<GraphOutput["periodic_lines"]>[number] }[];
   /** `index` is the point's position within its graph, which maps a table point back to its data row. */
   points: { id: string; owner: string; p: Pt; index: number; visibleMark: boolean }[];
   /** Shader-drawn implicit curves. Their preview contours are far too coarse to
@@ -155,12 +155,14 @@ export function build2D(result: SceneResult, rows: Row[], scale = 1): Built2D {
       line([[...ring, ring[0]]]);
     });
     for (const fam of g.periodic_lines ?? []) {
+      if (style.hideLines) break;
       const lo = fam.axis === "x" ? b.x_min : b.y_min, hi = fam.axis === "x" ? b.x_max : b.y_max;
       const first = Math.ceil((lo - fam.offset) / fam.spacing), last = Math.floor((hi - fam.offset) / fam.spacing);
       if (!(fam.spacing > 0) || !Number.isFinite(fam.spacing) || !Number.isFinite(fam.offset)) continue;
       if (last - first > 400 || !Number.isSafeInteger(first) || !Number.isSafeInteger(last)) {
         // The family is exact and global. Draw its pattern analytically;
         // enumerating it either drops dense graphs or stalls at huge indices.
+        pick.curves.push({ id, owner: style.owner, paths: [], periodic: fam });
         layers.push({ id, kind: "periodic", ...fam, color, alpha: a, width: w, dash: style.lineStyle });
         continue;
       }

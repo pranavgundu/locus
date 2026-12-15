@@ -64,7 +64,13 @@ export function ExpressionList() {
       const allRows = useGraph.getState().rows;
       // What moves: the dragged rows and everything inside the dragged folders.
       const moving = subtreeIds(allRows, d.ids);
-      const over = (document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-row]") as HTMLElement | null);
+      const hit = document.elementFromPoint(e.clientX, e.clientY);
+      if (!hit || !list.current?.contains(hit)) {
+        dropRef.current = null;
+        setDrop(null);
+        return;
+      }
+      const over = hit.closest<HTMLElement>("[data-row]");
       const overRow = over && allRows.find((r) => r.id === over.dataset.row);
       if (overRow?.kind === "folder" && !moving.has(overRow.id)) {
         // Dropping anywhere on a folder header moves the rows into that folder; folders nest.
@@ -91,7 +97,9 @@ export function ExpressionList() {
       if (!d || d.pointerId !== e.pointerId) return;
       clear();
       setDrop(null);
-      if (e.type === "pointerup" && d.active && target) useGraph.getState().moveRows(d.ids, target.before, target.folder);
+      if (e.type === "pointerup" && d.active && target && list.current?.contains(document.elementFromPoint(e.clientX, e.clientY))) {
+        useGraph.getState().moveRows(d.ids, target.before, target.folder);
+      }
     };
     addEventListener("pointermove", move);
     addEventListener("pointerup", finish);

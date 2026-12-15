@@ -411,7 +411,7 @@ export class MathField {
     if (e.key === "Tab") {
       // Tab steps to the next blank, then out of the slot; at the top level the page keeps it.
       const field = this.field;
-      if (field.nextBlank() || field.exitSlot()) {
+      if (e.shiftKey ? field.previousBlank() : field.nextBlank() || field.exitSlot()) {
         e.preventDefault();
         this.render();
       }

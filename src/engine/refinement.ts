@@ -1,4 +1,4 @@
-import type { GraphOutput, Pt, SceneRow, Triangle } from "../lib/types";
+import type { GraphOutput, Pt, SceneRow, Triangle, VertexColor } from "../lib/types";
 import type { Bounds } from "./viewport";
 import { mixColor } from "./vertex-colors";
 import { refinementConcurrency, workerLimit } from "./backend/scheduling";
@@ -45,9 +45,23 @@ export function clipPaths(paths: Pt[][], b: Bounds): Pt[][] {
   return out;
 }
 
-function clipMesh(mesh: Triangle[], b: Bounds): Triangle[] {
+type Mesh = Pick<GraphOutput, "inequality_mesh" | "inequality_mesh_colors">;
+const noColor: VertexColor = [-1, 0, 0];
+
+export function mergeMeshes(parts: Mesh[]): Mesh {
+  return {
+    inequality_mesh: parts.flatMap(p => p.inequality_mesh),
+    inequality_mesh_colors: parts.some(p => p.inequality_mesh_colors?.length)
+      ? parts.flatMap(p => p.inequality_mesh_colors?.length === p.inequality_mesh.length
+        ? p.inequality_mesh_colors : p.inequality_mesh.map((_, i) => p.inequality_mesh_colors?.[i] ?? noColor))
+      : undefined,
+  };
+}
+
+function clipMesh({ inequality_mesh: mesh, inequality_mesh_colors: colors }: Mesh, b: Bounds): Mesh {
+  const clipped = colors?.length ? [] as VertexColor[] : undefined;
   const result: Triangle[] = [];
-  for (const triangle of mesh) {
+  for (const [index, triangle] of mesh.entries()) {
     let polygon: Pt[] = triangle;
     for (const [axis, edge, sign] of [["x", b.x_min, 1], ["x", b.x_max, -1], ["y", b.y_min, 1], ["y", b.y_max, -1]] as const) {
       const next: Pt[] = [];
@@ -62,9 +76,12 @@ function clipMesh(mesh: Triangle[], b: Bounds): Triangle[] {
       }
       polygon = next;
     }
-    for (let i = 1; i + 1 < polygon.length; i++) result.push([polygon[0], polygon[i], polygon[i + 1]]);
+    for (let i = 1; i + 1 < polygon.length; i++) {
+      result.push([polygon[0], polygon[i], polygon[i + 1]]);
+      clipped?.push(colors?.[index] ?? noColor);
+    }
   }
-  return result;
+  return { inequality_mesh: result, inequality_mesh_colors: clipped };
 }
 
 export function clipGraph(g: GraphOutput, b: Bounds): GraphOutput {
@@ -77,7 +94,7 @@ export function clipGraph(g: GraphOutput, b: Bounds): GraphOutput {
 function clipGraphUntimed(g: GraphOutput, b: Bounds): GraphOutput {
   return { ...g, segments: clipPaths(g.segments, b), contours: clipPaths(g.contours, b),
     styled_contours: g.styled_contours.flatMap(c => clipPaths([c.points], b).map(points => ({ ...c, points }))),
-    inequality_mesh: clipMesh(g.inequality_mesh, b) };
+    ...clipMesh(g, b) };
 }
 
 type PlanKind = { type: string; items?: PlanKind[] };
@@ -103,7 +120,7 @@ export function needsRefinement(graph: GraphOutput): boolean {
  * concatenation of their children so a finished tile only re-merges its own path. */
 type Node = {
   bounds: Bounds; parent: Node | null; graph?: GraphOutput; kids?: Node[];
-  merged?: { segments: Pt[][]; contours: Pt[][]; styled: GraphOutput["styled_contours"]; mesh: Triangle[]; partial: boolean };
+  merged?: { segments: Pt[][]; contours: Pt[][]; styled: GraphOutput["styled_contours"]; mesh: Mesh; partial: boolean };
 };
 
 function nodeMerge(n: Node): NonNullable<Node["merged"]> {
@@ -117,14 +134,14 @@ function nodeMerge(n: Node): NonNullable<Node["merged"]> {
 function nodeMergeUntimed(n: Node): NonNullable<Node["merged"]> {
   if (!n.kids) {
     const g = n.graph!;
-    return n.merged = { segments: g.segments, contours: g.contours, styled: g.styled_contours, mesh: g.inequality_mesh, partial: g.quality === "partial" };
+    return n.merged = { segments: g.segments, contours: g.contours, styled: g.styled_contours, mesh: g, partial: g.quality === "partial" };
   }
   const parts = n.kids.map(k => k.merged ?? nodeMergeUntimed(k));
   return n.merged = {
     segments: ([] as Pt[][]).concat(...parts.map(p => p.segments)),
     contours: ([] as Pt[][]).concat(...parts.map(p => p.contours)),
     styled: ([] as GraphOutput["styled_contours"]).concat(...parts.map(p => p.styled)),
-    mesh: ([] as Triangle[]).concat(...parts.map(p => p.mesh)),
+    mesh: mergeMeshes(parts.map(p => p.mesh)),
     partial: parts.some(p => p.partial),
   };
 }
@@ -239,7 +256,7 @@ export async function refineScene(args: {
     for (const g of dirty) {
       const m = nodeMerge(g.root);
       rows.set(g.row.id, { ...g.row, graph: { ...g.base, quality: m.partial ? "partial" : "complete",
-        segments: m.segments, contours: m.contours, styled_contours: m.styled, inequality_mesh: m.mesh } });
+        segments: m.segments, contours: m.contours, styled_contours: m.styled, inequality_mesh: m.mesh.inequality_mesh, inequality_mesh_colors: m.mesh.inequality_mesh_colors } });
     }
     dirty.clear();
     publish(new Map(rows));

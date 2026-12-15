@@ -1,3 +1,4 @@
+import { postNotice } from "../lib/notice";
 import { replacingDocument, useGraph } from "../state/store";
 import { applySavedGraph, readSavedGraph } from "./autosave";
 import type { SavedGraph } from "./saved-graph";
@@ -19,7 +20,13 @@ export function serializeGraph(pretty = true): string {
 
 /** Download the current graph, with its rows, settings and view, as a file. */
 export function saveGraphFile() {
-  const url = URL.createObjectURL(new Blob([serializeGraph()], { type: "application/json" }));
+  let file = new Blob([serializeGraph()], { type: "application/json" });
+  if (file.size > MAX_BYTES) file = new Blob([serializeGraph(false)], { type: "application/json" });
+  if (file.size > MAX_BYTES) {
+    postNotice("Graph exceeds the 32 MiB file limit. Remove large images or split the graph before saving.");
+    return;
+  }
+  const url = URL.createObjectURL(file);
   const link = Object.assign(document.createElement("a"), { href: url, download: fileName(useGraph.getState().title) });
   document.body.appendChild(link);
   link.click();

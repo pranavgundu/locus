@@ -390,7 +390,7 @@ pub fn histogram(data: &[f64], bins: usize) -> StatsResult<Vec<HistogramBin>> {
                 min * (1.0 - (i + 1) as f64 / bins as f64) + max * ((i + 1) as f64 / bins as f64)
             },
             count: counts[i],
-            density: counts[i] as f64 / (data.len() as f64 * width),
+            density: (counts[i] as f64 / data.len() as f64) / width,
         })
         .collect();
     if result.iter().any(|b| !b.density.is_finite()) {

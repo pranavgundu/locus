@@ -1,6 +1,6 @@
 import type { GraphOutput, Pt, SceneRow } from "../lib/types";
 import type { Bounds } from "./viewport";
-import { clipGraph } from "./refinement";
+import { clipGraph, mergeMeshes } from "./refinement";
 
 /** World-aligned tiles at half-octave zoom levels, used for interim frames while panning.
  * A tile (level, i, j) covers [i*T, (i+1)*T] x [j*T, (j+1)*T] with T = 2^(level/2), so the
@@ -122,7 +122,7 @@ export function composeRows(perTile: SceneRow[][], eps: number): Map<string, Sce
     const parts = perTile.map(rows => rows.find(r => r.id === row.id)?.graph).filter((x): x is GraphOutput => !!x);
     out.set(row.id, { ...row, graph: { ...g,
       segments: mergePaths(parts.flatMap(p => p.segments), eps), contours: mergePaths(parts.flatMap(p => p.contours), eps),
-      styled_contours: parts.flatMap(p => p.styled_contours), inequality_mesh: parts.flatMap(p => p.inequality_mesh),
+      styled_contours: parts.flatMap(p => p.styled_contours), ...mergeMeshes(parts),
       quality: parts.some(p => p.quality === "partial") ? "partial" : g.quality } });
   }
   return out;

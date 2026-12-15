@@ -74,7 +74,7 @@ function Calculator() {
   };
 
   useEffect(() => startSceneSync(), []);
-  useShortcuts();
+  useShortcuts(setTray);
   useSliderPlayback();
   useTicker();
 
@@ -151,7 +151,7 @@ function Calculator() {
 
 /** App-wide shortcuts (src/lib/shortcuts.ts). They are caught before any editor sees the key, so
  *  undo and redo, for one, run the app's single history rather than the editor's own. */
-function useShortcuts() {
+function useShortcuts(setTray: React.Dispatch<React.SetStateAction<TraySize>>) {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing) return;
@@ -169,13 +169,16 @@ function useShortcuts() {
       const typing = target?.closest("input, textarea, select, [contenteditable], .math-input");
       if (typing && !shortcut.whileTyping) return;
       // An action that does not apply here (Delete with nothing selected) leaves the key alone.
+      if (shortcut.id === "list" || shortcut.id.startsWith("add-")) {
+        setTray(size => size === "collapsed" ? "split" : size);
+      }
       if (!runShortcut(shortcut.id)) return;
       e.preventDefault();
       e.stopPropagation();
     };
     window.addEventListener("keydown", down, true);
     return () => window.removeEventListener("keydown", down, true);
-  }, []);
+  }, [setTray]);
 }
 
 /** A playing ticker runs its action on each display frame, but no sooner than its interval

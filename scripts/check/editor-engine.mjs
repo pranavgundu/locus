@@ -203,6 +203,26 @@ try {
     check(`editor action ${label} survives the engine`, source.length > 0 && !row.error && (section !== "Greek" || row.value?.value === 3), { source, row });
   }
 
+  await fresh();
+  await type("speed_2");
+  check("digits survive a function prefix underscore", (await latex()).endsWith("_{2}"), await latex());
+  await fresh();
+  await type("speed_");
+  await page.keyboard.press("Backspace");
+  check("backspace cancels a pending underscore", (await latex()) === "\\operatorname{speed}", await latex());
+
+  await fresh();
+  await field.click();
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "(cos(t),sin(t)) for 0<=t<=2*pi");
+    document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  const pasted = await latex();
+  const curve = call({ operation: "scene", latex: true, viewport: { x_min: -2, x_max: 2, y_min: -2, y_max: 2 },
+    document: { expressions: [{ id: "pasted", source: pasted }] } }).rows[0];
+  check("plain paste preserves a parametric domain", !curve.error && curve.graph?.segments.length > 0, pasted);
+
   console.log("editor: TeX spacing preserves parametric domains");
   for (const spacing of [",", ";", ":", "!"]) {
     await fresh();

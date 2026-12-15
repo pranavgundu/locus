@@ -1,7 +1,7 @@
 import { evaluateExpression } from "../lib/expr";
 import { SLIDER_SWEEP_SECONDS } from "../state/slider-playback";
 import { evaluateNumericInput } from "../engine/numeric-input";
-import { imageSource } from "./saved-graph";
+import { imageSource, MAX_SIZE } from "./saved-graph";
 import { DEFAULT_CAMERA, DEFAULT_SETTINGS, DEFAULT_SLIDER, LABEL_ANCHORS, isAxisArrowMode, POINT_SHAPES, expression, newId, validView, type Color, type ExpressionRow, type GraphSettings, type LabelAnchor, type Camera3D, type PlayMode, type PointShape, type Row, type View2D } from "../state/model";
 
 /** Desmos' default palette, mapped to the nearest ink. */
@@ -35,7 +35,7 @@ function desmosStyle(item: Record<string, unknown>, slider: boolean): Partial<Ex
   if (shape !== "point" && POINT_SHAPES.includes(shape as PointShape)) out.pointStyle = shape as PointShape;
   // Desmos sizes points by diameter.
   const size = n(item.pointSize, NaN);
-  if (size > 0) out.pointSize = size / 2;
+  if (size > 0) out.pointSize = Math.min(MAX_SIZE, size / 2);
   if (item.points === false) out.hidePoints = true;
   if (item.lines === true) out.connectPoints = true;
   const fill = n(item.fillOpacity, NaN);
@@ -54,7 +54,7 @@ function desmosStyle(item: Record<string, unknown>, slider: boolean): Partial<Ex
     // An empty Desmos label shows the coordinates.
     out.label = typeof item.label === "string" && item.label.trim() ? item.label : "({x}, {y})";
     const labelSize = LABEL_SIZES[String(item.labelSize)] ?? n(item.labelSize, NaN);
-    if (labelSize > 0 && labelSize !== 1) out.labelSize = labelSize;
+    if (labelSize > 0 && labelSize !== 1) out.labelSize = Math.min(MAX_SIZE, labelSize);
     const anchor = String(item.labelOrientation ?? "").toLowerCase().replace(/_?auto_?/, "").replace("_", "-");
     if (anchor !== "above-right" && LABEL_ANCHORS.includes(anchor as (typeof LABEL_ANCHORS)[number])) out.labelAnchor = anchor as LabelAnchor;
     const angle = n(item.labelAngle, 0);
@@ -177,7 +177,7 @@ export function fromDesmos(state: unknown, title = "Imported graph", evaluatedBo
       rows.push({
         id: newId(), kind: "expression", latex, folder,
         color: color(item.color), hidden: !!item.hidden,
-        lineStyle: style(item.lineStyle), lineWidth: Math.max(0.1, n(item.lineWidth, 2.5)), opacity: Math.min(1, Math.max(0, n(item.lineOpacity, 1))),
+        lineStyle: style(item.lineStyle), lineWidth: Math.min(MAX_SIZE, Math.max(0.1, n(item.lineWidth, 2.5))), opacity: Math.min(1, Math.max(0, n(item.lineOpacity, 1))),
         slider: bounds ? { min: validRange ? min : DEFAULT_SLIDER.min, max: validRange ? max : DEFAULT_SLIDER.max, step: Math.max(0, bound(bounds.step, 0)) } : undefined,
         domain: domain ? { min: String(domain.min ?? "0") || "0", max: String(domain.max ?? "1") || "1" } : undefined,
         ...desmosStyle(item, !!bounds || record(item.slider)),

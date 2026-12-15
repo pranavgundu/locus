@@ -17,7 +17,7 @@ const BOOL_KEYS = ["grid", "minorGrid", "axisNumbers", "arrows", "xAxisNumbers",
   "translucent", "noLighting", "noRotation", "noZoom", "noAxes3d", "noAxisNames"] as const;
 const unit = (v: unknown): v is number => finite(v) && v >= 0 && v <= 1;
 /** Largest line width, point size or label size (pixels) a saved graph may ask for; more only hangs the renderer. */
-const MAX_SIZE = 100;
+export const MAX_SIZE = 100;
 const TEXT_KEYS = ["xLabel", "yLabel", "xTickStep", "yTickStep"] as const;
 
 /** The settings of a document that may still be recovered, with every field defaulted. */

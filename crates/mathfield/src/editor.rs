@@ -152,8 +152,13 @@ impl Editor {
 
     /// Replace the selection (if any) with LaTeX.
     pub fn paste(&mut self, source: &str) {
-        self.delete_selection();
-        self.write(source);
+        // Plain text uses whitespace to separate words such as "for" and
+        // "with". LaTeX instead uses explicit space commands.
+        if !source.contains('\\') && source.contains(char::is_whitespace) {
+            self.write(&source.split_whitespace().collect::<Vec<_>>().join("\\ "));
+        } else {
+            self.write(source);
+        }
     }
 
     // ---- typing ----
@@ -985,17 +990,31 @@ impl Editor {
     /// Jump to the next empty slot after the caret in reading order (an integral's lower
     /// limit before its upper), so a template fills in with one key. False if none.
     pub fn move_to_next_blank(&mut self) -> bool {
+        self.move_to_blank(false)
+    }
+
+    pub fn move_to_previous_blank(&mut self) -> bool {
+        self.move_to_blank(true)
+    }
+
+    fn move_to_blank(&mut self, backward: bool) -> bool {
         let rows = self.rows_in_order();
-        let Some(current) = rows.iter().position(|p| *p == self.cursor.path) else {
-            return false;
-        };
-        for path in &rows[current + 1..] {
-            if row_at(&self.root, path).is_some_and(|row| row.is_empty()) {
-                self.cursor = Cursor { path: path.clone(), offset: 0 };
-                self.anchor = None;
-                self.auto_subscript = false;
-                return true;
+        let mut candidates = rows.into_iter().filter(|path| {
+            let mut shared = 0;
+            while shared < path.len() && shared < self.cursor.path.len()
+                && path[shared] == self.cursor.path[shared] {
+                shared += 1;
             }
+            let Some(step) = path.get(shared) else { return false };
+            let before = match self.cursor.path.get(shared) {
+                Some(at) => (step.node, step.slot) < (at.node, at.slot),
+                None => step.node < self.cursor.offset,
+            };
+            before == backward && row_at(&self.root, path).is_some_and(|row| row.is_empty())
+        });
+        let target = if backward { candidates.next_back() } else { candidates.next() };
+        if let Some(path) = target {
+            return self.set_cursor(Cursor { path, offset: 0 });
         }
         false
     }

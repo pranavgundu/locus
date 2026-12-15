@@ -320,9 +320,17 @@ pub fn import_delimited(
         .find(|line| !line.trim().is_empty())
         .unwrap_or("");
     let delimiter = options.delimiter.unwrap_or_else(|| {
-        if first.contains('\t') {
-            '\t'
-        } else if first.contains(';') {
+        let mut quoted = false;
+        let mut semicolon = false;
+        for ch in first.chars() {
+            match ch {
+                '"' => quoted = !quoted,
+                '\t' if !quoted => return '\t',
+                ';' if !quoted => semicolon = true,
+                _ => {}
+            }
+        }
+        if semicolon {
             ';'
         } else {
             ','

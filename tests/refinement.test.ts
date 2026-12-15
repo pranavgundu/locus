@@ -211,3 +211,26 @@ test("settled geometry does not depend on completion order", async () => {
   expect(a.contours).toEqual(c.contours);
   expect(a.contours.length).toBeGreaterThan(16);
 });
+
+test("clipping and merging tiles keep colors aligned with the new triangles", async () => {
+  const tile = { x_min: 0, x_max: 5, y_min: -5, y_max: 5 };
+  const g = graph("complete");
+  g.inequality_mesh = [
+    [{ x: -5, y: 0 }, { x: -4, y: 1 }, { x: -3, y: 0 }],
+    [{ x: -10, y: -10 }, { x: 10, y: -10 }, { x: 0, y: 10 }],
+  ];
+  g.inequality_mesh_colors = [[1, 0, 0], [0, 1, 0]];
+  const clipped = clipGraph(g, tile);
+  expect(clipped.inequality_mesh.length).toBeGreaterThan(1);
+  expect(clipped.inequality_mesh_colors).toEqual(clipped.inequality_mesh.map(() => [0, 1, 0]));
+  let published = false;
+  await refineScene({ prepared, rows: new Map([["g", row(g)]]), bounds, visible: bounds,
+    width: 800, height: 600, cancelled: () => false, sample: async () => ({ rows: [row(g)] }),
+    publish: rows => {
+      const output = rows.get("g")!.graph!;
+      expect(output.inequality_mesh_colors?.length).toBe(output.inequality_mesh.length);
+      published = true;
+    },
+  });
+  expect(published).toBe(true);
+});

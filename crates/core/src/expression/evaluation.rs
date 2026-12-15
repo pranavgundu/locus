@@ -567,7 +567,8 @@ pub(super) fn eval(
             if step == 0.0 {
                 return Err("sequence step cannot be zero".into());
             }
-            let tolerance = step.abs().max(start.abs()).max(end.abs()) * 1e-12;
+            let tolerance = (step.abs().max(start.abs()).max(end.abs()) * 1e-12)
+                .min(step.abs() * 0.25);
             let mut result = Vec::new();
             let mut x = start;
             while if step > 0.0 {
@@ -580,6 +581,9 @@ pub(super) fn eval(
                 }
                 let snapped = if (x - end).abs() <= tolerance { end } else { x };
                 result.push(Value::Number(snapped));
+                if snapped == end {
+                    break;
+                }
                 // start + i*step does not accumulate rounding error.
                 x = start + result.len() as f64 * step;
                 if !x.is_finite() {

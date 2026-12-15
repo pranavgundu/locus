@@ -72,10 +72,15 @@ export const DialogClose = D.Close;
 export function Range({ value, min, max, step, onChange, color = "var(--text)", className, label }: {
   value: number; min: number; max: number; step: number; onChange: (v: number) => void; color?: string; className?: string; label: string;
 }) {
+  // Radix rounds to the precision of step, which can erase a fractional
+  // minimum. Give it step indices and expose the original units to AT.
+  const count = (max - min) / step;
+  const indexed = Number.isFinite(count) && count > 0 && count <= Number.MAX_SAFE_INTEGER;
   return (
-    <S.Root value={[value]} min={min} max={max} step={step} onValueChange={([v]) => onChange(v)} className={cn("locus-range relative flex h-4 w-full touch-none select-none items-center", className)}>
+    <S.Root value={[indexed ? (value - min) / step : value]} min={indexed ? 0 : min} max={indexed ? count : max}
+      step={indexed ? 1 : step} onValueChange={([v]) => onChange(indexed ? min + v * step : v)} className={cn("locus-range relative flex h-4 w-full touch-none select-none items-center", className)}>
       <S.Track className="relative h-px grow bg-rule"><S.Range className="absolute h-full" /></S.Track>
-      <S.Thumb className="block h-[11px] w-[11px] rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent/40" style={{ background: color }} aria-label={label} />
+      <S.Thumb aria-valuemin={min} aria-valuemax={max} aria-valuenow={value} className="block h-[11px] w-[11px] rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent/40" style={{ background: color }} aria-label={label} />
     </S.Root>
   );
 }

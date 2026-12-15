@@ -283,7 +283,11 @@ export function validView(value: unknown): value is View2D {
   const { xMin, xMax, yMin, yMax } = value as Partial<View2D>;
   if (![xMin, xMax, yMin, yMax].every(v => typeof v === "number" && Number.isFinite(v))) return false;
   const xSpan = xMax! - xMin!, ySpan = yMax! - yMin!;
-  return xSpan > 0 && ySpan > 0 && Number.isFinite(xSpan) && Number.isFinite(ySpan);
+  // Sampling extends both ends by a quarter span. The padded window and
+  // its span must still be representable by the engine.
+  const fits = (lo: number, hi: number, span: number) =>
+    span > 0 && Number.isFinite((hi + span / 4) - (lo - span / 4));
+  return fits(xMin!, xMax!, xSpan) && fits(yMin!, yMax!, ySpan);
 }
 export type Camera3D = { azimuth: number; elevation: number; zoom: number };
 

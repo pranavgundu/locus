@@ -148,6 +148,11 @@ impl Field {
     }
 
     /// Move to the next empty slot; false when there is none.
+    #[wasm_bindgen(js_name = previousBlank)]
+    pub fn previous_blank(&mut self) -> bool {
+        self.editor.move_to_previous_blank()
+    }
+
     #[wasm_bindgen(js_name = nextBlank)]
     pub fn next_blank(&mut self) -> bool {
         self.editor.move_to_next_blank()

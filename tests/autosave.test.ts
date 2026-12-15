@@ -150,3 +150,17 @@ test("leaving the page flushes the last edit before debounce expires", () => {
     expect(JSON.parse(storage.get(key)!)).toMatchObject({ title: "Last keystroke" });
   } finally { stop(); }
 });
+
+test("migration survives an untouched reload and preserves the source on quota failure", () => {
+  legacy.set(key, JSON.stringify(doc()));
+  const write = sessionStorage.setItem;
+  sessionStorage.setItem = () => { throw new Error("quota"); };
+  restore();
+  expect(legacy.has(key)).toBe(true);
+  sessionStorage.setItem = write;
+  restore();
+  expect(legacy.has(key)).toBe(false);
+  useGraph.setState({ title: "Fresh" });
+  restore();
+  expect(useGraph.getState().title).toBe("Saved");
+});

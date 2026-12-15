@@ -224,6 +224,10 @@ impl Sym {
     }
 
     pub fn eval(&self, bindings: &[(&str, f64)]) -> Option<f64> {
+        self.eval_mode(bindings, AngleMode::Radians)
+    }
+
+    fn eval_mode(&self, bindings: &[(&str, f64)], mode: AngleMode) -> Option<f64> {
         let v = match self {
             Num(n) => n.value(),
             Var(name) => match name.as_str() {
@@ -231,37 +235,30 @@ impl Sym {
                 "pi" => std::f64::consts::PI,
                 _ => bindings.iter().find(|(n, _)| n == name)?.1,
             },
-            Add(xs) => xs.iter().map(|x| x.eval(bindings)).sum::<Option<f64>>()?,
+            Add(xs) => xs.iter().map(|x| x.eval_mode(bindings, mode)).sum::<Option<f64>>()?,
             Mul(xs) => xs
                 .iter()
-                .map(|x| x.eval(bindings))
+                .map(|x| x.eval_mode(bindings, mode))
                 .product::<Option<f64>>()?,
             Pow(b, x) => {
-                let (b, x) = (b.eval(bindings)?, x.eval(bindings)?);
-                if b < 0.0 && x.fract() != 0.0 {
-                    let odd_root = (1.0 / x).round();
-                    if (1.0 / x - odd_root).abs() < 1e-12 && odd_root as i64 % 2 != 0 {
-                        -(-b).powf(x)
-                    } else {
-                        return None;
-                    }
-                } else {
-                    b.powf(x)
-                }
+                let (b, x) = (b.eval_mode(bindings, mode)?, x.eval_mode(bindings, mode)?);
+                super::arithmetic::real_power(b, x).ok()?.as_number().ok()?
             }
             Fn(f, xs) => {
-                let a: Vec<f64> = xs.iter().map(|x| x.eval(bindings)).collect::<Option<_>>()?;
+                let a: Vec<f64> = xs.iter().map(|x| x.eval_mode(bindings, mode)).collect::<Option<_>>()?;
                 let x = *a.first()?;
+                let angle = if mode == AngleMode::Degrees { x.to_radians() } else { x };
+                let inverse = |v: f64| if mode == AngleMode::Degrees { v.to_degrees() } else { v };
                 match (f.as_str(), a.len()) {
-                    ("sin", 1) => x.sin(),
-                    ("cos", 1) => x.cos(),
-                    ("tan", 1) => x.tan(),
-                    ("sec", 1) => 1.0 / x.cos(),
-                    ("csc", 1) => 1.0 / x.sin(),
-                    ("cot", 1) => x.cos() / x.sin(),
-                    ("asin", 1) => x.asin(),
-                    ("acos", 1) => x.acos(),
-                    ("atan", 1) => x.atan(),
+                    ("sin", 1) => angle.sin(),
+                    ("cos", 1) => angle.cos(),
+                    ("tan", 1) => angle.tan(),
+                    ("sec", 1) => 1.0 / angle.cos(),
+                    ("csc", 1) => 1.0 / angle.sin(),
+                    ("cot", 1) => angle.cos() / angle.sin(),
+                    ("asin", 1) => inverse(x.asin()),
+                    ("acos", 1) => inverse(x.acos()),
+                    ("atan", 1) => inverse(x.atan()),
                     ("sinh", 1) => x.sinh(),
                     ("cosh", 1) => x.cosh(),
                     ("tanh", 1) => x.tanh(),
@@ -1114,6 +1111,10 @@ pub struct Root {
 }
 
 pub fn solve(lhs: &Sym, rhs: &Sym, x: &str, interval: (f64, f64)) -> Result<Vec<Root>, String> {
+    solve_mode(lhs, rhs, x, interval, AngleMode::Radians)
+}
+
+fn solve_mode(lhs: &Sym, rhs: &Sym, x: &str, interval: (f64, f64), mode: AngleMode) -> Result<Vec<Root>, String> {
     let f = simplify(add(vec![lhs.clone(), neg(rhs.clone())]));
     if !f.contains(x) {
         return Err(if f.as_num().is_some_and(Num::is_zero) {
@@ -1127,7 +1128,7 @@ pub fn solve(lhs: &Sym, rhs: &Sym, x: &str, interval: (f64, f64)) -> Result<Vec<
             let c: Vec<Num> = p.iter().map(|c| c.as_num().unwrap()).collect();
             polynomial_roots(&c)
         }
-        _ => numeric_roots(&f, x, interval),
+        _ => numeric_roots(&f, x, interval, mode),
     };
     roots.sort_by(|a, b| a.value.total_cmp(&b.value));
     roots.dedup_by(|a, b| (a.value - b.value).abs() <= 1e-9 * a.value.abs().max(1.0));
@@ -1290,9 +1291,9 @@ fn real_roots(c: &[f64]) -> Vec<f64> {
         .collect()
 }
 
-fn numeric_roots(f: &Sym, x: &str, (lo, hi): (f64, f64)) -> Vec<Root> {
+fn numeric_roots(f: &Sym, x: &str, (lo, hi): (f64, f64), mode: AngleMode) -> Vec<Root> {
     const STEPS: usize = 4000;
-    let at = |v: f64| f.eval(&[(x, v)]);
+    let at = |v: f64| f.eval_mode(&[(x, v)], mode);
     let mut roots = Vec::new();
     let h = (hi - lo) / STEPS as f64;
     let mut previous = at(lo);
@@ -1641,12 +1642,26 @@ pub fn run(
     match operation {
         Operation::Solve => {
             let (lhs, rhs) = split_equation(source).unwrap_or((source, "0"));
-            let roots = solve(
+            let mut roots = solve_mode(
                 &parse_with(lhs, context)?,
                 &parse_with(rhs, context)?,
                 variable,
                 interval,
+                context.angle_mode,
             )?;
+            // Simplification can remove restrictions such as sqrt(x)'s domain.
+            // Verify candidates against both original sides before publishing.
+            let (left, right) = (compile(lhs)?, compile(rhs)?);
+            let mut check = context.clone();
+            roots.retain(|root| {
+                check.variables.insert(variable.to_owned(), super::Value::Number(root.value));
+                let value = |expr: &super::CompiledExpression| expr.evaluate(&check).ok()?.as_number().ok();
+                match (value(&left), value(&right)) {
+                    (Some(a), Some(b)) => a.is_finite() && b.is_finite()
+                        && (a - b).abs() <= 1e-7 * a.abs().max(b.abs()).max(1.0),
+                    _ => false,
+                }
+            });
             Ok(Output {
                 result: None,
                 latex: None,

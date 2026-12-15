@@ -32,6 +32,9 @@ const inkOf = async (page, locator) => {
 const hostWith = async (context, html) => {
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(String(error)));
+  // Production snippets always use the public origin. Exercise this build
+  // in the host after checking the unmodified snippet in the dialog test.
+  html = html.replaceAll("https://locus.gundu.dev/", new URL("/", url).href);
   await page.setContent(`<body style="margin:12px;font:16px sans-serif">${html}</body>`);
   return page;
 };
@@ -78,6 +81,7 @@ try {
     code = await box.inputValue();
     const tag = snippet(code);
     assert.ok(tag, code);
+    assert.equal(new URL(attribute(tag, 'src')).origin, 'https://locus.gundu.dev');
     assert.match(attribute(tag, 'src'), /\?embed=1#g=1\.[A-Za-z0-9_-]+$/);
     assert.equal(attribute(tag, 'title'), 'Embedded <demo> & "co"', 'the title is escaped in the attribute and reads back the same');
     assert.ok(!/title="[^"]*[<>]/.test(tag), 'no raw angle brackets in an attribute');

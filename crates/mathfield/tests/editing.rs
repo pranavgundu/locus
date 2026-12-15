@@ -576,3 +576,19 @@ fn selection_from_before_structure_into_it() {
         assert_eq!((selection.start, selection.end), (at, at + 1));
     }
 }
+
+#[test]
+fn tab_skips_earlier_slots_and_reverse_tab_respects_the_caret() {
+    let mut editor = Editor::from_latex("\\frac{}{1}+2");
+    editor.move_to_end();
+    assert!(!editor.move_to_next_blank());
+    assert!(editor.move_to_previous_blank());
+    editor.type_char('3');
+    assert_eq!(editor.latex(), "\\frac{3}{1}+2");
+    let mut editor = Editor::from_latex("\\frac{}{}");
+    editor.move_to_start();
+    assert!(editor.move_to_next_blank());
+    assert!(!editor.move_to_previous_blank());
+    assert!(editor.move_to_next_blank());
+    assert!(editor.move_to_previous_blank());
+}

@@ -10,6 +10,7 @@ const CELLS = 64;
  * camera resample and refinement pass) than anyone hovers or clicks a curve. */
 export class CurveIndex {
   private buckets = new Map<number, Segment[]>();
+  private periodic: Pickable["curves"] = [];
   private long: Segment[] = [];
   private pending: Pickable["curves"] | null;
   constructor(curves: Pickable["curves"], private bounds: Bounds) {
@@ -19,6 +20,7 @@ export class CurveIndex {
     const curves = this.pending;
     if (!curves) return;
     this.pending = null;
+    this.periodic = curves.filter(curve => curve.periodic);
     for (const curve of curves) for (const path of curve.paths) for (let i = 1; i < path.length; i++) {
       const a = path[i - 1], b = path[i];
       if (!(Number.isFinite(a.x) && Number.isFinite(a.y) && Number.isFinite(b.x) && Number.isFinite(b.y))) continue;
@@ -43,6 +45,17 @@ export class CurveIndex {
     const [x0, x1, y0, y1] = this.cells({ x: p.x - radius / sx, y: p.y - radius / sy }, { x: p.x + radius / sx, y: p.y + radius / sy });
     let best: { d: number; p: Pt; owner: string; id: string } | null = null;
     let distance = radius * radius;
+    // Project onto the nearest member without enumerating the family.
+    for (const { periodic, owner, id } of this.periodic) {
+      const { axis, spacing, offset } = periodic!;
+      const delta = (p[axis] - offset) % spacing;
+      const shift = Math.round(delta / spacing) * spacing - delta;
+      const d = Math.abs(shift * (axis === "x" ? sx : sy));
+      if (d * d < distance) {
+        distance = d * d;
+        best = { d, p: { ...p, [axis]: p[axis] + shift }, owner, id };
+      }
+    }
     const seen = new Set<Segment>();
     const test = (s: Segment) => {
       if (seen.has(s)) return;
