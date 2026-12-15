@@ -288,6 +288,21 @@ export const EXAMPLES: Example[] = [
 
   // ---- 3D ----
   {
+    id: "aurora",
+    title: "Aurora torus",
+    group: "3D",
+    mode: "3d",
+    about: "A living torus: its tube swells and pinches in five waves that travel around the ring, shaded by a color field and threaded by a space curve, all live as one equation per piece. Press play on p and drag to orbit; try changing the 5 or the 0.35.",
+    rows: [
+      { latex: "p=0", ...slider(0, 2 * Math.PI) },
+      { latex: L`r\left(u\right)=0.85+0.35\sin\left(5u-p\right)`, hidden: true, show: "r(u)=0.85+0.35sin(5u-p)" },
+      { latex: L`C=\operatorname{hsv}\left(200+75z+40\sin\left(2\operatorname{arctan}\left(y,x\right)-p\right),0.7,1\right)`, show: "C=hsv(200+75z+40sin(2arctan(y,x)-p),0.7,1)" },
+      { latex: L`\left(\left(3+r\left(u\right)\cos\left(v\right)\right)\cos\left(u\right),\left(3+r\left(u\right)\cos\left(v\right)\right)\sin\left(u\right),r\left(u\right)\sin\left(v\right)\right)`, color: "prussian", colorField: "C", show: "((3+r(u)cos(v))cos(u),(3+r(u)cos(v))sin(u),r(u)sin(v))", surfaceDomain: { u: { min: "0", max: L`2\pi` }, v: { min: "0", max: L`2\pi` } } },
+      { latex: L`\left(\left(3+1.4\cos\left(8t-p\right)\right)\cos\left(t\right),\left(3+1.4\cos\left(8t-p\right)\right)\sin\left(t\right),1.4\sin\left(8t-p\right)\right)`, color: "ochre", lineWidth: 4, ...domain("0", L`2\pi`), show: "((3+1.4cos(8t-p))cos(t),(3+1.4cos(8t-p))sin(t),1.4sin(8t-p))" },
+    ],
+    camera: { azimuth: -0.6, elevation: 0.75, zoom: 1.1 },
+  },
+  {
     id: "ripple",
     title: "Ripple",
     group: "3D",
