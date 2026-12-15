@@ -545,6 +545,12 @@ fn contour_edge_root_with_depth(
             side = -1;
         }
     }
+    // A bracket end that is (numerically) zero is the root, however small
+    // `smaller` is relative to `initial`; rounding noise at a lattice corner
+    // must not be mistaken for a pole.
+    if flo.is_finite() && fhi.is_finite() && flo.abs().min(fhi.abs()) <= 1e-12 {
+        return Some(if flo.abs() < fhi.abs() { lo } else { hi });
+    }
     // A sign change across a pole, or a jump to infinity, is not a curve.
     if !flo.is_finite()
         || !fhi.is_finite()
@@ -982,6 +988,53 @@ pub(super) fn eval_grid_block(
             })
             .collect(),
     )
+}
+
+#[cfg(test)]
+mod circle_tests {
+    use crate::expression::Context;
+    use crate::graphing::*;
+
+    fn paths(source: &str, half: f64, resolution: usize) -> Vec<Vec<Point>> {
+        let context = Context::default();
+        let viewport = Viewport { x_min: -half, x_max: half, y_min: -half, y_max: half };
+        let options = SamplingOptions { contour_resolution: resolution, ..SamplingOptions::default() };
+        let graph = classify_source("c", source, &context).unwrap();
+        let out = sample_graphs_with_context(&[graph], viewport, options, &context).unwrap();
+        out[0].contours.clone()
+    }
+
+    #[test]
+    fn circle_is_one_path_when_a_corner_has_rounding_noise() {
+        for (source, radius) in [("x^2+y^2=25", 5.0), ("x^2+y^2=1", 1.0)] {
+            for half in [10.0, 5.0, 6.0, 2.0, 1.0, 7.5] {
+                if half < radius {
+                    continue;
+                }
+                for resolution in [50, 99, 100, 101, 200] {
+                    let found = paths(source, half, resolution);
+                    assert_eq!(found.len(), 1, "{source} half={half} res={resolution}");
+                    for p in &found[0] {
+                        assert!((p.x.hypot(p.y) - radius).abs() < 1e-6);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn poles_are_still_not_roots() {
+        for source in ["y=1/x", "x*y=1", "y=tan(x)"] {
+            for p in paths(source, 10.0, 100).iter().flatten() {
+                // No point may sit on the pole itself or bridge across it.
+                let residual = match source {
+                    "y=1/x" | "x*y=1" => (p.x * p.y - 1.0).abs(),
+                    _ => (p.y - p.x.tan()).abs(),
+                };
+                assert!(residual < 1e-3, "{source} false root at ({}, {})", p.x, p.y);
+            }
+        }
+    }
 }
 
 #[cfg(test)]

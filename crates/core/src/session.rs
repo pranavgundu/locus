@@ -97,18 +97,18 @@ impl CalculatorState {
         document
             .expressions
             .extend(crate::items::expressions(&self.items));
-        let mut table_context = document.resolved_context()?;
-        for table in self.tables.values() {
-            table.bind_columns(&mut table_context)?;
-        }
-        crate::items::bind_tables(&self.items, &mut table_context)?;
-        document.variables.extend(table_context.variables);
         for (name, s) in &self.sliders {
             s.validate()?;
             document
                 .overrides
                 .insert(name.clone(), Value::Number(s.value));
         }
+        let mut table_context = document.resolved_context()?;
+        for table in self.tables.values() {
+            table.bind_columns(&mut table_context)?;
+        }
+        crate::items::bind_tables(&self.items, &mut table_context)?;
+        document.variables.extend(table_context.variables);
         document.resolved_context()
     }
 
@@ -122,7 +122,8 @@ impl CalculatorState {
         let visibility = crate::items::visibility(&self.items);
         let mut automatic = document.graph_definitions(&context);
         for graph in &mut automatic {
-            graph.visible = visibility.get(&graph.id).copied().unwrap_or(true);
+            graph.visible = visibility.get(&graph.id).copied().unwrap_or(true)
+                && !self.document.hidden_graphs.contains(&graph.id);
         }
         let explicit: std::collections::HashSet<_> = graphs.iter().map(|g| g.id.clone()).collect();
         graphs.extend(automatic.into_iter().filter(|g| !explicit.contains(&g.id)));

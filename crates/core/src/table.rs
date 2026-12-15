@@ -390,7 +390,11 @@ pub fn import_delimited(
                     };
                     let value = crate::expression::evaluate(&normalized, context)
                         .and_then(|v| v.as_number())
-                        .map_err(|e| format!("Row {}, column {}: {e}", row + 1, col + 1))?;
+                        .map_err(|e| format!(
+                            "Row {}, column {}: {e}",
+                            start + chunk_index * 10_000 + row + 1,
+                            col + 1
+                        ))?;
                     if !value.is_finite() {
                         return Err("Imported cells must be finite".into());
                     }

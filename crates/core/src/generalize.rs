@@ -955,6 +955,9 @@ fn substitute(source: &str, values: &HashMap<String, Value>) -> String {
                 out.push_str(&id);
             } else if let Some(value) = values.get(&id) {
                 match value {
+                    Value::Number(n) if *n < 0.0 || (*n == 0.0 && n.is_sign_negative()) => {
+                        out.push_str(&format!("({n})"))
+                    }
                     Value::Number(n) => out.push_str(&n.to_string()),
                     Value::Point(x, y) => out.push_str(&format!("({x},{y})")),
                     Value::Complex(x, y) => out.push_str(&format!("({x}+{y}i)")),

@@ -203,6 +203,8 @@ pub(super) fn sample(
                     segment.push(p)
                 } else if segment.len() > 1 {
                     out.space_segments.push(std::mem::take(&mut segment))
+                } else {
+                    segment.clear();
                 }
             }
             if segment.len() > 1 {

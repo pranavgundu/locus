@@ -61,7 +61,10 @@ fn expand(
         .wrapping_add((*work as u64).wrapping_mul(0x9E3779B97F4A7C15));
     let environment = &seeded;
     let source = source.trim();
-    if source.starts_with('{') && source.ends_with('}') {
+    if source.starts_with('{')
+        && source.ends_with('}')
+        && split(source, ',')?.len() == 1
+    {
         for branch in split(&source[1..source.len() - 1], ',')? {
             let parts = split(branch, ':')?;
             match parts.as_slice() {
