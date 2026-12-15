@@ -13,6 +13,8 @@ import { parseTickStep } from "../graph/ticks";
 import { convertView, logAxes, realValue, squareUnits, viewValue } from "../graph/log-axes";
 import { GUIDE } from "../lib/guide";
 import { copyLatex as writeLatexToClipboard } from "../io/clipboard";
+import { shareGraph } from "../io/share";
+import { subscribeNotice } from "../lib/notice";
 import { DEFAULT_PERSPECTIVE, DEFAULT_SETTINGS, GRID_SPACING, validView, type GraphSettings, type View2D } from "../state/model";
 import { setTheme, useTheme } from "../state/theme";
 import { useMobileLayout } from "./mobile";
@@ -46,8 +48,12 @@ export function Toolbar() {
     setExportStatus(result);
     if (result) setTimeout(() => setExportStatus(null), 4000);
   };
+  const notify = (message: string) => { setExportStatus(message || null); if (message) setTimeout(() => setExportStatus(null), 4000); };
+  const share = async () => notify(await shareGraph(mobile));
   const exportRef = useRef(exportImage);
   exportRef.current = exportImage;
+  // Messages from elsewhere in the app (a share link that could not be opened).
+  useEffect(() => subscribeNotice(notify), []);
   useEffect(() => {
     const off = [
       registerCommand("open", () => fileInput.current?.click()),
@@ -92,6 +98,7 @@ export function Toolbar() {
         <MenuContent align="end">
           <MenuItem onSelect={() => { void exportImage("png"); }} hint={keysFor("export")} aria-keyshortcuts={ariaKeys("export")}>Export image</MenuItem>
           <MenuItem onSelect={() => { void exportImage("svg"); }} disabled={mode === "3d"} className="data-[disabled]:opacity-40">Export SVG</MenuItem>
+          <MenuItem onSelect={() => { void share(); }}>Copy share link</MenuItem>
           <MenuItem onSelect={copyLatex}>Copy LaTeX</MenuItem>
         </MenuContent>
       </Menu>

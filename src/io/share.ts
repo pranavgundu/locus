@@ -1,0 +1,99 @@
+import { isTauri } from "@tauri-apps/api/core";
+import { openGraphData, serializeGraph } from "./graph-file";
+
+/**
+ * Sharing a graph as a link. The whole graph travels in the link's fragment (`#g=...`), compressed
+ * and base64url-encoded, so there is no server, and a fragment is never sent to one: opening the
+ * link loads the graph in the receiver's browser. Format: `#g=<version>.<data>`, version `1` being
+ * deflate-compressed JSON and `0` plain JSON (for browsers without CompressionStream).
+ */
+const PARAM = "g";
+/** Longest link the app will make. Chat apps and mail clients cut long links off. */
+export const MAX_LINK_CHARS = 32_000;
+/** Most JSON a link may expand to, so a small hostile link cannot inflate into memory. */
+const MAX_JSON_BYTES = 8 * 1024 * 1024;
+/** Where a link opens from the desktop app, which has no web address of its own. */
+const SHARE_SITE = "https://locus.gundu.dev/";
+
+const bytesToBase64Url = (bytes: Uint8Array) => {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+const base64UrlToBytes = (text: string) => {
+  const binary = atob(text.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+};
+
+const canCompress = () => typeof CompressionStream === "function" && typeof DecompressionStream === "function";
+
+async function pump(bytes: Uint8Array, stream: CompressionStream | DecompressionStream, limit: number): Promise<Uint8Array> {
+  const writer = stream.writable.getWriter();
+  void writer.write(bytes as BufferSource).then(() => writer.close()).catch(() => {});
+  const reader = stream.readable.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > limit) { await reader.cancel(); throw new Error("too large"); }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) { out.set(chunk, at); at += chunk.length; }
+  return out;
+}
+
+/** The fragment (without `#`) that carries the current graph, or why it cannot be shared. */
+export async function shareFragment(): Promise<{ fragment: string } | { error: string }> {
+  const json = new TextEncoder().encode(serializeGraph(false));
+  let fragment: string;
+  if (canCompress()) fragment = `${PARAM}=1.${bytesToBase64Url(await pump(json, new CompressionStream("deflate-raw"), MAX_JSON_BYTES))}`;
+  else fragment = `${PARAM}=0.${bytesToBase64Url(json)}`;
+  if (fragment.length > MAX_LINK_CHARS) return { error: "This graph is too large to share as a link (embedded images do that). Save it as a file instead." };
+  return { fragment };
+}
+
+/** The address a share link opens, without the fragment. */
+export const shareBase = () => (isTauri() ? SHARE_SITE : `${location.origin}${location.pathname}`);
+
+/** Read the graph in a location hash. Null if the hash is not a share link; an error message if it
+ *  is one that cannot be read. */
+export async function readShareFragment(hash: string): Promise<{ graph: unknown } | { error: string } | null> {
+  const match = new RegExp(`^#?${PARAM}=([01])\\.([A-Za-z0-9_-]+)$`).exec(hash);
+  if (!match) return hash.replace(/^#/, "").startsWith(`${PARAM}=`) ? { error: "That link is not a Locus graph." } : null;
+  const bad = { error: "That link is damaged or not a Locus graph." };
+  try {
+    let bytes: Uint8Array = base64UrlToBytes(match[2]);
+    if (match[1] === "1") {
+      if (!canCompress()) return { error: "This browser cannot open compressed graph links." };
+      bytes = await pump(bytes, new DecompressionStream("deflate-raw"), MAX_JSON_BYTES);
+    } else if (bytes.length > MAX_JSON_BYTES) return bad;
+    return { graph: JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) };
+  } catch {
+    return bad;
+  }
+}
+
+/** Open the graph a location hash carries, replacing the current one (version history keeps it).
+ *  Returns null if the hash is no share link, true if a graph was opened, else the error. */
+export async function openSharedHash(hash: string): Promise<true | string | null> {
+  const result = await readShareFragment(hash);
+  if (!result) return null;
+  if ("error" in result) return result.error;
+  return openGraphData(result.graph) ? true : "That link is not a Locus graph.";
+}
+
+/** Copy a link to the current graph (or hand it to the system share sheet on a phone). Returns a
+ *  message for the toolbar. */
+export async function shareGraph(useShareSheet = false): Promise<string> {
+  const made = await shareFragment();
+  if ("error" in made) return made.error;
+  const url = `${shareBase()}#${made.fragment}`;
+  if (useShareSheet && typeof navigator.share === "function") {
+    try { await navigator.share({ title: "Locus graph", url }); return ""; } catch (e) { if ((e as Error)?.name === "AbortError") return ""; }
+  }
+  try { await navigator.clipboard.writeText(url); return "Link copied"; } catch { return "Could not copy the link."; }
+}

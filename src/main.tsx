@@ -4,6 +4,8 @@ import { createRoot } from "react-dom/client";
 import { ready, retry } from "./mathfield";
 import { App } from "./App";
 import { restore, startAutosave } from "./io/autosave";
+import { openSharedHash } from "./io/share";
+import { postNotice } from "./lib/notice";
 import { startVersionHistory } from "./io/versions";
 import { initTheme } from "./state/theme";
 import { useGraph } from "./state/store";
@@ -29,6 +31,19 @@ restore();
 startAutosave();
 startVersionHistory();
 openExampleFromAddress();
+openSharedFromAddress();
+window.addEventListener("hashchange", () => { void openSharedFromAddress(); });
+
+/** `#g=...` (a link from Share) opens that graph over the current one; version history keeps what
+ *  it replaced. The fragment is then removed from the address, so reloading keeps whatever the
+ *  graph has become. A link that cannot be read says so. */
+async function openSharedFromAddress() {
+  const hash = location.hash;
+  const result = await openSharedHash(hash);
+  if (result === null) return;
+  history.replaceState(history.state, "", `${location.pathname}${location.search}`);
+  if (result !== true) postNotice(result);
+}
 
 /** `?example=<id>` (the guide's gallery links) opens that example over the restored graph as one
  *  undo step, so Undo brings the previous graph back. The parameter is then removed from the
