@@ -27,6 +27,8 @@ type Slot = {
   started: number;
   /** Whether the current job's message has reached the worker. */
   posted: boolean;
+  /** Why the engine panicked, once the worker has said so. */
+  panic?: string;
 };
 
 const now = () => (typeof performance === "undefined" ? Date.now() : performance.now());
@@ -143,6 +145,10 @@ export class EnginePool {
         this.fail(slot, new Error(data.initError));
         return;
       }
+      if (data.panic !== undefined) {
+        slot.panic = data.panic;
+        return;
+      }
       if (data.ready) {
         const cost = now() - slot.started;
         this.startup = this.startup === null ? cost : 0.75 * this.startup + 0.25 * cost;
@@ -190,7 +196,7 @@ export class EnginePool {
       this.dispatch();
     };
     worker.onerror = (event) =>
-      this.fail(slot, new Error(event.message || "Calculation worker failed"));
+      this.fail(slot, new Error(slot.panic ? `The engine hit an internal error (${slot.panic.replace(/\s+/g, " ").trim()})` : event.message || "Calculation worker failed"));
     worker.onmessageerror = () =>
       this.fail(
         slot,

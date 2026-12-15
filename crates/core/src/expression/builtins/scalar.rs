@@ -102,7 +102,7 @@ pub(super) fn call(name: &str, a: Vec<Value>, angle_mode: AngleMode) -> Result<V
                 f64::NAN
             }
         }),
-        "acoth" => unary(|x| (1.0 / x).atanh()),
+        "acoth" => unary(|x| crate::special::atanh(1.0 / x)),
         "sinh" => unary(f64::sinh),
         "cosh" => unary(f64::cosh),
         "tanh" => unary(f64::tanh),
@@ -119,7 +119,7 @@ pub(super) fn call(name: &str, a: Vec<Value>, angle_mode: AngleMode) -> Result<V
         "real" | "conj" if matches!(a.as_slice(), [Value::Number(_)]) => finite(one()?),
         "imag" if matches!(a.as_slice(), [Value::Number(_)]) => finite(0.0),
         "acosh" => unary(f64::acosh),
-        "atanh" => unary(f64::atanh),
+        "atanh" => unary(crate::special::atanh),
         "sqrt" => unary(f64::sqrt),
         "cbrt" => unary(f64::cbrt),
         "sign" => {

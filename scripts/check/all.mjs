@@ -12,6 +12,8 @@ const commands = [
   ['bun', ['run', 'test:typesetting']],
   ['bun', ['run', 'test:ui']],
   ['bun', ['run', 'test:share']],
+  ['bun', ['run', 'test:resilience']],
+  ['bun', ['run', 'test:csp']],
   ['bun', ['run', 'test:embed']],
   ['bun', ['run', 'build']],
 ];

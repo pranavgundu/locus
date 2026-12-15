@@ -1,4 +1,4 @@
-import init, { engine, SceneSession } from "../../wasm/locus_wasm.js";
+import init, { engine, last_panic, SceneSession } from "../../wasm/locus_wasm.js";
 import type { WorkerMessage, WorkerResponse } from "./protocol";
 import { pack } from "./transfer";
 import { compactSurfaces } from "../mesh";
@@ -129,7 +129,11 @@ scope.addEventListener("message", ({ data }) => {
       compactSurfaces(result, transfer);
       scope.postMessage({ id: data.id, result: pack(result, transfer), elapsed, held: cached?.key ?? null }, transfer);
     } catch (error) {
-      if (error instanceof WebAssembly.RuntimeError) throw error;
+      if (error instanceof WebAssembly.RuntimeError) {
+        // A panic aborts the instance. Say why before the pool discards this worker.
+        try { const panic = last_panic(); if (panic) scope.postMessage({ id: 0, panic }); } catch { /* the instance is gone */ }
+        throw error;
+      }
       scope.postMessage({ id: data.id, error: String(error), held: cached?.key ?? null });
     }
   });

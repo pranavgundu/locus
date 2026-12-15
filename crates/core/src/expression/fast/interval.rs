@@ -267,7 +267,7 @@ fn apply(f: F1, degrees: bool, x: Bound) -> Bound {
             if inside.lo == inside.hi && inside.lo.abs() == 1.0 {
                 EMPTY
             } else {
-                inside.rising(f64::atanh)
+                inside.rising(crate::special::atanh)
             }
         }
         F1::Csch | F1::Coth => {

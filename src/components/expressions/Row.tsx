@@ -11,6 +11,7 @@ import { NoteBody } from "./Note";
 import { ImageBody } from "./Image";
 import { FolderBody } from "./Folder";
 import { TableBody } from "./Table";
+import { Boundary, rowCrash } from "../Boundary";
 
 type RowProps = { id: string; number: string; styleOpen: boolean; setStyleOpen: (id: string, open: boolean) => void; onGutterDown: (id: string, y: number, pointer: number) => void; wasDrag: () => boolean };
 
@@ -27,7 +28,13 @@ function rowById(rows: Row[], id: string) {
 /** Looks up its own row, so edits to other rows do not re-render it. */
 export const RowView = memo(function RowView({ id, ...props }: RowProps) {
   const row = useGraph((s) => rowById(s.rows, id));
-  return row ? <RowBody row={row} {...props} /> : null;
+  if (!row) return null;
+  // A row that throws while rendering shows a notice in its place; editing it tries again.
+  return (
+    <Boundary resetKey={row} fallback={rowCrash(row.id, row.kind === "expression" ? row.latex : "")}>
+      <RowBody row={row} {...props} />
+    </Boundary>
+  );
 });
 
 const RowBody = memo(function RowBody({ row, number, styleOpen, setStyleOpen: setStyleFor, onGutterDown, wasDrag }: BodyProps) {

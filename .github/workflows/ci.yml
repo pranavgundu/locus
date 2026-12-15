@@ -130,6 +130,11 @@ jobs:
           # shaders: the CPU gives ln(0) = -Infinity, the GPU (finite-only) gives undefined.
           LOCUS_SKIP_CHECKS: mobile.mjs,shaders.mjs
 
+      - name: Resilience checks (a crashed row, restoring the last graph)
+        run: bun run test:resilience
+      - name: Content security policy checks (production build, real browser)
+        run: bun run test:csp
+
       - name: Production build
         run: bun run build
         env:

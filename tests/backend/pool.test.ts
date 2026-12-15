@@ -72,3 +72,29 @@ test("a job reports the engine time the worker measured", async () => {
   expect(seen).toEqual([12.5]);
   pool.dispose();
 });
+
+test("a panic is reported with its message, the worker is replaced, and the next job runs on a fresh one", async () => {
+  let crashes = 0;
+  const { pool, workers } = make(1, (m, w) => {
+    if (m.key === "bad" && crashes++ === 0) {
+      // As the engine worker does: the panic message first, then the trap that ends the worker.
+      w.onmessage?.({ data: { id: 0, panic: "panicked at crates/core/src/x.rs:1:2:\nboom" } } as MessageEvent);
+      (w.onerror as unknown as (e: { message: string }) => void)({ message: "Uncaught RuntimeError: unreachable" });
+    }
+    return { result: "ok", held: m.key };
+  });
+  await expect(pool.run(sample("bad"))).rejects.toThrow(/internal error \(panicked at crates\/core\/src\/x\.rs:1:2: boom\)/);
+  expect(workers).toHaveLength(1);
+  expect(await pool.run(sample("good"))).toBe("ok");
+  // The failed worker was dropped and a new one started for the job after it.
+  expect(workers).toHaveLength(2);
+  expect(workers[1].messages.some((m) => m.key === "good")).toBe(true);
+});
+
+test("a worker failure without a panic message keeps the browser's message", async () => {
+  const { pool } = make(1, (m, w) => {
+    (w.onerror as unknown as (e: { message: string }) => void)({ message: "Uncaught RuntimeError: memory access out of bounds" });
+    return { result: "ok", held: m.key };
+  });
+  await expect(pool.run(sample("k"))).rejects.toThrow("memory access out of bounds");
+});

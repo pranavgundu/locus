@@ -37,6 +37,8 @@ export type WorkerResponse = {
   id: number; result?: unknown; error?: string; ready?: true;
   /** The module failed to initialise; the pool replaces this worker. */
   initError?: string;
+  /** The engine panicked: its message, sent just before the worker fails and is replaced. */
+  panic?: string;
   /** Milliseconds a sample job spent in the engine (excluding installing the plan). */
   elapsed?: number;
   /** The plan key the worker holds after the job (`null` for none), whatever the job asked for. */

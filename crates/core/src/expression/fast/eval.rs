@@ -311,7 +311,7 @@ pub(super) fn apply(f: F1, degrees: bool, x: f64) -> f64 {
         F1::Tanh => x.tanh(),
         F1::Asinh => x.asinh(),
         F1::Acosh => x.acosh(),
-        F1::Atanh => x.atanh(),
+        F1::Atanh => crate::special::atanh(x),
         F1::Csch => pole(x, real_csch),
         F1::Sech => real_sech(x),
         F1::Coth => pole(x, real_coth),

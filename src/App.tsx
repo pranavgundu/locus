@@ -19,6 +19,8 @@ import { ShortcutsDialog } from "./components/dialogs/Shortcuts";
 import { VersionHistoryDialog } from "./components/dialogs/History";
 import { Embed } from "./components/Embed";
 import { EMBED } from "./lib/embed";
+import { Boundary, crashScreen } from "./components/Boundary";
+import { RestoreOffer } from "./components/Restore";
 
 const LIST_KEY = "locus:list-width";
 const readWidth = () => {
@@ -31,7 +33,7 @@ const readWidth = () => {
 
 /** The calculator, or just the graph when the page is embedded in another site. */
 export function App() {
-  return EMBED ? <Embed options={EMBED} /> : <Calculator />;
+  return <Boundary fallback={crashScreen}>{EMBED ? <Embed options={EMBED} /> : <Calculator />}</Boundary>;
 }
 
 function Calculator() {
@@ -100,6 +102,7 @@ function Calculator() {
 
   return (
     <TooltipProvider>
+      <RestoreOffer />
       <div className="locus-layout grid h-full" data-mobile={mobile || undefined} data-keypad={keypad} data-tray={traySize}
         style={{ "--list-width": `${listWidth}px` } as React.CSSProperties}
         onFocusCapture={(event) => {

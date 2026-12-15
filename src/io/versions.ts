@@ -134,6 +134,23 @@ export async function listVersions(): Promise<VersionMeta[]> {
   return metas.sort((a, b) => b.at - a.at || b.id - a.id);
 }
 
+/** A graph is only offered back if it was left this recently. */
+const OFFER_MAX_AGE_MS = 14 * 24 * 60 * 60_000;
+
+/**
+ * The newest version from an earlier tab, for a tab that opened empty: closing a tab leaves its
+ * graph here, and a new tab should say so. Nothing when this tab already holds a graph, or
+ * when the newest version is old. Never restores anything itself.
+ */
+export async function lastSessionVersion(): Promise<VersionMeta | null> {
+  if (typeof indexedDB === "undefined" || !isStarter(documentOf(), DEFAULT_TITLE)) return null;
+  const mine = currentDoc();
+  try {
+    const latest = (await listVersions()).find((v) => v.doc !== mine);
+    return latest && Date.now() - latest.at < OFFER_MAX_AGE_MS ? latest : null;
+  } catch { return null; }
+}
+
 /**
  * Replace the graph with a saved version, as one step that Undo takes back. The current
  * graph is saved first, and later edits continue the restored graph's own history.

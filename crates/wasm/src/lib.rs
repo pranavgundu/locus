@@ -1,9 +1,31 @@
 //! WebAssembly bindings for `locus-core`: the JSON engine entry point, shader
 //! compilation and the resident scene session used by the browser worker pool.
 
+use std::sync::Mutex;
+
 use wasm_bindgen::prelude::*;
 
 use locus_core::api::packed;
+
+/// What the last panic said. The release build aborts on a panic, which reaches JavaScript only
+/// as an opaque "unreachable" trap, so the hook keeps the message for the worker to read.
+static LAST_PANIC: Mutex<Option<String>> = Mutex::new(None);
+
+#[wasm_bindgen(start)]
+fn start() {
+    std::panic::set_hook(Box::new(|info| {
+        if let Ok(mut slot) = LAST_PANIC.lock() {
+            *slot = Some(info.to_string());
+        }
+    }));
+}
+
+/// The message of the panic that stopped this instance, if one did. The instance cannot be used
+/// afterwards; callers read this to say why before discarding it.
+#[wasm_bindgen]
+pub fn last_panic() -> Option<String> {
+    LAST_PANIC.lock().ok().and_then(|slot| slot.clone())
+}
 
 #[wasm_bindgen]
 pub fn engine(request: &str) -> Result<String, JsValue> {

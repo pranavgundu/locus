@@ -95,6 +95,15 @@ PNG while keeping ordinary geometry as vector paths. For actual contour/vector
 geometry, request numerical sampling explicitly. Coarse picking cannot promise
 all intersections/extrema of the shader's full-resolution image.
 
+## Infinities on the CPU and the GPU
+
+The CPU treats an infinite value as a value (`ln(0)` is `-∞`, so `ln(x)<0` holds at `x=0`). A shader
+computes in finite float32 and reports such a point as undefined, which a fill treats as outside.
+The two therefore differ only at isolated points where a function is itself infinite, never over an
+area, and `scripts/check/shaders.mjs` (which compares values point by point, so it samples some of
+them) is the reason CI skips that check. `crates/core/tests/views.rs` pins the related guarantee
+that matters at depth: a view float32 cannot resolve never takes the shader path.
+
 ## Float32 safety, restrictions, fills and polar fields
 
 `FastProgram::shader_safe(inputs)` (interval `Track::f32_safe`) is false when any

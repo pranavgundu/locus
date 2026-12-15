@@ -26,6 +26,8 @@
     "test:ui": "node scripts/check/browser.mjs",
     "test:interactions": "node scripts/check/interactions.mjs",
     "test:share": "node scripts/check/share.mjs",
+    "test:resilience": "node scripts/check/resilience.mjs",
+    "test:csp": "node scripts/check/csp.mjs",
     "test:embed": "node scripts/check/embed.mjs",
     "test:shortcuts": "node scripts/check/shortcuts.mjs",
     "test:log-axes": "node scripts/check/axes.mjs",

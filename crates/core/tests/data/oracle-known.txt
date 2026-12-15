@@ -1,0 +1,17 @@
+# Rows the engine misses (see oracle.rs). Regenerate with UPDATE_ORACLE=1.
+gamma(x) at x=-7.5 y=0.0	23 ulps off: should be 2.2384932885968948e-4, engine gives 2.2384932885968886e-4
+gamma(x) at x=-2.5 y=0.0	12 ulps off: should be -9.453087204829419e-1, engine gives -9.453087204829406e-1
+gamma(x) at x=-1.5 y=0.0	10 ulps off: should be 2.363271801207355e0, engine gives 2.3632718012073504e0
+gamma(x) at x=-1.0000000000000002 y=0.0	801540950972531 ulps off: should be 4.5035996273704955e15, engine gives 4.10282915188423e15
+gamma(x) at x=-0.9999999999999999 y=0.0	3462108645807022 ulps off: should be -9.007199254740992e15, engine gives -5.54509060893397e15
+gamma(x) at x=-1e-300 y=0.0	7 ulps off: should be -9.999999999999999e299, engine gives -1.000000000000001e300
+gamma(x) at x=1e-300 y=0.0	7 ulps off: should be 9.999999999999999e299, engine gives 1.000000000000001e300
+gamma(x) at x=0.5 y=0.0	5 ulps off: should be 1.772453850905516e0, engine gives 1.772453850905515e0
+gamma(x) at x=2.5 y=0.0	11 ulps off: should be 1.329340388179137e0, engine gives 1.3293403881791395e0
+gamma(x) at x=3.141592653589793 y=0.0	5 ulps off: should be 2.288037795340032e0, engine gives 2.2880377953400344e0
+gamma(x) at x=7.5 y=0.0	5 ulps off: should be 1.8712543057977884e3, engine gives 1.8712543057977896e3
+gamma(x) at x=170.0 y=0.0	5 ulps off: should be 4.269068009004705e304, engine gives 4.2690680090047027e304
+log(x,y) at x=0.0 y=0.5	should be inf, engine gives undefined
+log(x,y) at x=0.0 y=2.0	should be -inf, engine gives undefined
+log(x,y) at x=0.0 y=3.0	should be -inf, engine gives undefined
+log(x,y) at x=0.0 y=10.0	should be -inf, engine gives undefined
