@@ -29,17 +29,27 @@ const call = (request: unknown): unknown =>
 let jobs = Promise.resolve();
 scope.addEventListener("message", ({ data }) => {
   if (data.action === "init") {
-    ready ??= init({ module_or_path: data.module });
-    // Lets the pool learn what replacing a worker costs.
-    void ready.then(() => scope.postMessage({ id: 0, ready: true }), () => {});
+    const starting = (ready ??= init({ module_or_path: data.module }));
+    // Lets the pool learn what replacing a worker costs. A failure is never cached
+    // and is reported, so the pool replaces this worker instead of feeding it jobs.
+    void starting.then(() => scope.postMessage({ id: 0, ready: true }), (error) => {
+      if (ready === starting) ready = null;
+      scope.postMessage({ id: 0, initError: String(error) });
+    });
     return;
   }
   jobs = jobs.then(async () => {
     try {
-      ready ??= compileEngine().then((module) =>
+      const starting = (ready ??= compileEngine().then((module) =>
         init({ module_or_path: module }),
-      );
-      await ready;
+      ));
+      try {
+        await starting;
+      } catch (error) {
+        if (ready === starting) ready = null;
+        scope.postMessage({ id: 0, initError: String(error) });
+        return;
+      }
       let result: unknown;
       let elapsed: number | undefined;
       const transfer: Transferable[] = [];

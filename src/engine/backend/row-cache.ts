@@ -1,5 +1,6 @@
 import type { GraphOutput, SceneRow } from "../../lib/types";
 import type { PreparedScene } from "./protocol";
+import { lengthOf } from "./point-buffer";
 
 /** Geometry kept per row, for rows whose inputs have not changed between plans. */
 type Entry = { fingerprint: string; graph: GraphOutput | null; error?: { value: string | null } };
@@ -10,15 +11,19 @@ const CONFIGURATIONS = 3;
 /** Rough vertex budget over all configurations, so dense plots cannot fill memory. */
 const MAX_WEIGHT = 1_500_000;
 
+/** Counts without reading lazy point arrays, which would build every result on the main thread. */
 function weight(g: GraphOutput | null): number {
   if (!g) return 1;
-  let n = 16 + g.points.length + 3 * (g.inequality_mesh.length + g.polygon_mesh.length);
-  for (const paths of [g.segments, g.contours, g.space_segments ?? []]) for (const path of paths) n += path.length;
-  for (const c of g.styled_contours) n += c.points.length;
-  for (const c of g.connected_paths) n += c.points.length;
-  for (const c of g.polygons) n += c.vertices.length;
-  for (const c of g.connected_paths3d ?? []) n += c.points.length;
-  n += (g.points3d?.length ?? 0) + 2 * (g.field_segments?.length ?? 0);
+  let n = 16 + lengthOf(g, "points") + 3 * (lengthOf(g, "inequality_mesh") + lengthOf(g, "polygon_mesh"));
+  for (const key of ["segments", "contours", "space_segments"] as const) {
+    const paths = (g[key] ?? []) as unknown[];
+    for (let i = 0; i < paths.length; i++) n += lengthOf(paths, i);
+  }
+  for (const c of g.styled_contours) n += lengthOf(c, "points");
+  for (const c of g.connected_paths) n += lengthOf(c, "points");
+  for (const c of g.polygons) n += lengthOf(c, "vertices");
+  for (const c of g.connected_paths3d ?? []) n += lengthOf(c, "points");
+  n += lengthOf(g, "points3d") + 2 * lengthOf(g, "field_segments");
   // Meshes may be packed typed arrays; count them by their length.
   const mesh = g.surface_mesh as unknown as { positions?: { length: number } } | null | undefined;
   n += mesh?.positions?.length ?? 0;

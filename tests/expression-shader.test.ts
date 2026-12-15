@@ -41,6 +41,10 @@ test("one driver program serves changing values and independent phase instances"
   expect(one.anchors.update([3,0,0])[1]).toBe(1);
   const two = cache.get(second)!;
   expect(two.program).toBe(handle);
+  // Layers fetched before drawing must keep their own values.
+  expect(Array.from(one.constants)).toEqual([1,2,0,0]);
+  expect(one.anchors).toBe(anchors);
+  expect(two.anchors).not.toBe(one.anchors);
   expect(Array.from(two.constants)).toEqual([2,2,0,0]);
   expect(two.anchors.update([3,0,0])[1]).toBe(2);
   expect(cache.get(first)!.anchors).toBe(anchors);

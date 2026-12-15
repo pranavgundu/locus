@@ -80,14 +80,13 @@ export function saveVersion(): Promise<void> {
   if (isStarter(graph, DEFAULT_TITLE)) return queue.then(() => undefined);
   const text = JSON.stringify(graph), hash = hashText(text), doc = currentDoc();
   if (lastSaved.get(doc) === hash) return queue.then(() => undefined);
-  lastSaved.set(doc, hash);
   lastAt = Date.now();
   const meta: Omit<VersionMeta, "id"> = { doc, at: lastAt, title: graph.title, rows: graph.rows.length, preview: previewOf(graph.rows), bytes: text.length * 2, hash };
   const write = async () => {
     const db = await open();
     // The newest version of this graph may come from before a reload.
     const newest = await newestOf(db, doc);
-    if (newest?.hash === hash) return;
+    if (newest?.hash === hash) { lastSaved.set(doc, hash); return; }
     const put = async () => {
       const tx = db.transaction([META, GRAPHS], "readwrite");
       const id = await result(tx.objectStore(META).add(meta));
@@ -101,9 +100,12 @@ export function saveVersion(): Promise<void> {
       await prune(db, true);
       await put();
     }
+    // Only a write that landed counts as saved; a failed one is retried by the next save.
+    lastSaved.set(doc, hash);
     await prune(db);
   };
-  const run = queue.then(write).catch((error) => { console.warn("Version history:", error); });
+  // A failed write leaves the graph unsaved, so the next hide or close tries again.
+  const run = queue.then(write).catch((error) => { dirty = true; console.warn("Version history:", error); });
   queue = run;
   return run;
 }
@@ -147,7 +149,8 @@ export async function restoreVersion(id: number): Promise<string | null> {
   useGraph.getState().load({ ...graph, settings: { ...DEFAULT_SETTINGS, ...graph.settings },
     rows: graph.rows.map((r) => (r.kind === "expression" ? { ...r, playing: false } : r)) });
   setDoc(meta.doc);
-  lastSaved.set(meta.doc, meta.hash);
+  // The loaded graph is normalised (playback off, merged settings), so its text differs from the stored one.
+  lastSaved.set(meta.doc, hashText(JSON.stringify(documentOf())));
   dirty = false;
   return null;
 }

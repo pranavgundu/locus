@@ -78,6 +78,9 @@ export function loadWasm() {
   wasm ??= import("../../wasm/locus_wasm.js").then(async (m) => {
     await m.default({ module_or_path: await compiledModule() });
     return m;
+  }).catch((error) => {
+    wasm = null;
+    throw error;
   });
   return wasm;
 }

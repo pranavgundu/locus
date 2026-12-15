@@ -16,6 +16,8 @@ export const imageSource = (src: string) => /^data:image\/(png|jpeg|avif|gif|web
 const BOOL_KEYS = ["grid", "minorGrid", "axisNumbers", "arrows", "xAxisNumbers", "yAxisNumbers", "lockAspect", "fractions", "complex", "polarGrid", "xAxis", "yAxis", "firstQuadrant", "lockViewport", "projector", "xLog", "yLog",
   "translucent", "noLighting", "noRotation", "noZoom", "noAxes3d", "noAxisNames"] as const;
 const unit = (v: unknown): v is number => finite(v) && v >= 0 && v <= 1;
+/** Largest line width, point size or label size (pixels) a saved graph may ask for; more only hangs the renderer. */
+const MAX_SIZE = 100;
 const TEXT_KEYS = ["xLabel", "yLabel", "xTickStep", "yTickStep"] as const;
 
 /** The settings of a document that may still be recovered, with every field defaulted. */
@@ -83,15 +85,16 @@ function validRow(v: unknown): v is Row {
       && new Set(v.columns.map(c => c.id)).size === v.columns.length && optional(v.drag, boolean);
     case "expression": {
       if (!text(v.latex) || !color(v.color) || !boolean(v.hidden) || !(typeof v.lineStyle === "string" && ["solid", "dashed", "dotted"].includes(v.lineStyle))
-        || !finite(v.lineWidth) || v.lineWidth <= 0 || !finite(v.opacity) || v.opacity < 0 || v.opacity > 1
+        || !finite(v.lineWidth) || v.lineWidth <= 0 || v.lineWidth > MAX_SIZE || !finite(v.opacity) || v.opacity < 0 || v.opacity > 1
         || !optional(v.playing, boolean) || !optional(v.noSlider, boolean) || !optional(v.label, text) || !optional(v.click, text)
         || !optional(v.contours, n => integer(n, 0, MAX_CONTOURS)) || !optional(v.verticalContours, n => integer(n, 0, MAX_CONTOURS))) return false;
       const oneOf = (list: readonly string[]) => (x: unknown) => typeof x === "string" && list.includes(x);
       const positive = (x: unknown) => finite(x) && x > 0;
+      const size = (x: unknown) => finite(x) && x > 0 && x <= MAX_SIZE;
       if (!optional(v.playSpeed, positive) || !optional(v.playMode, oneOf(PLAY_MODES))
-        || !optional(v.pointStyle, oneOf(POINT_SHAPES)) || !optional(v.pointSize, positive) || !optional(v.pointOutline, boolean)
+        || !optional(v.pointStyle, oneOf(POINT_SHAPES)) || !optional(v.pointSize, size) || !optional(v.pointOutline, boolean)
         || !optional(v.hidePoints, boolean) || !optional(v.connectPoints, boolean) || !optional(v.extend3d, boolean)
-        || !optional(v.labelSize, positive) || !optional(v.labelAngle, finite) || !optional(v.labelAnchor, oneOf([...LABEL_ANCHORS, "auto"]))
+        || !optional(v.labelSize, size) || !optional(v.labelAngle, finite) || !optional(v.labelAnchor, oneOf([...LABEL_ANCHORS, "auto"]))
         || !optional(v.labelNoOutline, boolean) || !optional(v.labelOnHover, boolean)
         || !optional(v.fillOpacity, x => finite(x) && x >= 0 && x <= 1)) return false;
       if (!optional(v.slider, b => record(b) && finite(b.min) && finite(b.max) && b.min < b.max && Number.isFinite(b.max - b.min) && finite(b.step) && b.step >= 0)) return false;

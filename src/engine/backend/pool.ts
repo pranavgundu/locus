@@ -134,11 +134,15 @@ export class EnginePool {
       worker.postMessage({ action: "init", module });
     });
     slot.ready = ready;
-    // A rejection is also consumed by dispatch; avoid an unhandled rejection
-    // when another slot picks up the only queued job during initialization.
-    void ready.catch(() => {});
+    // A failed module load drops the slot at once, rather than letting the next job be dispatched to
+    // it and rejected. This also consumes the rejection (no unhandled rejection).
+    void ready.catch((error) => this.fail(slot, error instanceof Error ? error : new Error(String(error))));
     this.slots.push(slot);
     worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
+      if (data.initError !== undefined) {
+        this.fail(slot, new Error(data.initError));
+        return;
+      }
       if (data.ready) {
         const cost = now() - slot.started;
         this.startup = this.startup === null ? cost : 0.75 * this.startup + 0.25 * cost;
@@ -176,8 +180,12 @@ export class EnginePool {
         job.reject(new Error(data.error));
       } else {
         job.cleanup();
-        if (data.elapsed !== undefined) job.timing?.(data.elapsed);
-        job.resolve(unpack(data.result));
+        try {
+          if (data.elapsed !== undefined) job.timing?.(data.elapsed);
+          job.resolve(unpack(data.result));
+        } catch (error) {
+          job.reject(error instanceof Error ? error : new Error(String(error)));
+        }
       }
       this.dispatch();
     };

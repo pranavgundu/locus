@@ -77,8 +77,8 @@ export function advanceSlider(value: number, slider: NonNullable<Item["slider"]>
     if (slider.mode === "bounce") { next = slider.max; direction = -1; }
     else next = slider.min;
   } else if (next < slider.min) {
-    next = slider.min;
-    direction = 1;
+    if (slider.mode === "bounce") { next = slider.min; direction = 1; }
+    else next = slider.max;
   }
   const displayed = slider.step ? Math.min(slider.max, Math.max(slider.min, Math.round(next / slider.step) * slider.step)) : next;
   return { value: next, direction, displayed };

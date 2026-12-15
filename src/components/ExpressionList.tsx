@@ -69,7 +69,8 @@ export function ExpressionList() {
       if (overRow?.kind === "folder" && !moving.has(overRow.id)) {
         // Dropping anywhere on a folder header moves the rows into that folder; folders nest.
         const idx = allRows.findIndex((r) => r.id === overRow.id);
-        const next = allRows[idx + 1];
+        // The first row after the header that is not itself moving; one that moves would make the drop a no-op.
+        const next = allRows.slice(idx + 1).find((r) => !moving.has(r.id));
         dropRef.current = { before: next?.id ?? null, folder: overRow.id };
       } else {
         const els = [...list.current!.querySelectorAll<HTMLElement>("[data-row]")];
@@ -126,6 +127,9 @@ function TickerBar() {
   const interval = useGraph((s) => s.settings.tickerInterval);
   const running = useGraph((s) => s.tickerRunning);
   const error = useGraph((s) => s.tickerError);
+  // Text being typed; null shows the stored value. An empty or invalid draft leaves the stored value alone.
+  const [draft, setDraft] = useState<string | null>(null);
+  useEffect(() => setDraft(null), [interval]);
   if (ticker === null) return null;
   const set = (patch: { ticker?: string | null; tickerInterval?: number }, key?: string) =>
     useGraph.getState().commit((s) => ({ settings: { ...s.settings, ...patch } }), key);
@@ -144,8 +148,14 @@ function TickerBar() {
       </div>
       <label className="flex items-center gap-2 px-2 pb-1.5 pl-[46px] text-[13px] text-muted">
         every
-        <input type="number" min={0} step={10} value={interval} aria-label="Ticker interval in milliseconds"
-          onChange={(e) => { const v = Number(e.target.value); set({ tickerInterval: Number.isFinite(v) && v >= 0 ? v : 0 }, "tickerInterval"); }}
+        <input type="number" min={0} step={10} value={draft ?? interval} aria-label="Ticker interval in milliseconds"
+          onChange={(e) => {
+            setDraft(e.target.value);
+            const v = Number(e.target.value);
+            if (e.target.value.trim() !== "" && Number.isFinite(v) && v >= 0) set({ tickerInterval: v }, "tickerInterval");
+          }}
+          onBlur={() => setDraft(null)}
+          onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
           className="w-16 rounded border border-rule bg-graph px-1 text-right text-text outline-none focus:border-text" />
         ms (0: every frame)
       </label>
@@ -155,6 +165,7 @@ function TickerBar() {
 }
 
 function AddRow() {
+  const hasTicker = useGraph((s) => s.settings.ticker !== null);
   const add = (row: Row) => {
     const s = useGraph.getState();
     s.insertRow(row);
@@ -192,8 +203,8 @@ function AddRow() {
             <MenuItem onSelect={() => pick({ id: newId(), kind: "folder", title: "Folder", collapsed: false, hidden: false })}>Folder</MenuItem>
             <MenuItem onSelect={() => pick(newTable(rows()))}>Table</MenuItem>
             <MenuItem onSelect={() => picker.current?.click()}>Image</MenuItem>
-            <MenuItem disabled={useGraph.getState().settings.ticker !== null}
-              onSelect={() => useGraph.getState().setSettings({ ticker: "" })}>Ticker</MenuItem>
+            <MenuItem disabled={hasTicker}
+              onSelect={() => { if (useGraph.getState().settings.ticker === null) useGraph.getState().setSettings({ ticker: "" }); }}>Ticker</MenuItem>
           </MenuContent>
         </Menu>
       </div>
@@ -775,7 +786,17 @@ function NoteBody({ row }: { row: NoteRow }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const focus = useGraph((s) => (s.focus?.id === row.id ? s.focus : null));
   useEffect(() => { if (focus) ref.current?.focus(); }, [focus]);
-  useEffect(() => { const el = ref.current!; el.style.height = "0"; el.style.height = `${el.scrollHeight}px`; }, [row.text]);
+  useEffect(() => {
+    const el = ref.current!;
+    const fit = () => { el.style.height = "0"; el.style.height = `${el.scrollHeight}px`; };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    // Re-fit when the width changes (divider drag, rotation), not on our own height changes.
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => { if (el.clientWidth !== width) { width = el.clientWidth; fit(); } });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [row.text]);
   return (
     <textarea ref={ref} rows={1} value={row.text} placeholder="Note"
       onChange={(e) => useGraph.getState().updateRow(row.id, { text: e.target.value }, `note:${row.id}`)}

@@ -52,3 +52,12 @@ describe("notebook persistence and playback helpers", () => {
     expect(displayed).toBeGreaterThan(0);
   });
 });
+
+describe("slider loop direction", () => {
+  test("a reversed loop wraps to the maximum and keeps its direction", () => {
+    const s = { ...slider(true), min: 0, max: 100, step: 0, speed: 1, mode: "loop" as const, direction: -1 as const };
+    const next = advanceSlider(0, s, 0.05);
+    expect(next.value).toBe(100);
+    expect(next.direction).toBe(-1);
+  });
+});

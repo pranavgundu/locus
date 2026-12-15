@@ -34,23 +34,32 @@ export function Toolbar() {
   const [copyStatus, setCopyStatus] = useState<"copied" | "error" | null>(null);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
 
+  // One timer per status, so an older timeout never clears a newer message early.
+  const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const statusTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => { clearTimeout(copyTimer.current); clearTimeout(statusTimer.current); }, []);
+  const flash = (message: string | null, ms = 4000) => {
+    clearTimeout(statusTimer.current);
+    setExportStatus(message || null);
+    if (message) statusTimer.current = setTimeout(() => setExportStatus(null), ms);
+  };
   const copyLatex = async () => {
     const copied = await writeLatexToClipboard(useGraph.getState().rows);
     setCopyStatus(copied ? "copied" : "error");
-    setTimeout(() => setCopyStatus(null), 2500);
+    clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => setCopyStatus(null), 2500);
   };
   const fileInput = useRef<HTMLInputElement>(null);
   const openFile = async (file: File | undefined) => {
     if (!file) return;
     const error = await openGraphFile(file);
-    if (error) { setExportStatus(error); setTimeout(() => setExportStatus(null), 4000); }
+    if (error) flash(error);
   };
   const exportImage = async (format: "png" | "svg") => {
     const result = await (format === "png" ? exportPNG() : exportSVG());
-    setExportStatus(result);
-    if (result) setTimeout(() => setExportStatus(null), 4000);
+    flash(result);
   };
-  const notify = (message: string) => { setExportStatus(message || null); if (message) setTimeout(() => setExportStatus(null), 4000); };
+  const notify = (message: string) => flash(message);
   const share = async () => notify(await shareGraph(mobile));
   const exportRef = useRef(exportImage);
   exportRef.current = exportImage;

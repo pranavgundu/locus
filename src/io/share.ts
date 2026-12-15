@@ -47,13 +47,17 @@ async function pump(bytes: Uint8Array, stream: CompressionStream | Decompression
 }
 
 /** The fragment (without `#`) that carries the current graph, or why it cannot be shared. */
-export async function shareFragment(): Promise<{ fragment: string } | { error: string }> {
-  const json = new TextEncoder().encode(serializeGraph(false));
+export async function shareFragment(): Promise<{ fragment: string; omitted?: number } | { error: string }> {
+  // Pictures from the web are left out of links (see `withoutRemoteImages`), so say so now rather than at the other end.
+  const stripped = withoutRemoteImages(JSON.parse(serializeGraph(false)));
+  const omitted = stripped.removed;
+  if (!(stripped.graph as { rows?: unknown[] }).rows?.length) return { error: "This graph holds only pictures from the web, which links leave out. Save it as a file instead." };
+  const json = new TextEncoder().encode(JSON.stringify(stripped.graph));
   let fragment: string;
   if (canCompress()) fragment = `${PARAM}=1.${bytesToBase64Url(await pump(json, new CompressionStream("deflate-raw"), MAX_JSON_BYTES))}`;
   else fragment = `${PARAM}=0.${bytesToBase64Url(json)}`;
   if (fragment.length > MAX_LINK_CHARS) return { error: "This graph is too large to share as a link (embedded images do that). Save it as a file instead." };
-  return { fragment };
+  return omitted ? { fragment, omitted } : { fragment };
 }
 
 /** The address a share link opens, without the fragment. */
@@ -77,13 +81,27 @@ export async function readShareFragment(hash: string): Promise<{ graph: unknown 
   }
 }
 
+/** A link or embed is opened by whoever receives it, so a picture it points at on the web would make
+ *  every viewer's browser contact that address. Links keep only embedded (data:) pictures; graph
+ *  files the user opens themselves may still use web addresses. */
+export function withoutRemoteImages(graph: unknown): { graph: unknown; removed: number } {
+  const rows = (graph as { rows?: unknown } | null)?.rows;
+  if (!graph || typeof graph !== "object" || !Array.isArray(rows)) return { graph, removed: 0 };
+  const kept = rows.filter((r) => !(r && typeof r === "object" && (r as { kind?: unknown }).kind === "image"
+    && !/^data:/i.test(String((r as { src?: unknown }).src ?? ""))));
+  return { graph: { ...graph, rows: kept }, removed: rows.length - kept.length };
+}
+const LEFT_OUT = "Pictures from the web were left out.";
+
 /** Open the graph a location hash carries, replacing the current one (version history keeps it).
  *  Returns null if the hash is no share link, true if a graph was opened, else the error. */
 export async function openSharedHash(hash: string): Promise<true | string | null> {
   const result = await readShareFragment(hash);
   if (!result) return null;
   if ("error" in result) return result.error;
-  return openGraphData(result.graph) ? true : "That link is not a Locus graph.";
+  const { graph, removed } = withoutRemoteImages(result.graph);
+  if (openGraphData(graph)) return removed ? LEFT_OUT : true;
+  return removed ? "That link held only pictures from the web, which were left out." : "That link is not a Locus graph.";
 }
 
 /** Copy a link to the current graph (or hand it to the system share sheet on a phone). Returns a
@@ -95,7 +113,7 @@ export async function shareGraph(useShareSheet = false): Promise<string> {
   if (useShareSheet && typeof navigator.share === "function") {
     try { await navigator.share({ title: "Locus graph", url }); return ""; } catch (e) { if ((e as Error)?.name === "AbortError") return ""; }
   }
-  try { await navigator.clipboard.writeText(url); return "Link copied"; } catch { return "Could not copy the link."; }
+  try { await navigator.clipboard.writeText(url); return made.omitted ? `Link copied. ${LEFT_OUT}` : "Link copied"; } catch { return "Could not copy the link."; }
 }
 
 /** The address an embedded copy of the graph loads from. */
@@ -103,7 +121,9 @@ export function embedUrl(fragment: string, options: { list?: boolean; theme?: "l
   const query = new URLSearchParams();
   query.set("embed", options.list ? "list" : "1");
   if (options.theme) query.set("theme", options.theme);
-  return `${shareBase()}?${query}#${fragment}`;
+  // An embed lives on other websites for good, so it never points at a local or preview address.
+  const base = isTauri() || location.origin === new URL(SHARE_SITE).origin ? shareBase() : SHARE_SITE;
+  return `${base}?${query}#${fragment}`;
 }
 
 const escapeAttribute = (text: string) => text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

@@ -82,13 +82,26 @@ export function materialize(buffer: PointBuffer, name = "locus:materialize"): un
 }
 
 /** Define `target[key]` as the buffer's array, built on first read. Writes replace it. */
+const lazyGetters = new WeakMap<Function, PointBuffer>();
+
+/** `target[key].length` without building a still-lazy array; reading any other value as usual. */
+export function lengthOf(target: unknown, key: string | number): number {
+  if (target == null) return 0;
+  const getter = Object.getOwnPropertyDescriptor(target, key)?.get;
+  const buffer = getter && lazyGetters.get(getter);
+  if (buffer) return buffer.length;
+  return ((target as Record<string | number, { length?: number } | null | undefined>)[key]?.length) ?? 0;
+}
+
 export function defineLazy(target: object, key: string | number, buffer: PointBuffer) {
   const settle = (value: unknown) =>
     Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true });
+  const get = function () { const value = materialize(buffer); settle(value); return value; };
+  lazyGetters.set(get, buffer);
   Object.defineProperty(target, key, {
     configurable: true,
     enumerable: true,
-    get() { const value = materialize(buffer); settle(value); return value; },
+    get,
     set(value) { settle(value); },
   });
 }

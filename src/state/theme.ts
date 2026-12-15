@@ -27,6 +27,13 @@ export function setTheme(theme: Theme) {
   subscribers.forEach((fn) => fn());
 }
 
+/** Shows a theme for this page only, without touching the visitor's saved preference (embeds). */
+export function applyTheme(theme: Theme) {
+  current = theme;
+  apply(theme);
+  subscribers.forEach((fn) => fn());
+}
+
 export const useTheme = () => useSyncExternalStore((fn) => { subscribers.add(fn); return () => subscribers.delete(fn); }, () => current);
 
 /** Apply the saved choice before the first paint. */

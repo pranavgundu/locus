@@ -1,5 +1,6 @@
 import type { SceneRow } from "../lib/types";
 import { triangleCount } from "./surface-mesh";
+import { lengthOf } from "./backend/point-buffer";
 
 /** LRU bounded by geometry, not just entry count: a dense plot cannot fill RAM. */
 export class SceneCache<T extends { rows: Map<string, SceneRow> }> {
@@ -20,12 +21,15 @@ export class SceneCache<T extends { rows: Map<string, SceneRow> }> {
     for (const row of value.rows.values()) {
       const g = row.graph;
       if (!g) continue;
-      for (const paths of [g.segments, g.contours, g.space_segments ?? []]) for (const path of paths) weight += path.length;
-      for (const c of g.styled_contours) weight += c.points.length;
-      for (const c of g.connected_paths) weight += c.points.length;
-      for (const c of g.polygons) weight += c.vertices.length;
-      for (const c of g.connected_paths3d ?? []) weight += c.points.length;
-      weight += g.points.length + (g.points3d?.length ?? 0) + 3 * (g.inequality_mesh.length + g.polygon_mesh.length + triangleCount(g.surface_mesh)) + 2 * (g.field_segments?.length ?? 0);
+      for (const key of ["segments", "contours", "space_segments"] as const) {
+        const paths = (g[key] ?? []) as unknown[];
+        for (let i = 0; i < paths.length; i++) weight += lengthOf(paths, i);
+      }
+      for (const c of g.styled_contours) weight += lengthOf(c, "points");
+      for (const c of g.connected_paths) weight += lengthOf(c, "points");
+      for (const c of g.polygons) weight += lengthOf(c, "vertices");
+      for (const c of g.connected_paths3d ?? []) weight += lengthOf(c, "points");
+      weight += lengthOf(g, "points") + lengthOf(g, "points3d") + 3 * (lengthOf(g, "inequality_mesh") + lengthOf(g, "polygon_mesh") + triangleCount(g.surface_mesh)) + 2 * lengthOf(g, "field_segments");
     }
     if (weight > this.maxVertices) return;
     this.entries.set(key, { value, weight }); this.weight += weight;

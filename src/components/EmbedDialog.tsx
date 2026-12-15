@@ -12,6 +12,7 @@ export function EmbedDialog({ open, onOpenChange }: { open: boolean; onOpenChang
   const [width, setWidth] = useState(640);
   const [height, setHeight] = useState(420);
   const [fragment, setFragment] = useState<string | null>(null);
+  const [omitted, setOmitted] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<"copied" | "error" | null>(null);
 
@@ -19,10 +20,10 @@ export function EmbedDialog({ open, onOpenChange }: { open: boolean; onOpenChang
   useEffect(() => {
     if (!open) return;
     let live = true;
-    setFragment(null); setError(null); setCopied(null);
+    setFragment(null); setError(null); setOmitted(0); setCopied(null);
     void shareFragment().then((made) => {
       if (!live) return;
-      if ("error" in made) setError(made.error); else setFragment(made.fragment);
+      if ("error" in made) setError(made.error); else { setFragment(made.fragment); setOmitted(made.omitted ?? 0); }
     });
     return () => { live = false; };
   }, [open]);
@@ -49,6 +50,7 @@ export function EmbedDialog({ open, onOpenChange }: { open: boolean; onOpenChang
           </div>
           <textarea readOnly value={code} rows={5} aria-label="Embed code" onFocus={(e) => e.currentTarget.select()}
             className="w-full resize-y rounded border border-rule bg-graph p-2 font-mono text-[12px] outline-none focus:border-text" />
+          {omitted > 0 && <p className="mt-2 text-[13px] italic text-accent">Pictures from the web are left out of embeds.</p>}
           <p className="mt-2 text-[13px] italic text-muted">The graph is stored in the link itself, as it is now. To show a later version, copy the code again.</p>
         </>}
         <div className="mt-3 flex items-center justify-end gap-2">

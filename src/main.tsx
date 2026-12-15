@@ -7,7 +7,7 @@ import { restore, startAutosave } from "./io/autosave";
 import { openSharedHash } from "./io/share";
 import { postNotice } from "./lib/notice";
 import { EMBED } from "./lib/embed";
-import { setTheme } from "./state/theme";
+import { applyTheme } from "./state/theme";
 import { startVersionHistory } from "./io/versions";
 import { initTheme } from "./state/theme";
 import { useGraph } from "./state/store";
@@ -31,7 +31,7 @@ if (new URLSearchParams(location.search).has("perf")) Object.assign(window, { __
 initTheme();
 // An embed shows the graph in its address and keeps nothing: no restored graph, autosave or history.
 if (EMBED) {
-  if (EMBED.theme) setTheme(EMBED.theme);
+  if (EMBED.theme) applyTheme(EMBED.theme);
 } else {
   restore();
   startAutosave();

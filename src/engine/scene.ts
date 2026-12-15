@@ -64,7 +64,7 @@ export function disableExpressionShaders() {
   requestScene();
 }
 
-let running = false, dirty = false, seq = 0;
+let running = false, dirty = false, seq = 0, retriedAfterThrow = false;
 /** While a parameter (slider drag, playback, key repeat) keeps changing, sample a
  * cheaper preview and finish with one full-density pass once it is still. "Still"
  * means three of its own update intervals without a change, so a 120 Hz drag
@@ -241,7 +241,7 @@ function pinResidualNames(rows: SceneRow[]) {
 async function run() {
   if (running) { dirty = true; return; }
   running = true;
-  do {
+  try { do {
     dirty = false;
     const { rows, settings, view, mode, camera, graphSize } = useGraph.getState();
     const doc = buildDocument(rows, { threeD: mode === "3d" });
@@ -416,8 +416,13 @@ async function run() {
       ++seq;
       controller.abort();
     }
-  } while (dirty);
-  running = false;
+  } while (dirty); retriedAfterThrow = false; } catch (error) {
+    // A throw outside the inner handlers (or from a subscriber) must not leave running stuck, or the graph never updates again.
+    try { useScene.setState({ busy: false, failure: error instanceof Error ? error.message : String(error) }); } catch { /* subscriber failed too */ }
+    // A change that arrived mid-run was only flagged (a slider drag schedules no frame), so retry once;
+    // the one-shot flag stops a deterministic throw from re-running every frame.
+    if (dirty && !retriedAfterThrow) { retriedAfterThrow = true; queueMicrotask(() => requestScene()); }
+  } finally { running = false; }
 }
 
 function endPan() { clearTimeout(panSettleTimer); panSettleTimer = undefined; panning = false; }

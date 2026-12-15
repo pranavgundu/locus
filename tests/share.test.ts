@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { useGraph } from "../src/state/store";
-import { expression } from "../src/state/model";
+import { expression, newImage } from "../src/state/model";
 import { openSharedHash, readShareFragment, shareFragment, MAX_LINK_CHARS } from "../src/io/share";
 
 const setGraph = (title: string, rows = [expression("y=x^2", "ink", { id: "a" }), expression("y=\\sin\\left(x\\right)", "prussian", { id: "b" })]) =>
@@ -55,4 +55,21 @@ test("a graph too big for a link says to save it as a file", async () => {
   setGraph("Big", [expression(`x=1`, "ink", { id: "n", label: noise } as never)]);
   const made = await shareFragment();
   expect("error" in made && made.error).toMatch(/Save it as a file/);
+});
+
+test("a share link drops pictures that point at the web", async () => {
+  const gif = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+  const img = (id: string, src: string) => ({ ...newImage(src, "p", 1), id });
+  const rows = [expression("y=x", "ink", { id: "a" }), img("r", "https://example.com/t.png"), img("d", gif)];
+  const text = JSON.stringify({ title: "t", rows, view: { xMin: -1, xMax: 1, yMin: -1, yMax: 1 } });
+  const fragment = `g=0.${btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+  expect(await openSharedHash(`#${fragment}`)).toBe("Pictures from the web were left out.");
+  expect(useGraph.getState().rows.map(r => r.id)).toEqual(["a", "d"]);
+
+  // Sharing leaves them out too, and says so.
+  setGraph("Pics", rows as never);
+  const made = await shareFragment();
+  expect("fragment" in made && made.omitted).toBe(1);
+  setGraph("Pics", [img("r", "https://example.com/t.png")] as never);
+  expect("error" in (await shareFragment())).toBe(true);
 });

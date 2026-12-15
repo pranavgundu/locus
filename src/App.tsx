@@ -159,7 +159,13 @@ function useShortcuts() {
       if (!shortcut) return;
       const target = e.target instanceof Element ? e.target : null;
       // Dialogs and menus keep their own keys; only undo, redo and the help come through.
-      if (target?.closest("[role=dialog], [role=menu], [role=listbox]") && !["undo", "redo", "help"].includes(shortcut.id)) return;
+      const overlay = target?.closest("[role=dialog], [role=menu], [role=listbox]");
+      if (overlay && !["undo", "redo", "help"].includes(shortcut.id)) return;
+      // Undo and redo run the app's history only from the math editors and the list's own fields. A dialog's
+      // field or a plain input elsewhere (the title) keeps the browser's native undo.
+      if ((shortcut.id === "undo" || shortcut.id === "redo") && target && !target.closest(".math-input, [data-math-editor]")) {
+        if (overlay || (target.closest("input, textarea, select") && !target.closest("[data-row]"))) return;
+      }
       const typing = target?.closest("input, textarea, select, [contenteditable], .math-input");
       if (typing && !shortcut.whileTyping) return;
       // An action that does not apply here (Delete with nothing selected) leaves the key alone.
