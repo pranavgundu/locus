@@ -191,9 +191,8 @@ impl Renderer<'_> {
         out.push('>');
         out.push_str(&room(self.lead.replace(0.0)));
         if row.is_empty() {
-            // Bigger in a script row, whose em is smaller, so it is as easy to hit.
-            let (w, h) = if in_script { ("0.85em", "0.95em") } else { ("0.55em", "0.7em") };
-            out.push_str(&format!("<mspace class=\"mf-hole\" width=\"{w}\" height=\"{h}\"></mspace>"));
+            // Desmos' empty slot: a hidden letter c (0.444em wide) and a line high, filled grey.
+            out.push_str("<mspace class=\"mf-hole\" width=\"0.444em\" height=\"0.8em\" depth=\"0.2em\"></mspace>");
         }
         // The atom class before the node being drawn; scripts attach to the node before them.
         let mut previous: Option<Class> = None;
