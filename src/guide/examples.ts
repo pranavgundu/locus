@@ -52,6 +52,24 @@ export const EXAMPLES: Example[] = [
     view: square(7),
   },
   {
+    id: "epicycles",
+    title: "Epicycle heart",
+    group: "Series & calculus",
+    about: "Eight spinning circles, each riding the tip of the last, trace a heart. K sets how fast each circle turns and B how big it is; the heart is nothing but their sum. Play p to watch it draw itself, then change a number in B and see the shape tear.",
+    rows: [
+      { latex: "p=5.2", ...slider(0, 2 * Math.PI) },
+      { latex: L`K=\left[-1,-3,2,-2,3,1,4,-4\right]`, show: "K=[-1,-3,2,-2,3,1,4,-4]" },
+      { latex: L`B=\left[12.5,-3,-2.5,-2.5,1,0.5,-0.5,-0.5\right]`, show: "B=[12.5,-3,-2.5,-2.5,1,0.5,-0.5,-0.5]" },
+      { latex: L`T=\left[\left(\operatorname{total}\left(-B\left[1...m\right]\sin\left(K\left[1...m\right]p\right)\right),\operatorname{total}\left(B\left[1...m\right]\cos\left(K\left[1...m\right]p\right)\right)\right)\operatorname{for}m=\left[1...8\right]\right]`, hidden: true, show: "T=[(total(-B[1...m]sin(K[1...m]p)),total(B[1...m]cos(K[1...m]p))) for m=[1...8]]" },
+      { latex: L`\operatorname{circle}\left(\left(0,0\right),12.5\right)`, color: "ink", opacity: 0.25, lineWidth: 1.5, show: "circle((0,0),12.5)" },
+      { latex: L`\left[\operatorname{circle}\left(T\left[m-1\right],\operatorname{abs}\left(B\left[m\right]\right)\right)\operatorname{for}m=\left[2...8\right]\right]`, color: "ink", opacity: 0.35, lineWidth: 1.5, show: "[circle(T[m-1],abs(B[m])) for m=[2...8]]" },
+      { latex: L`\left[\operatorname{segment}\left(T\left[m-1\right],T\left[m\right]\right)\operatorname{for}m=\left[2...8\right]\right]`, color: "ink", lineWidth: 2, show: "[segment(T[m-1],T[m]) for m=[2...8]]" },
+      { latex: L`\left(\operatorname{total}\left(-B\sin\left(Kt\right)\right),\operatorname{total}\left(B\cos\left(Kt\right)\right)\right)`, color: "oxblood", lineWidth: 5, ...domain("0", "p"), show: "(total(-B sin(Kt)),total(B cos(Kt)))" },
+      { latex: L`T\left[8\right]`, color: "oxblood", pointSize: 12, show: "T[8]" },
+    ],
+    view: { xMin: -26, xMax: 26, yMin: -21, yMax: 21 },
+  },
+  {
     id: "taylor-sine",
     title: "Taylor polynomials",
     group: "Series & calculus",
@@ -238,6 +256,18 @@ export const EXAMPLES: Example[] = [
       { latex: L`\sin\left(x^{2}+y^{2}\right)=\cos\left(xy\right)`, color: "prussian", lineWidth: 2, show: "sin(x^2+y^2)=cos(xy)" },
     ],
     view: square(6),
+  },
+  {
+    id: "mandelbrot",
+    title: "Mandelbrot in two rows",
+    group: "Patterns",
+    about: "The most famous fractal, from one recursive function and one line. g counts how many of 24 steps of z → z² + c are left when the point escapes, and the line shades every region where g falls below each value in the list, so the bands pile up into a glow. Zoom into the edge; for a deeper dive raise the 24 in both rows.",
+    rows: [
+      { latex: L`g\left(n,a,b,c,d\right)=\left\{n=0:0,a^{2}+b^{2}>4:n,g\left(n-1,a^{2}-b^{2}+c,2ab+d,c,d\right)\right\}`, show: "g(n,a,b,c,d)={n=0:0,a^2+b^2>4:n,g(n-1,a^2-b^2+c,2ab+d,c,d)}" },
+      { latex: L`g\left(24,0,0,x,y\right)<\left[21,18,14,8,1\right]`, color: "plum", fillOpacity: 0.3, hideLines: true, show: "g(24,0,0,x,y)<[21,18,14,8,1]" },
+    ],
+    view: { xMin: -2.4, xMax: 1, yMin: -1.2, yMax: 1.2 },
+    settings: { lockAspect: true },
   },
   {
     id: "heart",
