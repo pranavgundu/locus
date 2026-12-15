@@ -26,9 +26,9 @@ pub(super) enum PowClass {
     /// Undefined for every negative base.
     Undefined,
     /// Defined for negative bases: `-(-x)^y`.
-    Odd,
+    Odd(Option<(i32, i32)>),
     /// Defined for negative bases: `(-x)^y`.
-    Even,
+    Even(Option<(i32, i32)>),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -37,6 +37,10 @@ pub(super) enum SkipWhen {
     Falsy,
     /// The condition is nonzero or undefined.
     Truthy,
+    /// The condition is zero: `and` still reads its right side when the left is undefined.
+    Zero,
+    /// The condition is nonzero and defined.
+    Decided,
 }
 
 #[derive(Clone, Debug)]
@@ -215,8 +219,12 @@ pub(super) fn pow_class(y: f64) -> PowClass {
         return PowClass::Undefined;
     }
     match super::real_power(-1.0, y).ok().and_then(|v| v.as_number().ok()) {
-        Some(v) if v == -1.0 => PowClass::Odd,
-        Some(v) if v == 1.0 => PowClass::Even,
+        Some(v) if v == -1.0 => {
+            PowClass::Odd(crate::expression::arithmetic::negative_base_rational(y))
+        }
+        Some(v) if v == 1.0 => {
+            PowClass::Even(crate::expression::arithmetic::negative_base_rational(y))
+        }
         _ => PowClass::Undefined,
     }
 }
@@ -234,8 +242,8 @@ pub(super) fn pow_const(x: f64, y: f64, class: PowClass) -> f64 {
     }
     match class {
         PowClass::Undefined => NAN,
-        PowClass::Odd => -(-x).powf(y),
-        PowClass::Even => (-x).powf(y),
+        PowClass::Odd(r) => -crate::expression::arithmetic::negative_base_magnitude_with(-x, y, r),
+        PowClass::Even(r) => crate::expression::arithmetic::negative_base_magnitude_with(-x, y, r),
     }
 }
 
@@ -363,7 +371,8 @@ pub(super) fn dist(call: &super::DistCall, x: f64) -> f64 {
 #[inline(always)]
 fn and(a: f64, b: f64) -> f64 {
     if a.is_nan() {
-        NAN
+        // An undefined left side is overruled by a false right side.
+        if b == 0.0 { 0.0 } else { NAN }
     } else if a == 0.0 {
         0.0
     } else if b.is_nan() {
@@ -376,7 +385,8 @@ fn and(a: f64, b: f64) -> f64 {
 #[inline(always)]
 fn or(a: f64, b: f64) -> f64 {
     if a.is_nan() {
-        NAN
+        // An undefined left side is overruled by a true right side.
+        if b != 0.0 && !b.is_nan() { 1.0 } else { NAN }
     } else if a != 0.0 {
         1.0
     } else if b.is_nan() {
@@ -403,6 +413,8 @@ fn skip(when: SkipWhen, c: f64) -> bool {
         SkipWhen::Falsy => c == 0.0 || c.is_nan(),
         // NaN != 0.0 holds.
         SkipWhen::Truthy => c != 0.0,
+        SkipWhen::Zero => c == 0.0,
+        SkipWhen::Decided => c != 0.0 && !c.is_nan(),
     }
 }
 

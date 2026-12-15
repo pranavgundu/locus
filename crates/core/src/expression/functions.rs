@@ -465,7 +465,9 @@ pub(super) fn eval_call(
         child.variables.bind(param.clone(), value);
     }
 
-    let recursive_index = if !component.is_empty() {
+    let tabulated_before = !component.is_empty() && was_untabulated(&child, state, name, component);
+    let mut table_failure: Option<String> = None;
+    let recursive_index = if !component.is_empty() && !tabulated_before {
         match &values[0] {
             Value::Number(index) if *index >= 0.0 && index.fract() == 0.0 => Some(*index),
             _ => None,
@@ -569,8 +571,11 @@ pub(super) fn eval_call(
             *state = trial;
             return Ok(value);
         }
+        // No integer base case through `n`, such as `s(n/2)` or `w(n-0.5)`:
+        // evaluate directly, which reaches the base case through non-integers.
         state.remaining = trial.remaining;
-        return Err(format!(
+        state.untabulated.insert(prefix);
+        table_failure = Some(format!(
             "recursive function has no integer base case through index {n}"
         ));
     }
@@ -593,6 +598,13 @@ pub(super) fn eval_call(
             "function recursion/dependency depth exceeded while evaluating '{name}'"
         ));
     }
+    let saved_depth = state.function_call_depth;
+    if table_failure.is_some() {
+        // The direct fallback is for recursions that step off the integer table
+        // (`s(n/2)`). Give it a short leash so one with no base case, such as
+        // `r(n)=n*r(n-1)` at 0, fails fast instead of nesting 128 deep.
+        state.function_call_depth = saved_depth.max(MAX_FUNCTION_CALL_DEPTH - FALLBACK_CALL_DEPTH);
+    }
     state.function_call_depth += 1;
     let result = eval_function_frame(
         &ast,
@@ -603,7 +615,18 @@ pub(super) fn eval_call(
         name,
         &values,
     );
-    state.function_call_depth -= 1;
+    state.function_call_depth = saved_depth;
+    // A recursion that never reaches a base case keeps the clearer message.
+    let result = match (result, table_failure) {
+        (Err(error), Some(failure))
+            if error.contains("too deep")
+                || error.contains("depth exceeded")
+                || error.contains("recursive") =>
+        {
+            Err(failure)
+        }
+        (result, _) => result,
+    };
     // Remembered results hold at most as many items as one largest value may.
     if let (Some((key, pinned)), Ok(value)) = (memo, &result) {
         let items = value_size(value) + key.1.len();
@@ -620,4 +643,28 @@ pub(super) fn eval_call(
         }
     }
     result
+}
+
+/// Call levels the direct fallback after a failed table may nest.
+// Debug frames are an order of magnitude larger, and test threads have 2MB.
+pub(super) const FALLBACK_CALL_DEPTH: usize = if cfg!(debug_assertions) { 12 } else { 48 };
+
+/// Whether tabulating `name` already failed in this evaluation. Kept out of
+/// `eval_call` so its stack frame stays small on deep recursion.
+#[inline(never)]
+fn was_untabulated(
+    recursive_context: &Context,
+    state: &EvaluationState,
+    name: &str,
+    component: &[(String, super::FunctionDef, Expr)],
+) -> bool {
+    component.iter().any(|(function_name, definition, body)| {
+        function_name == name
+            && state.untabulated.contains(&recursive_prefix(
+                function_name,
+                recursive_context,
+                &definition.parameters[0],
+                body,
+            ))
+    })
 }

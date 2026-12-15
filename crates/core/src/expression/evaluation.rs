@@ -578,8 +578,10 @@ pub(super) fn eval(
                 if result.len() >= MAX_LIST_ITEMS {
                     return Err("sequence is too large".into());
                 }
-                result.push(Value::Number(x));
-                x += step;
+                let snapped = if (x - end).abs() <= tolerance { end } else { x };
+                result.push(Value::Number(snapped));
+                // start + i*step does not accumulate rounding error.
+                x = start + result.len() as f64 * step;
                 if !x.is_finite() {
                     return Err("sequence overflow".into());
                 }
@@ -609,6 +611,22 @@ pub(super) fn eval(
             let x = eval(a, c, d + 1, budget)?;
             // A list on the left (`L>2 and L<8`) combines element by element.
             if !matches!(x, Value::List(_)) {
+                if matches!(x, Value::Undefined) && matches!(op, TokenKind::And | TokenKind::Or) {
+                    // Undefined on the left still lets a decisive right operand win.
+                    let y = eval(b, c, d + 1, budget)?;
+                    if !matches!(y, Value::List(_) | Value::Undefined) {
+                        if *op == TokenKind::Or && truth(&y)? {
+                            return Ok(Value::Bool(true));
+                        }
+                        if *op == TokenKind::And && !truth(&y)? {
+                            return Ok(Value::Bool(false));
+                        }
+                    }
+                    return Ok(Value::Undefined);
+                }
+                if matches!(x, Value::Undefined) {
+                    return Ok(Value::Undefined);
+                }
                 if *op == TokenKind::And && !truth(&x)? {
                     return Ok(Value::Bool(false));
                 }
@@ -635,7 +653,11 @@ pub(super) fn eval(
                     }
                     return compare_lists(&values, &operators[index..]);
                 }
-                if !truth(&binary(operator, previous, next.clone())?)? {
+                let holds = binary(operator, previous, next.clone())?;
+                if matches!(holds, Value::Undefined) {
+                    return Ok(Value::Undefined);
+                }
+                if !truth(&holds)? {
                     return Ok(Value::Bool(false));
                 }
                 previous = next;
@@ -646,7 +668,8 @@ pub(super) fn eval(
             if args.len() != 3 {
                 return Err("if expects three arguments".into());
             }
-            if truth(&eval(&args[0], c, d + 1, budget)?)? {
+            let condition = eval(&args[0], c, d + 1, budget)?;
+            if !matches!(condition, Value::Undefined) && truth(&condition)? {
                 eval(&args[1], c, d + 1, budget)
             } else {
                 eval(&args[2], c, d + 1, budget)
@@ -1250,3 +1273,4 @@ fn derivative_key(function_name: &str, order: usize, c: &Context) -> String {
     }
     key
 }
+

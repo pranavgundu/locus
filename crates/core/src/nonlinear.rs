@@ -225,12 +225,13 @@ fn fit_nonlinear_once(
     let mut values: Vec<f64> = initial.iter().map(|p| clamp(&p.name, p.value)).collect();
     let mut predictions = predict_values(&compiled, x, initial, &values, context)?;
     let mut current_sse = sse(y, &predictions)?;
+    let sse_floor = 1e-24 * y.iter().map(|v| v * v).sum::<f64>();
     let mut damping = 1e-3;
     let mut converged = false;
     let mut iterations = 0;
     for iteration in 0..options.max_iterations {
         iterations = iteration + 1;
-        if current_sse <= 1e-24 {
+        if current_sse <= sse_floor {
             converged = true;
             break;
         }
@@ -257,7 +258,15 @@ fn fit_nonlinear_once(
                 }
             }
         }
-        if g.iter().map(|v| v.abs()).fold(0.0, f64::max) <= 1e-10 * (1.0 + current_sse.sqrt()) {
+        // A parameter pinned at a bound whose gradient pushes outward cannot move.
+        let free_gradient = (0..m)
+            .filter(|&r| {
+                let v = values[r];
+                clamp(&initial[r].name, v + g[r].signum() * (v.abs() + 1.0)) != v
+            })
+            .map(|r| g[r].abs())
+            .fold(0.0, f64::max);
+        if free_gradient <= 1e-10 * (1.0 + current_sse.sqrt()) {
             converged = true;
             break;
         }
@@ -290,14 +299,18 @@ fn fit_nonlinear_once(
                 };
             let candidate_sse = sse(y, &candidate_predictions)?;
             if candidate_sse < current_sse {
-                let step = delta.iter().map(|v| v.abs()).fold(0.0, f64::max);
+                let step = candidate
+                    .iter()
+                    .zip(&values)
+                    .map(|(c, v)| (c - v).abs())
+                    .fold(0.0, f64::max);
                 let scale = values.iter().map(|v| v.abs()).fold(1.0, f64::max);
                 values = candidate;
                 predictions = candidate_predictions;
                 current_sse = candidate_sse;
                 damping = (damping / 3.0).max(1e-15);
                 accepted = true;
-                if step <= 1e-9 * scale || current_sse <= 1e-24 {
+                if step <= 1e-9 * scale || current_sse <= sse_floor {
                     converged = true;
                 }
                 break;

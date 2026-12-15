@@ -88,7 +88,11 @@ impl Similarity {
             // three, including the z column a 2×2 matrix leaves as it was.
             scale: uniform_scale(&columns[..2]),
             spatial_scale: uniform_scale(&columns),
-            flips: det < 0.0,
+            flips: if planar {
+                m[0][0] * m[1][1] - m[0][1] * m[1][0] < 0.0
+            } else {
+                det < 0.0
+            },
             planar,
         })
     }

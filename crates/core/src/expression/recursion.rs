@@ -708,7 +708,11 @@ pub(super) fn eval_recursive_2d(
                     function.parameters[1].clone(),
                     Value::Number(current_k as f64),
                 );
-                trial.function_call_depth = state.function_call_depth.saturating_add(1);
+                // A cell only needs table lookups; keep a runaway one shallow.
+                trial.function_call_depth = state
+                    .function_call_depth
+                    .saturating_add(1)
+                    .max(super::MAX_FUNCTION_CALL_DEPTH - super::functions::FALLBACK_CALL_DEPTH);
                 let arguments = [
                     Value::Number(current_n as f64),
                     Value::Number(current_k as f64),
@@ -731,6 +735,9 @@ pub(super) fn eval_recursive_2d(
                     Err(error) if error.contains("recursive dependency is not available") => {
                         next_pending.push((current_n, current_k));
                     }
+                    // A cell the target does not depend on (`c(0,1)` below `c(1,1)`)
+                    // may recurse forever; skip it and let the target decide.
+                    Err(_) if (current_n, current_k) != (n, k) => {}
                     Err(error) => {
                         state.remaining = trial.remaining;
                         state.recursive_cache = trial.recursive_cache;

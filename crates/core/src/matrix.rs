@@ -355,14 +355,16 @@ impl Matrix {
     }
     pub fn determinant(&self) -> Result<f64, String> {
         self.square()?;
-        let mut a = self.data.clone();
+        let (mut a, row_exp, col_exp) = self.equilibrated();
+        let tol = self.rows() as f64 * f64::EPSILON;
         let mut mantissa = 1.0;
-        let mut exponent = 0_i32;
+        // Undo the exact power-of-two scaling: det(A) = det(R A C) * 2^(sum r + sum c).
+        let mut exponent = row_exp.iter().chain(&col_exp).sum::<i32>();
         for k in 0..self.rows() {
             let p = (k..self.rows())
                 .max_by(|&i, &j| a[i][k].abs().total_cmp(&a[j][k].abs()))
                 .unwrap();
-            if a[p][k] == 0. {
+            if a[p][k].abs() <= tol {
                 return Ok(0.);
             }
             if p != k {
@@ -406,6 +408,43 @@ impl Matrix {
         } else {
             Err("Determinant overflow".into())
         }
+    }
+    /// Scale rows then columns by exact powers of two so every row and column
+    /// has largest magnitude in `[1, 2)`. Returns `R A C` with the row and
+    /// column exponents `r`, `c` (entry `a_ij` is multiplied by `2^-(r_i+c_j)`).
+    /// A pivot at or below `n * EPSILON` is then a genuine numerical zero,
+    /// whatever the original row or column scaling.
+    fn equilibrated(&self) -> (Vec<Vec<f64>>, Vec<i32>, Vec<i32>) {
+        fn exp_of(m: f64) -> i32 {
+            if m <= 0.0 || !m.is_finite() {
+                0
+            } else if m < f64::MIN_POSITIVE {
+                ((m * 4_503_599_627_370_496.0).to_bits() >> 52 & 0x7ff) as i32 - 1023 - 52
+            } else {
+                (m.to_bits() >> 52 & 0x7ff) as i32 - 1023
+            }
+        }
+        let (n, m) = (self.rows(), self.cols());
+        let mut a = self.data.clone();
+        let finite_max = |m: f64, x: f64| if x.is_finite() { m.max(x.abs()) } else { m };
+        let row_exp: Vec<i32> = a
+            .iter()
+            .map(|row| exp_of(row.iter().fold(0.0, |m, &x| finite_max(m, x))))
+            .collect();
+        for (row, &e) in a.iter_mut().zip(&row_exp) {
+            for x in row.iter_mut() {
+                *x = ldexp(*x, -e);
+            }
+        }
+        let col_exp: Vec<i32> = (0..m)
+            .map(|j| exp_of((0..n).fold(0.0, |m, i| finite_max(m, a[i][j]))))
+            .collect();
+        for row in a.iter_mut() {
+            for (x, &e) in row.iter_mut().zip(&col_exp) {
+                *x = ldexp(*x, -e);
+            }
+        }
+        (a, row_exp, col_exp)
     }
     fn square(&self) -> Result<(), String> {
         if self.rows() == self.cols() {
@@ -766,15 +805,22 @@ impl Matrix {
         if rhs.rows() != n {
             return Err("Right-hand side row count must match the matrix".into());
         }
-        let mut lu = self.data.clone();
+        let (mut lu, row_exp, col_exp) = self.equilibrated();
+        let tol = n as f64 * f64::EPSILON;
+        // Solve (R A C) y = R b, then x = C y.
         let mut result = rhs.data.clone();
+        for (row, &e) in result.iter_mut().zip(&row_exp) {
+            for x in row.iter_mut() {
+                *x = ldexp(*x, -e);
+            }
+        }
         // Factor once and apply elimination to every right-hand side. Solving
         // directly avoids both forming an inverse and an extra matrix product.
         for k in 0..n {
             let pivot = (k..n)
                 .max_by(|&i, &j| lu[i][k].abs().total_cmp(&lu[j][k].abs()))
                 .unwrap();
-            if lu[pivot][k] == 0.0 {
+            if lu[pivot][k].abs() <= tol {
                 return Err("Matrix is singular".into());
             }
             lu.swap(k, pivot);
@@ -801,6 +847,11 @@ impl Matrix {
                     *r -= lu_ik * res_rest[k - i - 1][j];
                 }
                 *r /= lu[i][i];
+            }
+        }
+        for (row, &e) in result.iter_mut().zip(&col_exp) {
+            for x in row.iter_mut() {
+                *x = ldexp(*x, -e);
             }
         }
         Self::new(result)
@@ -832,8 +883,41 @@ impl Matrix {
         Ok(result)
     }
 }
+/// `x * 2^e` computed in two halves so `e` may exceed the exponent range of one factor.
+fn ldexp(x: f64, e: i32) -> f64 {
+    let h = e / 2;
+    x * 2.0_f64.powi(h) * 2.0_f64.powi(e - h)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn column_scaled_matrices_are_regular() {
+        let m = Matrix::new(vec![vec![1e-20, 1.], vec![1e-20, 2.]]).unwrap();
+        let det = m.determinant().unwrap();
+        assert!((det / 1e-20 - 1.0).abs() < 1e-12, "{det}");
+        let inv = m.inverse().unwrap();
+        assert!((inv.data[0][0] * 1e-20 - 2.0).abs() < 1e-9 && (inv.data[1][0] + 1.0).abs() < 1e-9);
+        let x = 1e-9;
+        let v = Matrix::new(vec![
+            vec![1., x, x * x],
+            vec![1., 2. * x, 4. * x * x],
+            vec![1., 3. * x, 9. * x * x],
+        ])
+        .unwrap();
+        let det = v.determinant().unwrap();
+        assert!((det / 2e-27 - 1.0).abs() < 1e-6, "{det}");
+        assert!(v.inverse().is_ok());
+        let near = Matrix::new(vec![vec![1., 1.], vec![1., 1. + 1e-15]]).unwrap();
+        assert!(near.determinant().unwrap() != 0.0);
+        assert!(near.inverse().is_ok());
+    }
+    #[test]
+    fn near_singular_is_singular() {
+        let m = Matrix::new(vec![vec![1., 2., 3.], vec![4., 5., 6.], vec![7., 8., 9.]]).unwrap();
+        assert!(m.inverse().is_err());
+        assert_eq!(m.determinant().unwrap(), 0.0);
+    }
     use super::*;
     #[test]
     fn trace_handles_intermediate_overflow() {

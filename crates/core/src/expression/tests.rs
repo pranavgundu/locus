@@ -1947,3 +1947,110 @@ mod performance_paths {
         COMPILE_CACHE.with(|cache| assert!(cache.borrow().entries.len() <= COMPILE_CACHE_CAPACITY));
     }
 }
+
+#[test]
+fn expression_bug_batch_regressions() {
+    let ctx = |pairs: &[(&str, f64)]| {
+        let mut c = Context::default();
+        for (k, v) in pairs {
+            c.variables.insert((*k).to_string(), Value::Number(*v));
+        }
+        c
+    };
+    let ev = |s: &str, c: &Context| evaluate(s, c);
+    let c = ctx(&[("x", -1.0)]);
+    assert_eq!(ev("sqrt(x)>1", &c), Ok(Value::Undefined));
+    assert_eq!(ev("{sqrt(x)>1:5,2}", &c), Ok(Value::Number(2.0)));
+    assert_eq!(ev("{1/x>1 and x<5:1,2}", &ctx(&[("x", 0.0)])), Ok(Value::Number(2.0)));
+    // Recursion.
+    let mut c = Context::default();
+    c.functions.insert(
+        "c".into(),
+        FunctionDef { parameters: vec!["n".into(), "k".into()], body: "{k=0:1,k=n:1,c(n-1,k-1)+c(n-1,k)}".into() },
+    );
+    assert_eq!(ev("c(5,2)", &c), Ok(Value::Number(10.0)));
+    assert_eq!(ev("c(1,1)", &c), Ok(Value::Number(1.0)));
+    let mut c = Context::default();
+    c.functions.insert(
+        "s".into(),
+        FunctionDef { parameters: vec!["n".into()], body: "{n<=1:1,s(n/2)+1}".into() },
+    );
+    assert_eq!(ev("s(6)", &c), Ok(Value::Number(4.0)));
+    assert_eq!(ev("s(3)", &c), Ok(Value::Number(3.0)));
+    c.functions.insert(
+        "w".into(),
+        FunctionDef { parameters: vec!["n".into()], body: "{n<=0:0,w(n-0.5)+1}".into() },
+    );
+    assert_eq!(ev("w(3)", &c), Ok(Value::Number(6.0)));
+    // Derivative at the origin, negative base, dependencies.
+    assert_eq!(ev("derivative(x^(3/2),x)", &ctx(&[("x", 0.0)])), Ok(Value::Number(0.0)));
+    assert_eq!(compile("derivative(t^2,t)").unwrap().dependencies().len(), 1);
+    assert_eq!(
+        ev("derivative(x*(-2)^y,x)", &ctx(&[("x", 1.0), ("y", 2.0)])),
+        Ok(Value::Number(4.0))
+    );
+    // Complex arithmetic.
+    let cm = Context { complex_mode: true, ..Context::default() };
+    assert_eq!(ev("(3+4i)^2", &cm), Ok(Value::Complex(-7.0, 24.0)));
+    assert_eq!(ev("(-8)^(2/3)", &Context::default()), Ok(Value::Number(4.0)));
+    assert_eq!(ev("(-27)^(2/3)", &Context::default()), Ok(Value::Number(9.0)));
+    assert_eq!(ev("gamma(5)", &Context::default()), Ok(Value::Number(24.0)));
+    assert_eq!(ev("log(-1,2)", &Context::default()), Ok(Value::Undefined));
+    assert_eq!(
+        ev("[0,0.1...6000][60001]", &Context::default()),
+        Ok(Value::Number(6000.0))
+    );
+}
+
+#[test]
+fn long_operator_chain_fails_cleanly() {
+    assert!(compile(&"1+".repeat(100_000).add("1")).is_err());
+    assert!(compile(&"1+".repeat(300).add("1")).is_ok());
+}
+
+trait AddStr {
+    fn add(self, other: &str) -> String;
+}
+impl AddStr for String {
+    fn add(mut self, other: &str) -> String {
+        self.push_str(other);
+        self
+    }
+}
+
+#[test]
+fn undefined_operands_short_circuit_and_complex_inverses_follow_angle_mode() {
+    let at = |src: &str| {
+        let mut c = Context::default();
+        c.variables.insert("x".into(), Value::Number(-1.0));
+        evaluate(src, &c).unwrap()
+    };
+    assert_eq!(at("sqrt(x)>1 or true"), Value::Bool(true));
+    assert_eq!(at("sqrt(x)>1 and false"), Value::Bool(false));
+    assert_eq!(at("sqrt(x)>1 or false"), Value::Undefined);
+    assert_eq!(at("{1/0>1 or x<0:1,2}"), Value::Number(1.0));
+    assert_eq!(at("if(sqrt(x)>1,1,2)"), Value::Number(2.0));
+    match evaluate("[1,1.1...2]", &Context::default()).unwrap() {
+        Value::List(v) => assert_eq!(v.last(), Some(&Value::Number(2.0))),
+        v => panic!("{v:?}"),
+    }
+    let degrees = Context {
+        complex_mode: true,
+        angle_mode: AngleMode::Degrees,
+        ..Context::default()
+    };
+    match evaluate("asin(2)", &degrees).unwrap() {
+        Value::Complex(re, im) => {
+            assert!((re - 90.0).abs() < 1e-9 && (im - 1.3169578969248166f64.to_degrees()).abs() < 1e-9)
+        }
+        v => panic!("{v:?}"),
+    }
+    match evaluate("acos(2)", &degrees).unwrap() {
+        Value::Complex(re, im) => assert!(re == 0.0 && (im + 75.45).abs() < 0.01, "{re} {im}"),
+        v => panic!("{v:?}"),
+    }
+    match evaluate("acosh(0.5)", &degrees).unwrap() {
+        Value::Complex(re, _) => assert_eq!(re, 0.0),
+        v => panic!("{v:?}"),
+    }
+}

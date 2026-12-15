@@ -154,6 +154,9 @@ pub(super) fn call(name: &str, a: Vec<Value>, angle_mode: AngleMode) -> Result<V
         "log" | "logbase" if a.len() == 2 => {
             let x = num(a[0].clone())?;
             let base = num(a[1].clone())?;
+            if x <= 0.0 && base > 0.0 && base != 1.0 {
+                return Ok(Value::Undefined);
+            }
             if x <= 0.0 || base <= 0.0 || base == 1.0 {
                 return Err(
                     "logarithm requires a positive value and a positive base other than one".into(),
@@ -203,6 +206,10 @@ pub(super) fn call(name: &str, a: Vec<Value>, angle_mode: AngleMode) -> Result<V
             // At 0, -1, -2, … the limits from either side are +∞ and -∞.
             if x <= 0.0 && x.fract() == 0.0 {
                 return Ok(Value::Undefined);
+            }
+            if x.fract() == 0.0 && x <= 171.0 {
+                // gamma(n) = (n-1)! exactly for whole numbers.
+                return factorial(x - 1.0);
             }
             finite(gamma_lanczos(x))
         }

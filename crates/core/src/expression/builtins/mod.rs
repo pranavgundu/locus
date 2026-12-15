@@ -13,7 +13,7 @@ use catalog::is_elementwise_builtin;
 pub(super) use scalar::{factorial, real_coth, real_csch, real_sech, round_decimal};
 
 use super::{
-    AngleMode, MAX_LIST_ITEMS, TokenKind, Value, as_complex, as_list, binary, c_cos, c_cosh, c_div,
+    AngleMode, MAX_LIST_ITEMS, TokenKind, Value, as_complex, as_list, binary, c_cos, c_cosh, c_div, c_mul,
     c_exp, c_ln, c_sin, c_sinh, c_sqrt, complex_value, distribution_method, finite,
     is_builtin_function, magnitude, multivariate_cholesky, nested_matrix, num, numeric_values,
     point_coordinates, point_from_coordinates, positive_count, project, real_nth_root, real_power,
@@ -439,18 +439,35 @@ pub(super) fn builtin(
                     let sq = c_sqrt(one_minus);
                     let q = (iz.0 + sq.0, iz.1 + sq.1);
                     let l = c_ln(q)?;
-                    complex_value(l.1, -l.0)
+                    let (a, b) = degrees_if(angle_mode, l.1, -l.0);
+                    complex_value(a, b)
                 }
                 "acos" | "arccos" => {
                     let v = builtin(
                         "asin",
                         vec![Value::Complex(re, im)],
-                        AngleMode::Radians,
+                        angle_mode,
                         true,
                         rng,
                     )?;
                     let (a, b) = as_complex(&v)?;
-                    complex_value(std::f64::consts::FRAC_PI_2 - a, -b)
+                    let quarter = if angle_mode == AngleMode::Degrees { 90.0 } else { std::f64::consts::FRAC_PI_2 };
+                    complex_value(quarter - a, -b)
+                }
+                "atanh" => {
+                    let p = c_ln((1.0 + re, im))?;
+                    let q = c_ln((1.0 - re, -im))?;
+                    complex_value((p.0 - q.0) / 2.0, (p.1 - q.1) / 2.0)
+                }
+                "acosh" => {
+                    if im == 0.0 && re.abs() <= 1.0 {
+                        return complex_value(0.0, re.acos());
+                    }
+                    let s1 = c_sqrt((re + 1.0, im));
+                    let s2 = c_sqrt((re - 1.0, im));
+                    let p = c_mul(s1, s2);
+                    let l = c_ln((re + p.0, im + p.1))?;
+                    complex_value(l.0, l.1)
                 }
                 "atan" | "arctan" => {
                     let iz = (-im, re);
@@ -484,6 +501,24 @@ pub(super) fn builtin(
                 }
                 _ => Err(format!("function '{name}' does not accept complex values")),
             };
+        }
+        // Inverse functions of a real argument outside their real domain
+        // continue into the complex plane, like sqrt and ln.
+        if let (true, Some(Value::Number(x))) = (complex_mode, a.first()) {
+            let outside = match name {
+                "asin" | "arcsin" | "acos" | "arccos" | "atanh" => x.abs() > 1.0,
+                "acosh" => *x < 1.0,
+                _ => false,
+            };
+            if outside {
+                return builtin(
+                    name,
+                    vec![Value::Complex(*x, 0.0)],
+                    angle_mode,
+                    true,
+                    rng,
+                );
+            }
         }
         if let (true, Some(Value::Number(x))) = (
             complex_mode && matches!(name, "sqrt" | "ln" | "log" | "log10"),
@@ -553,5 +588,14 @@ pub(super) fn builtin(
             scalar::call(name, a, angle_mode)
         }
         _ => Err(format!("unknown function '{name}'")),
+    }
+}
+
+/// Inverse trig on the complex plane is computed in radians; scale to degrees on request.
+fn degrees_if(mode: AngleMode, re: f64, im: f64) -> (f64, f64) {
+    if mode == AngleMode::Degrees {
+        (re.to_degrees(), im.to_degrees())
+    } else {
+        (re, im)
     }
 }

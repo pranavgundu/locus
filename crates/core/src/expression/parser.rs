@@ -295,7 +295,14 @@ impl Parser {
                 ));
             }
         };
+        // A left-associative chain (`1+1+1+…`) nests one level per operator in the
+        // tree, so it counts toward the depth limit like explicit nesting.
+        let mut chain = 0usize;
         loop {
+            if depth + chain > MAX_SYNTAX_DEPTH {
+                return Err("expression nesting is too deep".into());
+            }
+            chain += 1;
             if matches!(self.peek(), TokenKind::For) {
                 if min > 0 {
                     break;

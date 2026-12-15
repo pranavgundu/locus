@@ -103,7 +103,20 @@ pub fn histogram(
         if !q.is_finite() || q.abs() > 4.0e15 {
             return Err(StatsError::NumericalFailure);
         }
-        Ok(q.floor() as i64)
+        let mut k = q.floor() as i64;
+        // Division rounds; make lower(k) <= x < lower(k+1) hold exactly.
+        let offset = if alignment == BinAlignment::Centered {
+            0.5
+        } else {
+            0.0
+        };
+        while (k as f64 - offset) * bin_width > x {
+            k -= 1;
+        }
+        while ((k + 1) as f64 - offset) * bin_width <= x {
+            k += 1;
+        }
+        Ok(k)
     };
     let lo = data
         .iter()
@@ -119,10 +132,11 @@ pub fn histogram(
         .into_iter()
         .max()
         .unwrap();
-    let count = (hi as i128 - lo as i128 + 1) as usize;
+    let count = hi as i128 - lo as i128 + 1;
     if count > 10_000 {
         return Err(invalid("histogram exceeds 10,000 bins"));
     }
+    let count = count as usize;
     let mut raw = vec![0usize; count];
     for x in data {
         raw[(index(*x)? - lo) as usize] += 1
@@ -245,6 +259,24 @@ fn invalid(s: &str) -> StatsError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn histogram_bin_edges_are_exact() {
+        let h = histogram(&[0.3], 0.1, BinAlignment::Left, HistogramHeight::Count).unwrap();
+        let b = h.bins.iter().find(|b| b.count == 1).unwrap();
+        assert!(b.lower <= 0.3 && 0.3 < b.upper, "{} {}", b.lower, b.upper);
+    }
+    #[test]
+    fn huge_histogram_span_is_rejected() {
+        assert!(
+            histogram(
+                &[0.0, 4294967306.0, 5000.0],
+                1.0,
+                BinAlignment::Left,
+                HistogramHeight::Count
+            )
+            .is_err()
+        );
+    }
     #[test]
     fn histogram_alignment_and_heights() {
         let h = histogram(

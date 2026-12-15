@@ -590,7 +590,11 @@ fn bound_node(node: &Node, slots: &mut [Bound], phase: &mut Track) -> Option<Bou
         }
         Node::And(a, b) => {
             let a = bound(a, slots, phase)?;
-            if a.is_empty() || a.hi == 0.0 {
+            if a.is_empty() {
+                // Undefined on the left: only a false right side decides.
+                let b = bound(b, slots, phase)?;
+                if b.is_empty() || b.lo > 0.0 || b.hi < 0.0 { EMPTY } else { Bound::point(0.0) }
+            } else if a.hi == 0.0 {
                 a
             } else {
                 let b = bound(b, slots, phase)?;
@@ -607,7 +611,11 @@ fn bound_node(node: &Node, slots: &mut [Bound], phase: &mut Track) -> Option<Bou
         }
         Node::Or(a, b) => {
             let a = bound(a, slots, phase)?;
-            if a.is_empty() || a.lo == 1.0 {
+            if a.is_empty() {
+                // Undefined on the left: only a true right side decides.
+                let b = bound(b, slots, phase)?;
+                if b.is_empty() || (b.lo == 0.0 && b.hi == 0.0) { EMPTY } else { Bound::point(1.0) }
+            } else if a.lo == 1.0 {
                 a
             } else {
                 let b = bound(b, slots, phase)?;

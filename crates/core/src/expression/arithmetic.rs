@@ -29,7 +29,7 @@ pub(super) fn as_complex(value: &Value) -> Result<(f64, f64), String> {
         _ => Err("expected a number or complex value".into()),
     }
 }
-fn c_mul((a, b): (f64, f64), (c, d): (f64, f64)) -> (f64, f64) {
+pub(super) fn c_mul((a, b): (f64, f64), (c, d): (f64, f64)) -> (f64, f64) {
     (a * c - b * d, a * d + b * c)
 }
 pub(super) fn c_div((a, b): (f64, f64), (c, d): (f64, f64)) -> Result<(f64, f64), String> {
@@ -67,6 +67,30 @@ fn c_pow(a: (f64, f64), b: (f64, f64)) -> Result<(f64, f64), String> {
             return Ok((0.0, 0.0));
         }
         return Err("zero cannot be raised to this power".into());
+    }
+    // A whole real exponent is repeated multiplication, which keeps `i^2` and
+    // `(3+4i)^2` exact where ln/exp would leave rounding noise.
+    if b.1 == 0.0 && b.0.fract() == 0.0 && b.0.abs() <= 1024.0 {
+        let mut count = b.0.abs() as u32;
+        let (mut base, mut result) = (a, (1.0, 0.0));
+        while count > 0 {
+            if count & 1 == 1 {
+                result = c_mul(result, base);
+            }
+            count >>= 1;
+            if count > 0 {
+                base = c_mul(base, base);
+            }
+        }
+        if b.0 < 0.0 {
+            result = c_div(
+                (1.0, 0.0),
+                result,
+            )?;
+        }
+        if result.0.is_finite() && result.1.is_finite() {
+            return Ok(result);
+        }
     }
     // A negative real to a real power is |a|^b e^(iπb), exact at whole and half turns.
     if a.1 == 0.0 && a.0 < 0.0 && b.1 == 0.0 {
@@ -648,12 +672,12 @@ pub(super) fn real_power(base: f64, exponent: f64) -> Result<Value, String> {
         return Err("power exponent must be finite".into());
     }
 
-    if let Some((numerator_is_odd, denominator)) = approximate_rational(exponent) {
+    if let Some((numerator, denominator)) = approximate_rational(exponent) {
         if denominator % 2 == 0 {
             return Err("negative base requires an exponent with odd denominator".into());
         }
-        let magnitude = (-base).powf(exponent);
-        return finite(if numerator_is_odd {
+        let magnitude = negative_base_magnitude(-base, exponent);
+        return finite(if numerator % 2 != 0 {
             -magnitude
         } else {
             magnitude
@@ -673,11 +697,53 @@ pub(super) fn real_nth_root(x: f64, degree: f64) -> Result<Value, String> {
     }
 }
 
-fn approximate_rational(value: f64) -> Option<(bool, i64)> {
+/// `target^exponent` for a positive `target` that stands for a negative base. A
+/// rational exponent whose root is a whole number uses the recovered numerator and
+/// denominator exactly: `(-8)^(2/3)` is 4, not 3.9999999999999996.
+pub(super) fn negative_base_magnitude(target: f64, exponent: f64) -> f64 {
+    negative_base_magnitude_with(target, exponent, negative_base_rational(exponent))
+}
+
+/// The `(numerator, denominator)` that `negative_base_magnitude` recovers from a
+/// fractional exponent, computed once so a constant exponent can reuse it.
+pub(super) fn negative_base_rational(exponent: f64) -> Option<(i32, i32)> {
+    if exponent.fract() == 0.0 || !exponent.is_finite() {
+        return None;
+    }
+    let (numerator, denominator) = approximate_rational(exponent)?;
+    Some((i32::try_from(numerator).ok()?, i32::try_from(denominator).ok()?))
+}
+
+pub(super) fn negative_base_magnitude_with(
+    target: f64,
+    exponent: f64,
+    rational: Option<(i32, i32)>,
+) -> f64 {
+    let plain = target.powf(exponent);
+    let Some((power, d)) = rational else {
+        return plain;
+    };
+    let root = if d == 3 {
+        target.cbrt()
+    } else {
+        target.powf(1.0 / f64::from(d))
+    };
+    let snapped = root.round();
+    if d > 1 && snapped.powi(d) == target {
+        let magnitude = snapped.powi(power);
+        return if exponent < 0.0 { 1.0 / magnitude } else { magnitude };
+    }
+    plain
+}
+fn approximate_rational(value: f64) -> Option<(i64, i64)> {
     const MAX_DENOMINATOR: i128 = 10_000;
     const MAX_STEPS: usize = 64;
     if value.fract() == 0.0 {
-        return Some((value.rem_euclid(2.0) == 1.0, 1));
+        if value.abs() > 1.0e9 {
+            // Too large to keep; only the parity matters.
+            return Some(((1_i64 << 40) + i64::from(value.rem_euclid(2.0) == 1.0), 1));
+        }
+        return Some((value.abs() as i64, 1));
     }
     let target = value.abs();
     // An absolute tolerance turns tiny nonzero powers into the integer zero.
@@ -702,14 +768,14 @@ fn approximate_rational(value: f64) -> Option<(bool, i64)> {
                     let numerator = multiplier.checked_mul(h)?.checked_add(h_prev)?;
                     let denominator = multiplier.checked_mul(k)?.checked_add(k_prev)?;
                     if (target - numerator as f64 / denominator as f64).abs() <= tolerance {
-                        return Some((numerator % 2 != 0, denominator as i64));
+                        return Some((numerator as i64, denominator as i64));
                     }
                 }
             }
             return None;
         }
         if (target - h_next as f64 / k_next as f64).abs() <= tolerance {
-            return Some((h_next % 2 != 0, k_next as i64));
+            return Some((h_next as i64, k_next as i64));
         }
         let fraction = remainder - coefficient as f64;
         if fraction == 0.0 {

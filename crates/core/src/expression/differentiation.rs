@@ -373,7 +373,7 @@ fn differentiate_once(
 }
 
 fn power_derivative(base: &Expr, exponent: &Expr, db: Expr, de: Expr) -> Expr {
-    if is_zero(&de) {
+    if is_zero(&simplify(de.clone())) {
         return mul(
             mul(
                 exponent.clone(),
@@ -420,6 +420,20 @@ fn builtin_derivative(
             (
                 None,
                 differentiate_once(&args[2], variable, context, function_stack, depth + 1)?,
+            ),
+        ]));
+    }
+    if matches!(name, "max" | "min") && args.len() == 2 {
+        // The derivative of the larger (smaller) branch; a tie takes the first.
+        let comparison = if name == "max" { TokenKind::Ge } else { TokenKind::Le };
+        return Ok(Expr::Piece(vec![
+            (
+                Some(bin(comparison, args[0].clone(), args[1].clone())),
+                differentiate_once(&args[0], variable, context, function_stack, depth + 1)?,
+            ),
+            (
+                None,
+                differentiate_once(&args[1], variable, context, function_stack, depth + 1)?,
             ),
         ]));
     }
@@ -963,6 +977,10 @@ fn ast_node_count(expr: &Expr) -> usize {
 
 pub(super) fn format_expression(expr: &Expr) -> Result<String, String> {
     Ok(match expr {
+        // A negative number is parenthesized so `(-2)^y` is not read as `-(2^y)`.
+        Expr::Num(value) if value.is_finite() && value.is_sign_negative() => {
+            format!("({value:?})")
+        }
         Expr::Num(value) if value.is_finite() => format!("{value:?}"),
         Expr::Num(_) => return Err("cannot format a non-finite number".into()),
         Expr::Bool(value) => value.to_string(),
@@ -1111,6 +1129,26 @@ mod tests {
         let ast = compile(source).unwrap();
         let result = differentiate(&ast.ast, variable, &Context::default(), order).unwrap();
         (format_expression(&result).unwrap(), result)
+    }
+
+    #[test]
+    fn max_and_min_differentiate_as_piecewise() {
+        for (source, x, expected) in [
+            ("max(x,1)", 2.0, 1.0),
+            ("max(x,1)", 0.0, 0.0),
+            ("min(x,1)", 0.0, 1.0),
+            ("min(x,1)", 2.0, 0.0),
+        ] {
+            let (derivative, _) = differentiated(source, "x", 1);
+            let compiled = compile(&derivative).unwrap();
+            let mut context = Context::default();
+            context.variables.insert("x".into(), Value::Number(x));
+            assert_eq!(
+                compiled.evaluate(&context).unwrap().as_number().unwrap(),
+                expected,
+                "{source} at {x}"
+            );
+        }
     }
 
     #[test]

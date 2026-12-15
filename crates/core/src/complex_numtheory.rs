@@ -92,7 +92,10 @@ pub fn gaussian_lcm(a: Complex, b: Complex) -> Result<Complex, String> {
     }
     let g = gaussian_gcd(a, b)?;
     let product = mul(a, b);
-    normalize_first_quadrant(div(product, g)?)
+    if product.0.abs().max(product.1.abs()) > 9_007_199_254_740_992.0 {
+        return Err("Gaussian lcm is too large to compute exactly".into());
+    }
+    normalize_first_quadrant(complex_round(div(product, g)?, 0)?)
 }
 
 pub fn compare(a: Complex, b: Complex, relation: Relation) -> Result<bool, String> {
@@ -173,6 +176,10 @@ fn mul(a: Complex, b: Complex) -> Complex {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn gaussian_lcm_is_rounded() {
+        assert_eq!(gaussian_lcm((13.0, 7.0), (26.0, 14.0)).unwrap(), (26.0, 14.0));
+    }
     use super::*;
 
     fn close(a: Complex, b: Complex) {

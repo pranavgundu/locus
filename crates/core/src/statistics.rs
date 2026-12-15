@@ -573,25 +573,35 @@ impl DiscreteDistribution {
         let mut pairs: Vec<(f64, f64)> = self.values.iter().copied().zip(w).collect();
         pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut c = 0.0;
+        let mut last = None;
         for (v, q) in pairs {
+            if q <= 0.0 {
+                continue;
+            }
             c += q;
+            last = Some(v);
             if c >= p {
                 return Ok(v);
             }
         }
-        Ok(*self.values.iter().max_by(|a, b| a.total_cmp(b)).unwrap())
+        Ok(last.unwrap_or_else(|| *self.values.iter().max_by(|a, b| a.total_cmp(b)).unwrap()))
     }
     pub fn sample(&self, rng: &mut SeededRng) -> StatsResult<f64> {
         let weights = self.normalized_weights()?;
         let u = rng.uniform();
         let mut cumulative = 0.0;
+        let mut last_positive = None;
         for (&value, weight) in self.values.iter().zip(weights) {
+            if weight > 0.0 {
+                last_positive = Some(value);
+            }
             cumulative += weight;
             if u < cumulative {
                 return Ok(value);
             }
         }
-        Ok(*self.values.last().expect("validated nonempty distribution"))
+        Ok(last_positive
+            .unwrap_or_else(|| *self.values.last().expect("validated nonempty distribution")))
     }
     pub fn sample_many(&self, rng: &mut SeededRng, count: usize) -> StatsResult<Vec<f64>> {
         if count > 10_000 {
@@ -605,6 +615,7 @@ impl DiscreteDistribution {
         let mut cumulative = 0.0;
         let cdf: Vec<(f64, f64)> = pairs
             .into_iter()
+            .filter(|(_, w)| *w > 0.0)
             .map(|(value, weight)| {
                 cumulative += weight;
                 (cumulative, value)
@@ -2226,7 +2237,29 @@ impl SeededRng {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn discrete_sample_fallback_skips_zero_weight() {
+        let d = DiscreteDistribution { values: vec![1.0, 2.0], weights: Some(vec![1.0, 0.0]) };
+        let mut rng = SeededRng::new(1);
+        for _ in 0..50 {
+            assert_eq!(d.sample(&mut rng).unwrap(), 1.0);
+        }
+    }
     use std::collections::BTreeMap;
+
+    #[test]
+    fn discrete_inverse_cdf_skips_zero_weights() {
+        let d = super::DiscreteDistribution {
+            values: vec![1.0, 2.0],
+            weights: Some(vec![0.0, 1.0]),
+        };
+        assert_eq!(d.inverse_cdf(0.0).unwrap(), 2.0);
+        let d = super::DiscreteDistribution {
+            values: vec![1.0, 2.0, 3.0, 4.0],
+            weights: Some(vec![0.1, 0.2, 0.7, 0.0]),
+        };
+        assert_eq!(d.inverse_cdf(1.0).unwrap(), 3.0);
+    }
 
     fn modes_by_map(data: &[f64]) -> Vec<f64> {
         let (mut modes, mut max_count) = (Vec::new(), 0usize);

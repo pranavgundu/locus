@@ -84,14 +84,16 @@ fn div_v<V: V2>(x: V, y: V) -> V {
 fn and_v<V: V2>(a: V, b: V) -> V {
     let r = V::select(nan_mask(b), V::splat(NAN), truth(b.ne(V::splat(0.0))));
     let r = V::select(a.eq(V::splat(0.0)), V::splat(0.0), r);
-    V::select(nan_mask(a), V::splat(NAN), r)
+    let overruled = V::select(b.eq(V::splat(0.0)), V::splat(0.0), V::splat(NAN));
+    V::select(nan_mask(a), overruled, r)
 }
 
 #[inline(always)]
 fn or_v<V: V2>(a: V, b: V) -> V {
     let r = V::select(nan_mask(b), V::splat(NAN), truth(b.ne(V::splat(0.0))));
     let r = V::select(a.ne(V::splat(0.0)), V::splat(1.0), r);
-    V::select(nan_mask(a), V::splat(NAN), r)
+    let overruled = V::select(b.ne(V::splat(0.0)).and(b.eq(b)), V::splat(1.0), V::splat(NAN));
+    V::select(nan_mask(a), overruled, r)
 }
 
 #[inline(always)]

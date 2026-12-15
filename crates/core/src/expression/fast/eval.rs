@@ -71,13 +71,27 @@ pub(super) fn eval(node: &Node, slots: &mut [f64]) -> Option<f64> {
             Some(1.0)
         }
         Node::And(a, b) => {
-            if !truth(eval(a, slots)?) {
+            let Some(left) = eval(a, slots) else {
+                // An undefined left side is overruled by a false right side.
+                return match eval(b, slots) {
+                    Some(right) if !truth(right) => Some(0.0),
+                    _ => None,
+                };
+            };
+            if !truth(left) {
                 return Some(0.0);
             }
             Some(f64::from(u8::from(truth(eval(b, slots)?))))
         }
         Node::Or(a, b) => {
-            if truth(eval(a, slots)?) {
+            let Some(left) = eval(a, slots) else {
+                // An undefined left side is overruled by a true right side.
+                return match eval(b, slots) {
+                    Some(right) if truth(right) => Some(1.0),
+                    _ => None,
+                };
+            };
+            if truth(left) {
                 return Some(1.0);
             }
             Some(f64::from(u8::from(truth(eval(b, slots)?))))

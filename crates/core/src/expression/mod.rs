@@ -33,7 +33,7 @@ mod values;
 
 use analysis::{collect_call_names, collect_dependencies, collect_function_calls};
 use arithmetic::{
-    as_complex, binary, c_cos, c_cosh, c_div, c_exp, c_ln, c_sin, c_sinh, c_sqrt, complex_value,
+    as_complex, binary, c_cos, c_cosh, c_div, c_exp, c_ln, c_mul, c_sin, c_sinh, c_sqrt, complex_value,
     finite, power_in_mode, real_nth_root, real_power,
 };
 pub use ast::CompiledExpression;

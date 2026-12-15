@@ -453,23 +453,22 @@ impl Builder {
                 let a = self.node(x);
                 if let Some(v) = self.k(a) {
                     // The right side is only reached when the left does not decide.
-                    if v.is_nan() {
-                        return self.constant(NAN);
-                    }
-                    if (v == 0.0) == is_and {
+                    if !v.is_nan() && (v == 0.0) == is_and {
                         return self.constant(if is_and { 0.0 } else { 1.0 });
                     }
-                    let b = self.node(y);
-                    let zero = self.constant(0.0);
-                    return self.cmp_ne(b, zero);
+                    if !v.is_nan() {
+                        let b = self.node(y);
+                        let zero = self.constant(0.0);
+                        return self.cmp_ne(b, zero);
+                    }
                 }
                 self.begin_conditional();
                 let skip = self.emit_skip(
                     a,
                     if is_and {
-                        SkipWhen::Falsy
+                        SkipWhen::Zero
                     } else {
-                        SkipWhen::Truthy
+                        SkipWhen::Decided
                     },
                 );
                 let b = self.node(y);

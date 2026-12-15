@@ -219,31 +219,38 @@ pub fn roots(
                 && left.1.signum() == middle.1.signum()
                 && right.1.signum() == middle.1.signum()
             {
+                'golden: {
                 let (mut lo, mut hi) = (left.0, right.0);
                 // Golden-section minimization recovers even-multiplicity roots
                 // whose values touch zero without changing sign.
                 let ratio = 0.6180339887498949;
                 let (mut a, mut b) = (hi - ratio * (hi - lo), lo + ratio * (hi - lo));
-                let (mut fa, mut fb) = (f(expression, a)?.abs(), f(expression, b)?.abs());
+                let (Ok(fa0), Ok(fb0)) = (f(expression, a), f(expression, b)) else {
+                    break 'golden;
+                };
+                let (mut fa, mut fb) = (fa0.abs(), fb0.abs());
                 for _ in 0..48 {
                     if fa < fb {
                         hi = b;
                         b = a;
                         fb = fa;
                         a = hi - ratio * (hi - lo);
-                        fa = f(expression, a)?.abs();
+                        let Ok(v) = f(expression, a) else { break 'golden };
+                        fa = v.abs();
                     } else {
                         lo = a;
                         a = b;
                         fa = fb;
                         b = lo + ratio * (hi - lo);
-                        fb = f(expression, b)?.abs();
+                        let Ok(v) = f(expression, b) else { break 'golden };
+                        fb = v.abs();
                     }
                 }
                 let candidate = (lo + hi) * 0.5;
                 let scale = left.1.abs().max(right.1.abs());
-                if f(expression, candidate)?.abs() <= scale * 1e-10 {
+                if f(expression, candidate).is_ok_and(|v| v.abs() <= scale * 1e-10) {
                     push_unique(&mut found, candidate, options.tolerance * 8.0);
+                }
                 }
             }
             triples.pop_front();
@@ -252,9 +259,13 @@ pub fn roots(
             Some((px, py)) if py.signum() != y.signum() => {
                 let bracket_scale = py.abs().max(y.abs());
                 let (mut lo, mut hi, mut flo) = (px, x, py);
+                let mut undefined = false;
                 for _ in 0..MAX_ITER {
                     let mid = (lo + hi) / 2.0;
-                    let fm = f(expression, mid)?;
+                    let Ok(fm) = f(expression, mid) else {
+                        undefined = true;
+                        break;
+                    };
                     if (hi - lo).abs() <= options.tolerance * 1e-3 {
                         lo = mid;
                         hi = mid;
@@ -268,8 +279,11 @@ pub fn roots(
                     }
                 }
                 let candidate = (lo + hi) / 2.0;
-                if f(expression, candidate)?.abs()
-                    <= (options.tolerance * 32.0 * bracket_scale).max(1e-7 * bracket_scale)
+                if !undefined
+                    && f(expression, candidate).is_ok_and(|v| {
+                        v.abs()
+                            <= (options.tolerance * 32.0 * bracket_scale).max(1e-7 * bracket_scale)
+                    })
                 {
                     push_unique(&mut found, candidate, options.tolerance * 8.0);
                 }
@@ -316,9 +330,13 @@ pub fn intersections(
                 let bracket_scale = py.abs().max(y.abs());
                 let function_scale = bracket_scale;
                 let (mut lo, mut hi, mut fl) = (px, x, py);
+                let mut undefined = false;
                 for _ in 0..MAX_ITER {
                     let mid = (lo + hi) / 2.0;
-                    let fm = diff(mid)?;
+                    let Ok(fm) = diff(mid) else {
+                        undefined = true;
+                        break;
+                    };
                     if fm.abs() <= options.tolerance * function_scale
                         || (hi - lo).abs() <= options.tolerance * 1e-3
                     {
@@ -334,8 +352,11 @@ pub fn intersections(
                     }
                 }
                 let candidate = (lo + hi) / 2.0;
-                if diff(candidate)?.abs()
-                    <= (options.tolerance * 32.0 * bracket_scale).max(1e-7 * bracket_scale)
+                if !undefined
+                    && diff(candidate).is_ok_and(|v| {
+                        v.abs()
+                            <= (options.tolerance * 32.0 * bracket_scale).max(1e-7 * bracket_scale)
+                    })
                 {
                     push_unique(&mut found, candidate, options.tolerance * 8.0)
                 }
@@ -357,56 +378,52 @@ pub fn extrema(
     validate(options)?;
     let n = options.samples;
     let dx = (i.end - i.start) / (n - 1) as f64;
+    let ys: Vec<Option<f64>> = (0..n)
+        .map(|k| f(expression, i.start + k as f64 * dx).ok())
+        .collect();
     let mut candidates = vec![];
-    for k in 1..n - 1 {
-        let x = i.start + k as f64 * dx;
-        let (a, b, c) = match (
-            f(expression, x - dx),
-            f(expression, x),
-            f(expression, x + dx),
-        ) {
-            (Ok(a), Ok(b), Ok(c)) => (a, b, c),
-            _ => continue,
+    // One linear pass over runs of equal samples; each run is one candidate.
+    let mut s = 1;
+    while s < n - 1 {
+        let Some(b) = ys[s] else {
+            s += 1;
+            continue;
         };
-        let plateau_side = |direction: isize| -> Option<f64> {
-            let mut step = 1isize;
-            while (0..n as isize).contains(&(k as isize + direction * step)) {
-                let sample_x = i.start + (k as isize + direction * step) as f64 * dx;
-                let sample_y = f(expression, sample_x).ok()?;
-                if sample_y != b {
-                    return Some(sample_y);
-                }
-                step += 1;
-            }
-            None
-        };
-        let left = plateau_side(-1);
-        let right = plateau_side(1);
-        let is_min =
-            b <= a && b <= c && left.is_some_and(|v| v > b) && right.is_some_and(|v| v > b);
-        let is_max =
-            b >= a && b >= c && left.is_some_and(|v| v < b) && right.is_some_and(|v| v < b);
-        if is_min || is_max {
-            let denominator = a - 2.0 * b + c;
-            let offset = if denominator.abs() > f64::EPSILON {
-                (((a - c) / (2.0 * denominator)) * dx).clamp(-dx, dx)
-            } else {
-                0.0
-            };
-            let refined_x = x + offset;
-            let refined_y = f(expression, refined_x).unwrap_or(b);
-            candidates.push((
-                refined_x,
-                refined_y,
-                if is_min {
-                    ExtremumKind::Minimum
-                } else if b >= a && b >= c {
-                    ExtremumKind::Maximum
-                } else {
-                    ExtremumKind::Stationary
-                },
-            ));
+        let mut e = s;
+        while e + 1 < n && ys[e + 1] == Some(b) {
+            e += 1;
         }
+        let (left, right) = (ys[s - 1], if e + 1 < n { ys[e + 1] } else { None });
+        if e < n - 1
+            && let (Some(l), Some(r)) = (left, right)
+        {
+            let is_min = l > b && r > b;
+            let is_max = l < b && r < b;
+            if is_min || is_max {
+                let (refined_x, refined_y) = if s == e {
+                    let denominator = l - 2.0 * b + r;
+                    let offset = if denominator.abs() > f64::EPSILON {
+                        (((l - r) / (2.0 * denominator)) * dx).clamp(-dx, dx)
+                    } else {
+                        0.0
+                    };
+                    let x = i.start + s as f64 * dx + offset;
+                    (x, f(expression, x).unwrap_or(b))
+                } else {
+                    (i.start + (s + e) as f64 * 0.5 * dx, b)
+                };
+                candidates.push((
+                    refined_x,
+                    refined_y,
+                    if is_min {
+                        ExtremumKind::Minimum
+                    } else {
+                        ExtremumKind::Maximum
+                    },
+                ));
+            }
+        }
+        s = e + 1;
     }
     let mut out = vec![];
     for (x, y, k) in candidates {
@@ -420,6 +437,21 @@ pub fn extrema(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn flat_extrema_collapse() {
+        let o = RootOptions::default();
+        let iv = Interval { start: -3.0, end: 3.0 };
+        let r = extrema("max(0,x^2-1)", iv, o).unwrap();
+        assert_eq!(r.len(), 1, "{r:?}");
+        assert!(r[0].x.abs() < 0.05);
+        assert!(extrema("5", iv, o).unwrap().is_empty());
+    }
+    #[test]
+    fn roots_skip_bracket_whose_midpoint_is_a_pole() {
+        let o = RootOptions { samples: 1000, ..RootOptions::default() };
+        let r = roots("1/(x-500.5)", Interval { start: 0.0, end: 999.0 }, o);
+        assert!(r.is_ok(), "{r:?}");
+    }
     #[test]
     fn derivative_and_integral() {
         assert!((derivative("x^3", 2.0).unwrap() - 12.0).abs() < 1e-5);
