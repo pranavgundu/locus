@@ -6,15 +6,15 @@
  * is hidden or closed, and just before anything replaces the whole graph: clearing it,
  * opening a file, importing, opening an example or restoring another version. Saving is best
  * effort and never gets in the way of editing or of the tab's own autosave; what is kept is
- * thinned over time (see version-policy.ts).
+ * thinned over time (see policy.ts).
  */
 import { DEFAULT_TITLE, onBeforeReplace, useGraph } from "../state/store";
 import { DEFAULT_SETTINGS } from "../state/model";
 import { readSavedGraph } from "./autosave";
-import type { SavedGraph } from "./saved-graph";
-import { hashText, isStarter, previewOf, versionsToDrop, type VersionMeta } from "./version-policy";
+import type { SavedGraph } from "./schema";
+import { hashText, isStarter, previewOf, versionsToDrop, type VersionMeta } from "./policy";
 
-export type { VersionMeta } from "./version-policy";
+export type { VersionMeta } from "./policy";
 
 const DB = "locus-versions", META = "meta", GRAPHS = "graphs";
 /** This tab's document id lives with its autosave, so a reload continues the same history. */

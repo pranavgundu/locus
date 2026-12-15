@@ -94,4 +94,4 @@ Float overflow, underflow, large-argument transcendental accuracy, and extremely
 ill-conditioned expressions still require a host precision policy. No shader
 backend can promise faithful evaluation of every real expression in float32.
 
-See `docs/expression-shaders.md` for research, renderer policy, and validation.
+See `docs/shaders.md` for research, renderer policy, and validation.

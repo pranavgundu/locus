@@ -2,14 +2,14 @@ import { gridValues } from "../ticks";
 import { SURF_VS, SURF_FS, LINE_VS, LINE_FS, PT_VS, PT_FS } from "../shaders/3d";
 import type { Pt3 } from "../../lib/types";
 import type { RGB } from "../colors";
-import { clipSegment3D } from "../clip3d";
+import { clipSegment3D } from "../clip";
 import { POINT_SHAPE_CODES } from "../shaders/2d";
 import type { PointShape } from "../../state/model";
-import type { SurfaceMesh } from "../../engine/surface-mesh";
-import { weldMesh } from "../weld3d";
-import { renderScale } from "../render-scale";
+import type { SurfaceMesh } from "../../engine/mesh";
+import { weldMesh } from "../weld";
+import { renderScale } from "../scale";
 
-export { renderScale, pixelRatio } from "../render-scale";
+export { renderScale, pixelRatio } from "../scale";
 
 /** Column-major 4×4 helpers; only what an orbit camera needs. */
 type M4 = Float32Array;

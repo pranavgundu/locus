@@ -1,7 +1,7 @@
 import init, { engine, SceneSession } from "../../wasm/locus_wasm.js";
 import type { WorkerMessage, WorkerResponse } from "./protocol";
 import { pack } from "./transfer";
-import { compactSurfaces } from "../surface-mesh";
+import { compactSurfaces } from "../mesh";
 import { attachGeometry } from "./geometry";
 import { compileEngine } from "./wasm";
 

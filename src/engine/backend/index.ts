@@ -4,8 +4,8 @@ import { pool } from "./runtime";
 import { browserPrepare, browserScene, browserSample } from "./scenes";
 import { browserMatrix } from "./matrix";
 import type { EngineRequest } from "./protocol";
-import { stringifyRequest } from "./plan-text";
-import { compactSurfaces } from "../surface-mesh";
+import { stringifyRequest } from "./plans";
+import { compactSurfaces } from "../mesh";
 import { attachGeometry, decodeFrame } from "./geometry";
 import { unpack } from "./transfer";
 

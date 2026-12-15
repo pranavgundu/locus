@@ -15,7 +15,7 @@ mod tape;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-mod tape_tests;
+mod instructions;
 
 use analysis::{bindings_safe, real_valued_in_complex_mode};
 use eval::eval;

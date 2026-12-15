@@ -25,7 +25,7 @@ export type Shortcut = {
 
 const both = (...keys: string[]) => ({ mac: keys, other: keys });
 
-/** The app's shortcuts. Actions live in src/lib/shortcut-actions.ts, keyed by `id`. Entries in
+/** The app's shortcuts. Actions live in src/lib/commands.ts, keyed by `id`. Entries in
  *  "Typing math" are handled by the editor itself and listed here only for the help. */
 export const SHORTCUTS: Shortcut[] = [
   { id: "help", group: "General", label: "Show keyboard shortcuts", ...both("Mod+/"), whileTyping: true },

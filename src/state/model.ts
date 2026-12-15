@@ -238,7 +238,7 @@ export type GraphSettings = {
   /** Circles and rays about the origin instead of a square grid. */
   polarGrid: boolean;
   /** Logarithmic axes (2D). The view then holds log₁₀ of the bounds along that axis; see
-   *  `graph/log-axes.ts`. Optional so older saves load unchanged. */
+   *  `graph/axes.ts`. Optional so older saves load unchanged. */
   xLog?: boolean;
   yLog?: boolean;
   /** Draw each axis with its numbers. */
@@ -328,7 +328,7 @@ export const afterField = (id: string) => `${id}:after`;
 export const fieldRowId = (id: string) => id.endsWith(":after") ? id.slice(0, -6) : id;
 
 /** The smallest view with square units that contains `v` on a `width`×`height` canvas, centred on it. */
-/** Square units only make sense when both axes measure the same way (see graph/log-axes.ts). */
+/** Square units only make sense when both axes measure the same way (see graph/axes.ts). */
 export const squareUnits = (s: Pick<GraphSettings, "lockAspect" | "xLog" | "yLog">) => s.lockAspect && !s.xLog === !s.yLog;
 
 export function containAspect(v: View2D, width: number, height: number): View2D {

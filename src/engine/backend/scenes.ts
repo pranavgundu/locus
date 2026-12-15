@@ -1,8 +1,8 @@
 import type { SceneRow } from "../../lib/types";
 import type { EngineRequest, PlanDelta, PrepareResult, PreparedScene } from "./protocol";
-import { RowGeometryCache } from "./row-cache";
+import { RowGeometryCache } from "./cache";
 import { pool } from "./runtime";
-import { cachedPlanText, setPlanText, textKey } from "./plan-text";
+import { cachedPlanText, setPlanText, textKey } from "./plans";
 import { capChunks, CostModel, lptAssign, refinementConcurrency, sceneConcurrency } from "./scheduling";
 
 let prepared: { source: string; document: unknown; latex: boolean; key: string; result: Promise<PreparedScene> } | null = null;

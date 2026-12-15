@@ -1,7 +1,7 @@
 /* The guide in the calculator's standard theme (src/themes/standard.css): white paper and
  * neutral grays, tab10 blue for links, Latin Modern type. Starlight's dark mode is the default
  * block; light mode overrides it under [data-theme='light']. */
-@import '../../../src/fonts/latin-modern/latin-modern.css';
+@import '../../../src/fonts/latin-modern/fonts.css';
 @import '../../../src/mathfield/mathfield.css';
 
 :root {

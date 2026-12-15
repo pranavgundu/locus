@@ -1,7 +1,7 @@
 use super::{
     MAX_POINTS_PER_ROW, PlotBar, PlotBoxGeometry, PlotGeometry, PlotStackGeometry, Viewport,
 };
-use crate::data_visualization::PlotValue;
+use crate::plots::PlotValue;
 use crate::expression::{CompiledExpression, Context, Value, compile};
 use crate::geometry::Vec3;
 use crate::geometry::{Line, LineExtent};

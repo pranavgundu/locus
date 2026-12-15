@@ -1,7 +1,7 @@
 // Run after `bun run wasm`: WASM sampling plus CPU-side pointer lookup.
 import { readFile } from "node:fs/promises";
 import init, { engine } from "../../src/wasm/locus_wasm.js";
-import { CurveIndex } from "../../src/graph/curve-index";
+import { CurveIndex } from "../../src/graph/curves";
 import type { GraphOutput, Pt } from "../../src/lib/types";
 
 await init({ module_or_path: await readFile(new URL("../../src/wasm/locus_wasm_bg.wasm", import.meta.url)) });

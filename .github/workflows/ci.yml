@@ -126,9 +126,9 @@ jobs:
       - name: Browser UI checks
         run: bun run test:ui
         env:
-          # mobile-ui: the swipe-then-tap tray check fails only on Linux Chromium.
-          # expression-shaders: the CPU gives ln(0) = -Infinity, the GPU (finite-only) gives undefined.
-          LOCUS_SKIP_CHECKS: mobile-ui.mjs,expression-shaders.mjs
+          # mobile: the swipe-then-tap tray check fails only on Linux Chromium.
+          # shaders: the CPU gives ln(0) = -Infinity, the GPU (finite-only) gives undefined.
+          LOCUS_SKIP_CHECKS: mobile.mjs,shaders.mjs
 
       - name: Production build
         run: bun run build

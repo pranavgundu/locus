@@ -278,7 +278,7 @@ impl Request {
                 }
                 .map_err(|e| e.to_string())?,
             ),
-            Self::RegressionSource { request } => emit!(crate::regression_source::fit(&request)?),
+            Self::RegressionSource { request } => emit!(crate::fitting::fit(&request)?),
             Self::Regression {
                 model,
                 x,

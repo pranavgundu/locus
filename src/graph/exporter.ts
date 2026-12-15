@@ -2,8 +2,8 @@ import { axisArrows, polarGuides, pointLabelLayout, quadrantClip, type ExportPoi
 import { PROJECTOR_SCALE } from "../state/model";
 import type { Built2D } from "./layers";
 import { Renderer2D, periodicPattern } from "./renderers/2d";
-import type { ImplicitLayer, PointLayer, Transform } from "./layer-types";
-import { axisTicks, logAxes } from "./log-axes";
+import type { ImplicitLayer, PointLayer, Transform } from "./types";
+import { axisTicks, logAxes } from "./axes";
 import { useGraph } from "../state/store";
 import type { ImagePlacement } from "./images";
 

@@ -4,7 +4,7 @@ import { drawsGraph } from "../engine/document";
 import type { SceneResult } from "../engine/scene";
 import { DEFAULT_INEQUALITY_FILL, DEFAULT_POLYGON_FILL, type Row } from "../state/model";
 import { rgb, type RGB } from "./colors";
-import type { Layer } from "./layer-types";
+import type { Layer } from "./types";
 
 /** Geometry the pointer can find: traced curves and draggable points, by owning list row. */
 export type Pickable = {

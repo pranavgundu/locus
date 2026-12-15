@@ -11,9 +11,9 @@ import { needsRefinement, refineScene, TileStore } from "./refinement";
 // Finished refinement tiles outlive a single plan, so edits that leave a row alone reuse its tiles.
 const tileStore = new TileStore();
 import { numericValuesChanged } from "../state/sliders";
-import { SceneCache } from "./scene-cache";
-import { paintVertices } from "./vertex-colors";
-import { measure } from "./backend/point-buffer";
+import { SceneCache } from "./cache";
+import { paintVertices } from "./colors";
+import { measure } from "./backend/buffers";
 import { panTilesEnabled, levelFor, coverTiles, orderTiles, tileBounds, tileKey, tileSamples, unionBounds, clipRows, composeRows, TileRows } from "./tiles";
 export { PAN_TILES } from "./tiles";
 export type { Bounds } from "./viewport";
@@ -277,7 +277,7 @@ async function run() {
         : settledPass ? full.implicit_surface_resolution : Math.max(8, Math.round(full.implicit_surface_resolution * lod.volume)),
       // The shader flag follows availability; graphs whose own style needs CPU geometry opt out individually.
       prefer_implicit_shader: shadersAvailable, cpu_implicit_ids: cpuOnlyGraphIds(doc.styles),
-      // Log axes: the view and the geometry are in log₁₀ along them (graph/log-axes.ts).
+      // Log axes: the view and the geometry are in log₁₀ along them (graph/axes.ts).
       log_x: mode === "2d" && !!settings.xLog, log_y: mode === "2d" && !!settings.yLog };
     if (preview) {
       clearTimeout(finalPass);

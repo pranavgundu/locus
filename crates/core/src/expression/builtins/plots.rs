@@ -13,11 +13,11 @@ pub(super) fn call(name: &str, a: Vec<Value>) -> Result<Value, String> {
                 1.0
             };
             Ok(Value::plot(
-                crate::data_visualization::histogram_plot(
+                crate::plots::histogram_plot(
                     &data,
                     width,
-                    crate::data_visualization::BinAlignment::Centered,
-                    crate::data_visualization::HistogramHeight::Count,
+                    crate::plots::BinAlignment::Centered,
+                    crate::plots::HistogramHeight::Count,
                 )
                 .map_err(|error| error.to_string())?,
             ))
@@ -33,10 +33,10 @@ pub(super) fn call(name: &str, a: Vec<Value>) -> Result<Value, String> {
                 1.0
             };
             Ok(Value::plot(
-                crate::data_visualization::dotplot_value(
+                crate::plots::dotplot_value(
                     &data,
                     width,
-                    crate::data_visualization::DotPosition::Exact,
+                    crate::plots::DotPosition::Exact,
                 )
                 .map_err(|error| error.to_string())?,
             ))
@@ -47,7 +47,7 @@ pub(super) fn call(name: &str, a: Vec<Value>) -> Result<Value, String> {
                 .map(num)
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(Value::plot(
-                crate::data_visualization::boxplot_value(&data, 0.0, 1.0, true)
+                crate::plots::boxplot_value(&data, 0.0, 1.0, true)
                     .map_err(|error| error.to_string())?,
             ))
         }

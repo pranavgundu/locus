@@ -10,7 +10,7 @@ mod differentiation;
 mod fast;
 mod limits;
 pub mod symbolic;
-mod zero_sets;
+mod zeros;
 pub(crate) use curves::coordinate_sources;
 pub use fast::{Bound, BoundInfo, FastProgram, FillRelation, Simplified};
 mod analysis;

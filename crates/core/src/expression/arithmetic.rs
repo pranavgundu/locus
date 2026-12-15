@@ -500,17 +500,17 @@ pub(super) fn binary(op: &TokenKind, a: Value, b: Value) -> Result<Value, String
             TokenKind::Ne => Ok(Value::Bool(x != y)),
             TokenKind::Lt | TokenKind::Le | TokenKind::Gt | TokenKind::Ge => {
                 let relation = match op {
-                    TokenKind::Lt => crate::complex_numtheory::Relation::Less,
-                    TokenKind::Le => crate::complex_numtheory::Relation::LessEqual,
-                    TokenKind::Gt => crate::complex_numtheory::Relation::Greater,
-                    _ => crate::complex_numtheory::Relation::GreaterEqual,
+                    TokenKind::Lt => crate::complex::Relation::Less,
+                    TokenKind::Le => crate::complex::Relation::LessEqual,
+                    TokenKind::Gt => crate::complex::Relation::Greater,
+                    _ => crate::complex::Relation::GreaterEqual,
                 };
-                Ok(Value::Bool(crate::complex_numtheory::compare(
+                Ok(Value::Bool(crate::complex::compare(
                     x, y, relation,
                 )?))
             }
             TokenKind::Percent => {
-                let z = crate::complex_numtheory::complex_mod(x, y)?;
+                let z = crate::complex::complex_mod(x, y)?;
                 complex_value(z.0, z.1)
             }
             _ => Err("unsupported complex operator".into()),

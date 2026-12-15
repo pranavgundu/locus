@@ -1,4 +1,4 @@
-import type { Transform } from "./layer-types";
+import type { Transform } from "./types";
 import type { ExpressionRow, GraphSettings } from "../state/model";
 
 type LabelStyle = Pick<ExpressionRow, "labelSize" | "labelAnchor" | "labelAngle" | "labelNoOutline">;

@@ -1,0 +1,140 @@
+import { useRef, useState, type ReactNode } from "react";
+import { MathInput } from "../Input";
+import { MathCell, focusMathCell, type CellMove } from "../Cell";
+import { Check, Icon, IconButton, Tip } from "../ui";
+import { useGraph } from "../../state/store";
+import { isIdentifier } from "../../engine/document";
+import { nextTableColumn, pasteTable } from "../../lib/table";
+import { css } from "../../graph/colors";
+import { expression, type TableRow } from "../../state/model";
+
+export function TableBody({ row }: { row: TableRow }) {
+  const update = (columns: TableRow["columns"], coalesce?: string) => useGraph.getState().updateRow(row.id, { columns }, coalesce);
+  const table = useRef<HTMLTableElement>(null);
+  const [pasteError, setPasteError] = useState<string | null>(null);
+  const height = Math.max(2, ...row.columns.map((c) => c.values.length));
+  // Always one empty row at the bottom to type into.
+  const lastFilled = row.columns.some((c) => (c.values[height - 1] ?? "").trim() !== "");
+  const rowsShown = lastFilled ? height + 1 : height;
+  const setCell = (ci: number, ri: number, v: string) => {
+    update(row.columns.map((c, i) => {
+      if (i !== ci) return c;
+      const values = [...c.values];
+      while (values.length <= ri) values.push("");
+      values[ri] = v;
+      return { ...c, values };
+    }), `cell:${row.id}:${ci}:${ri}`);
+  };
+  const move = (c: number, r: number, at: "start" | "end" = "end") => {
+    if (r < 0 || c < 0 || c >= row.columns.length) return;
+    if (r >= rowsShown) update(row.columns.map(col => ({ ...col, values: Array.from({ length: r + 1 }, (_, i) => col.values[i] ?? "") })));
+    requestAnimationFrame(() => focusMathCell(table.current?.querySelector<HTMLElement>(`[data-cell="${c}:${r}"]`), at));
+  };
+  const cellMove = (ci: number, ri: number, to: CellMove): boolean => {
+    const width = row.columns.length;
+    switch (to) {
+      case "enter": case "down": move(ci, ri + 1); return true;
+      case "enter-up": case "up": move(ci, ri - 1); return true;
+      case "left": if (ci > 0) move(ci - 1, ri); return true;
+      case "right": if (ci < width - 1) move(ci + 1, ri, "start"); return true;
+      case "previous":
+        // Shift+Tab from the first cell of the first row leaves the table.
+        if (ci > 0) move(ci - 1, ri);
+        else if (ri > 0) move(width - 1, ri - 1);
+        else return false;
+        return true;
+      case "next":
+        if (ci < width - 1) move(ci + 1, ri);
+        // Tab leaves the final cell instead of growing a row the user never meant to add.
+        else if (ri + 1 < rowsShown) move(0, ri + 1);
+        else return false;
+        return true;
+    }
+  };
+  const paste = (ci: number, ri: number, text: string) => {
+    try { update(pasteTable(row, ci, ri, text, useGraph.getState().rows)); setPasteError(null); }
+    catch (error) { setPasteError(error instanceof Error ? error.message : String(error)); }
+    return true;
+  };
+  const removeColumn = (id: string) => update(row.columns.filter((c) => c.id !== id));
+  // A regression is written by hand: `y_1 ~` goes in below the table, ready for any model.
+  const fitColumn = isIdentifier(row.columns[0]?.latex ?? "") ? row.columns.slice(1).find((c) => isIdentifier(c.latex)) : undefined;
+  const addRegression = () => {
+    if (!fitColumn) return;
+    const s = useGraph.getState();
+    s.insertRow(expression(`${fitColumn.latex}\\sim `, fitColumn.color, { folder: row.folder }), row.id);
+  };
+  return (
+    <div className="py-1.5">
+      <div className="flex items-start gap-1">
+      <div className="paper-scroll max-h-[420px] min-w-0 overflow-auto rounded-[5px] border border-rule">
+        <table ref={table} className="border-collapse text-[17px]">
+          <caption className="sr-only">Data table. Paste spreadsheet cells; use Tab, Enter, or arrow keys to navigate.</caption>
+          <thead>
+            <tr className="bg-chrome">
+              <th className="border-b border-rule" aria-label="Row number" />
+              {row.columns.map((c, ci) => (
+                <th key={c.id} className="group/col relative min-w-[84px] border-b border-rule px-1.5 py-0.5 text-left font-normal [&:not(:first-child)]:border-l [&:not(:first-child)]:border-rule">
+                  <div className="flex items-center gap-1.5">
+                    {ci > 0 && (
+                      <button aria-label={c.hidden ? "Show points" : "Hide points"} title={c.hidden ? "Show points" : "Hide points"}
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
+                        style={{ background: c.hidden ? "transparent" : css(c.color), boxShadow: `inset 0 0 0 1.5px ${css(c.color)}` }}
+                        onClick={() => update(row.columns.map((x) => (x.id === c.id ? { ...x, hidden: !x.hidden } : x)))} />
+                    )}
+                    <div className="min-w-[40px] flex-1">
+                      <MathInputCompact value={c.latex} onChange={(latex) => update(row.columns.map((x) => (x.id === c.id ? { ...x, latex } : x)), `head:${c.id}`)} />
+                    </div>
+                    {ci > 0 && row.columns.length > 2 && (
+                      <button aria-label="Remove column" title="Remove column" onClick={() => removeColumn(c.id)}
+                        className="table-remove-column grid h-5 w-5 place-items-center rounded text-muted opacity-0 hover:bg-hover hover:text-text group-hover/col:opacity-100">
+                        <Icon name="close" className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: rowsShown }, (_, ri) => (
+              <tr key={ri} className="group/cellrow [&:not(:last-child)]:border-b [&:not(:last-child)]:border-rule-2">
+                <td className="relative bg-chrome px-1.5 text-center text-[11px] text-muted"><span>{ri + 1}</span>
+                  <button aria-label={`Delete data row ${ri + 1}`} title="Delete data row" className="table-remove-row absolute inset-0 bg-chrome opacity-0 hover:text-accent group-hover/cellrow:opacity-100 focus-visible:opacity-100"
+                    onClick={() => update(row.columns.map(col => ({ ...col, values: col.values.filter((_, i) => i !== ri) })))}>×</button>
+                </td>
+                {row.columns.map((c, ci) => (
+                  <td key={c.id} className="p-0 [&:not(:first-child)]:border-l [&:not(:first-child)]:border-rule-2">
+                    {/* The cell fills its column, so a wide header leaves no bare strip beside it. */}
+                    <MathCell cell={`${ci}:${ri}`} value={c.values[ri] ?? ""} label={`Row ${ri + 1}, ${c.latex}`}
+                      onChange={(latex) => setCell(ci, ri, latex)} onMove={(to) => cellMove(ci, ri, to)} onPaste={(text) => paste(ci, ri, text)}
+                      className="table-cell-math w-full min-w-[84px] bg-graph px-1 focus-within:bg-[color-mix(in_srgb,var(--highlight)_7%,var(--graph))]" />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Tip label="Add column">
+        <IconButton label="Add column" className="h-7 w-7" onClick={() => {
+          update([...row.columns, nextTableColumn(row.columns, useGraph.getState().rows)]);
+        }}><Icon name="plus" className="h-4 w-4" /></IconButton>
+      </Tip>
+      </div>
+      {pasteError && <div role="alert" className="mt-1 text-[13px] text-accent">{pasteError}</div>}
+      <div className="mt-1 flex flex-wrap items-center gap-3 text-[13px] text-muted">
+        {fitColumn && (
+          <button aria-label="Add regression" title={`Adds ${fitColumn.latex} ~ below the table; type the model after it`}
+            className="rounded px-1 hover:bg-hover hover:text-text" onClick={addRegression}>Add regression</button>
+        )}
+        <Check checked={!!row.drag} onChange={(drag) => useGraph.getState().updateRow(row.id, { drag })}>Drag points</Check>
+        <Check checked={!row.hidden} onChange={(shown) => useGraph.getState().updateRow(row.id, { hidden: !shown })}>Plot table</Check>
+      </div>
+    </div>
+  );
+}
+
+function MathInputCompact({ value, onChange }: { value: string; onChange: (v: string) => void }): ReactNode {
+  return <div className="math-compact"><MathInput value={value} onChange={onChange} /></div>;
+}

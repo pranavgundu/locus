@@ -1,14 +1,14 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import type { MathAction, MathInputHandle } from "./MathInput";
+import type { MathAction, MathInputHandle } from "./Input";
 import { fields, keypadTarget } from "./fields";
-import { pasteTargetIsLive } from "./keypad-paste";
+import { pasteTargetIsLive } from "./paste";
 import { landscapeLayout } from "./mobile";
 import { useGraph } from "../state/store";
 import { expression, fieldRowId, nextInk } from "../state/model";
 import { cn, Icon } from "./ui";
-import { AUTO_COMMANDS } from "../lib/math-words";
-import { POLAR_TEMPLATES } from "../lib/polar-templates";
+import { AUTO_COMMANDS } from "../lib/words";
+import { POLAR_TEMPLATES } from "../lib/polar";
 
 const SHORTCUTS = AUTO_COMMANDS.split(" ").filter((w) => w.length >= 3);
 /** Names a typing shortcut would split (`intersection` holds `int`): insert those whole. `cross` is a shortcut for × yet also a function, so its key inserts the function. */
@@ -87,7 +87,7 @@ const FUNCTIONS: [string, (string | [string, Action])[]][] = [
   ["Lists", ["repeat", "join", "flatten", "sort", "shuffle", "unique", "length", "reverse", "cumsum"]],
   ["Matrices", [["matrix", { text: "matrix" }], "det", "inverse", "transpose", "rref", "ref", "rank", "trace", "adj", "eigenvalues", "eigenvectors", "diag", "identity"]],
   ["Vectors", ["dot", "cross", "speed", "distance", "midpoint"]],
-  // The polar formulas are templates: typing the bare name expands it (see polar-templates.ts).
+  // The polar formulas are templates: typing the bare name expands it (see polar.ts).
   ["Polar & parametric", ["polar", "polarcoords", ...POLAR_TEMPLATES.map((name): [string, Action] => [name, { text: name }]), "parametricslope", "parametricarea", "arclength"]],
   ["Number theory", ["lcm", "gcd", "mod", "floor", "ceil", "round", "abs", "sign", "nthroot", ["nPr", { text: "npr(" }], ["nCr", { text: "ncr(" }], ["!", { text: "!" }]]],
   ["Geometry", ["polygon", "segment", "circle", "line", "ray", "arc", "angle", "parallel", "perpendicular", "intersection", "area", "perimeter"]],
@@ -155,7 +155,7 @@ export function Keypad({ mobile }: { mobile: boolean }) {
   ];
   const greekKeys = upper ? Object.keys(UPPER_GREEK) : GREEK;
   const greek: Key[] = [
-    // Inserted as commands, not typed names: `gamma` and `chi` are deliberately not typing shortcuts (see math-words.ts).
+    // Inserted as commands, not typed names: `gamma` and `chi` are deliberately not typing shortcuts (see words.ts).
     ...greekKeys.map((g) => l(`\\${g}`, <i>{upper ? UPPER_GREEK[g] : GREEK_GLYPH[g]}</i>)),
     { label: "⇧", action: "shift", kind: upper ? "dark" : "fn" },
     ...(mobile ? [left, right] : [{ label: "123", action: "main", kind: "fn" }, alphabet] as Key[]),

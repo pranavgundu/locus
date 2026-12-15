@@ -1,5 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
-import { openGraphData, serializeGraph } from "./graph-file";
+import { openGraphData, serializeGraph } from "./files";
 
 /**
  * Sharing a graph as a link. The whole graph travels in the link's fragment (`#g=...`), compressed

@@ -1,8 +1,8 @@
 import type { GraphOutput, Pt, SceneRow, Triangle, VertexColor } from "../lib/types";
 import type { Bounds } from "./viewport";
-import { mixColor } from "./vertex-colors";
+import { mixColor } from "./colors";
 import { refinementConcurrency, workerLimit } from "./backend/scheduling";
-import { measure } from "./backend/point-buffer";
+import { measure } from "./backend/buffers";
 
 function splitBounds(b: Bounds): Bounds[] {
   const x = b.x_min + (b.x_max - b.x_min) / 2, y = b.y_min + (b.y_max - b.y_min) / 2;

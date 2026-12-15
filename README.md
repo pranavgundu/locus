@@ -35,6 +35,10 @@ bun run site:dev        # the guide, http://localhost:4321/guide/
 | `src` | The app: `components`, `graph` (renderers), `engine`, `state`, `io`, `mathfield`, `guide` (the example graphs) |
 | `site` | The user guide, an Astro Starlight site built into `dist/guide/` (`bun run site:dev`) |
 | `docs` | Reference and design notes |
+| `tests` | Bun tests by subsystem and browser fixtures in `harness` |
+| `scripts` | Browser checks, benchmarks and maintenance tools |
+
+Use one descriptive word per filename, including tests. Put context in the directory, as in `src/components/expressions/Slider.tsx` and `tests/state/playback.test.ts`. Split unrelated responsibilities into separate files. Keep standard suffixes such as `.test.ts` and `.d.ts`.
 
 ## Test
 

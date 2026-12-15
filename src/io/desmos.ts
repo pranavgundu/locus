@@ -1,7 +1,7 @@
 import { evaluateExpression } from "../lib/expr";
-import { SLIDER_SWEEP_SECONDS } from "../state/slider-playback";
-import { evaluateNumericInput } from "../engine/numeric-input";
-import { imageSource, MAX_SIZE } from "./saved-graph";
+import { SLIDER_SWEEP_SECONDS } from "../state/playback";
+import { evaluateNumericInput } from "../engine/numbers";
+import { imageSource, MAX_SIZE } from "./schema";
 import { DEFAULT_CAMERA, DEFAULT_SETTINGS, DEFAULT_SLIDER, LABEL_ANCHORS, isAxisArrowMode, POINT_SHAPES, expression, newId, validView, type Color, type ExpressionRow, type GraphSettings, type LabelAnchor, type Camera3D, type PlayMode, type PointShape, type Row, type View2D } from "../state/model";
 
 /** Desmos' default palette, mapped to the nearest ink. */

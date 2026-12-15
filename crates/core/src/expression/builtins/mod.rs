@@ -313,9 +313,9 @@ pub(super) fn builtin(
             "floor" | "ceil" if a.len() == 1 => {
                 if let Value::Complex(re, im) = a[0] {
                     let z = if name == "floor" {
-                        crate::complex_numtheory::complex_floor((re, im))?
+                        crate::complex::complex_floor((re, im))?
                     } else {
-                        crate::complex_numtheory::complex_ceil((re, im))?
+                        crate::complex::complex_ceil((re, im))?
                     };
                     return complex_value(z.0, z.1);
                 }
@@ -335,21 +335,21 @@ pub(super) fn builtin(
                 } else {
                     0
                 };
-                let z = crate::complex_numtheory::complex_round((re, im), places)?;
+                let z = crate::complex::complex_round((re, im), places)?;
                 return complex_value(z.0, z.1);
             }
             "mod" if a.len() == 2 && a.iter().any(|v| matches!(v, Value::Complex(..))) => {
                 let z =
-                    crate::complex_numtheory::complex_mod(as_complex(&a[0])?, as_complex(&a[1])?)?;
+                    crate::complex::complex_mod(as_complex(&a[0])?, as_complex(&a[1])?)?;
                 return complex_value(z.0, z.1);
             }
             "gcd" | "lcm" if a.len() == 2 && a.iter().any(|v| matches!(v, Value::Complex(..))) => {
                 let x = as_complex(&a[0])?;
                 let y = as_complex(&a[1])?;
                 let z = if name == "gcd" {
-                    crate::complex_numtheory::gaussian_gcd(x, y)?
+                    crate::complex::gaussian_gcd(x, y)?
                 } else {
-                    crate::complex_numtheory::gaussian_lcm(x, y)?
+                    crate::complex::gaussian_lcm(x, y)?
                 };
                 return complex_value(z.0, z.1);
             }
@@ -359,7 +359,7 @@ pub(super) fn builtin(
                         .iter()
                         .map(as_complex)
                         .collect::<Result<Vec<_>, _>>()?;
-                    crate::complex_numtheory::sort_lex(&mut complex)?;
+                    crate::complex::sort_lex(&mut complex)?;
                     return Ok(Value::List(
                         complex
                             .into_iter()

@@ -1,6 +1,6 @@
 import { useGraph } from "../state/store";
 import { DEFAULT_CAMERA, DEFAULT_SETTINGS, containAspect, squareUnits } from "../state/model";
-import { recoverSavedGraph, validSavedGraph, type SavedGraph } from "./saved-graph";
+import { recoverSavedGraph, validSavedGraph, type SavedGraph } from "./schema";
 
 const KEY = "locus:autosave:v1";
 

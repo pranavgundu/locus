@@ -12,7 +12,7 @@ export default defineConfig(() => ({
 
   plugins: [react(), tailwindcss()],
 
-  optimizeDeps: { entries: ["index.html", "tests/harness/math-input-harness.html"] },
+  optimizeDeps: { entries: ["index.html", "tests/harness/input.html"] },
 
   clearScreen: false,
 

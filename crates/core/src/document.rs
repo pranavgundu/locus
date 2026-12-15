@@ -827,7 +827,7 @@ impl Document {
                 .regressions
                 .get(&self.expressions[i].id)
                 .unwrap_or(&default_options);
-            let request = crate::regression_source::RegressionSourceRequest {
+            let request = crate::fitting::RegressionSourceRequest {
                 source: self.expressions[i].source.clone(),
                 context: running.clone(),
                 initial: vec![],
@@ -835,7 +835,7 @@ impl Document {
                 log_mode: options.log_mode,
                 warm_start: options.warm_start.clone(),
             };
-            match crate::regression_source::fit(&request) {
+            match crate::fitting::fit(&request) {
                 Ok(fit) => {
                     for parameter in &fit.parameters {
                         if !defined.contains(parameter.name.as_str()) {
@@ -1503,7 +1503,7 @@ fn regression_curve(source: &str, context: &Context) -> Option<String> {
     if !matches!(evaluate(observed, context), Ok(Value::List(_))) {
         return None;
     }
-    let (model, _) = crate::regression_source::split_restrictions(model).ok()?;
+    let (model, _) = crate::fitting::split_restrictions(model).ok()?;
     let ast = crate::expression::compile(model).ok()?;
     let dependencies = transitive_dependencies(&ast, context);
     if dependencies

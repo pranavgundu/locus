@@ -6,7 +6,7 @@ import type {
   ImplicitLayer,
   Layer,
   Transform,
-} from "../layer-types";
+} from "../types";
 import {
   PERIODIC_VS,
   PERIODIC_FS,
@@ -22,7 +22,7 @@ import type { RGB } from "../colors";
 import type { Bounds } from "../../engine/viewport";
 import { prepareStrokes } from "../strokes";
 import { covers, reprojection, type ViewFrame } from "../reproject";
-import { freshShadow, pickPooled, poolCapacity, shadowUpdate, stepScale } from "./gpu-state";
+import { freshShadow, pickPooled, poolCapacity, shadowUpdate, stepScale } from "./state";
 
 /**
  * WebGL2 renderer for sampled 2D geometry.

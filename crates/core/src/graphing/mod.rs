@@ -16,7 +16,7 @@ mod syntax;
 mod tests;
 mod types;
 mod validation;
-mod vertex_colors;
+mod colors;
 
 use curves::{
     accumulation_graph_spec, adaptive_function_points, flush_segment, function_domain_edge,
@@ -66,4 +66,4 @@ pub use types::{
 };
 use types::{empty_output, merge_output};
 use validation::{checked_options, validate_graph_symbols};
-pub use vertex_colors::{apply_color_field, expand_definitions};
+pub use colors::{apply_color_field, expand_definitions};

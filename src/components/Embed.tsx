@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { ExpressionList } from "./ExpressionList";
+import { ExpressionList } from "./expressions/List";
 import { TooltipProvider } from "./ui";
-import { Plot2D } from "../graph/Plot2D";
-import { Plot3D } from "../graph/Plot3D";
+import { Plot2D } from "../graph/Plane";
+import { Plot3D } from "../graph/Space";
 import { startSceneSync, useScene } from "../engine/scene";
 import { useGraph } from "../state/store";
 import { subscribeNotice } from "../lib/notice";

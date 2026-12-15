@@ -1,4 +1,4 @@
-use crate::data_visualization::PlotValue;
+use crate::plots::PlotValue;
 use crate::geometry::Vec3;
 use crate::geometry::{Arc, Circle, Line, Polygon, Sphere, Triangle};
 use crate::interaction::Color;
@@ -402,7 +402,7 @@ pub struct SamplingOptions {
     #[serde(default = "default_sampling_exponent")]
     pub x_scale_exponent: f64,
     /// Logarithmic axes: the viewport and every output coordinate on such an axis are
-    /// log₁₀ of the value (see `sampling/log_axes.rs`).
+    /// log₁₀ of the value (see `sampling/axes.rs`).
     #[serde(default)]
     pub log_x: bool,
     #[serde(default)]

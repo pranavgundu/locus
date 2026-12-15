@@ -101,7 +101,7 @@ export type GraphOutput = {
   connected_paths3d?: { points: Pt3[]; style: LineStyle; show_points: boolean; closed: boolean }[];
   /** The engine's triangles. Replaced by `surface_mesh` as results arrive (see `compactSurfaces`). */
   surface_triangles?: { vertices: [Pt3, Pt3, Pt3]; normals?: [Pt3, Pt3, Pt3] | null; colors?: [{ r: number; g: number; b: number; a: number }, { r: number; g: number; b: number; a: number }, { r: number; g: number; b: number; a: number }] | null }[];
-  surface_mesh?: import("../engine/surface-mesh").SurfaceMesh;
+  surface_mesh?: import("../engine/mesh").SurfaceMesh;
   /** Colors from the row's color field, parallel to the geometry; `r < 0` marks a vertex without one. */
   vertex_colors?: {
     segments: VertexColor[][]; contours: VertexColor[][]; styled_contours: VertexColor[][]; connected_paths: VertexColor[][];

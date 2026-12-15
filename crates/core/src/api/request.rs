@@ -208,7 +208,7 @@ pub enum Request {
         value: f64,
     },
     RegressionSource {
-        request: crate::regression_source::RegressionSourceRequest,
+        request: crate::fitting::RegressionSourceRequest,
     },
     Regression {
         model: regression::RegressionModel,
@@ -287,7 +287,7 @@ pub enum Request {
         context: expression::Context,
     },
     Statistics {
-        request: crate::stats_api::StatisticsRequest,
+        request: crate::distributions::StatisticsRequest,
     },
     TableImport {
         source: String,

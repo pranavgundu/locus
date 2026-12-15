@@ -4,7 +4,7 @@ mod distributions;
 mod functions;
 mod geometry;
 mod implicit;
-mod log_axes;
+mod axes;
 mod parametric;
 mod surfaces;
 
@@ -26,7 +26,7 @@ use super::{
     sample_parameter_curve_bounded, sample_x_values, sphere_mesh, stitch, valid_interval,
     validate_graph_symbols,
 };
-use crate::data_visualization::PlotValue;
+use crate::plots::PlotValue;
 use crate::expression::{AngleMode, Context, FastProgram, Value, compile, evaluate};
 use crate::geometry::Polygon;
 use crate::geometry::Vec2;
@@ -86,7 +86,7 @@ pub fn sample_graphs_with_context(
 ) -> Result<Vec<GraphOutput>, String> {
     viewport.validate()?;
     if options.log_x || options.log_y {
-        return log_axes::sample_log_axes(expressions, viewport, options, context);
+        return axes::sample_log_axes(expressions, viewport, options, context);
     }
     if expressions
         .iter()

@@ -42,7 +42,7 @@ pub enum Value {
     DiscreteDistribution(Box<crate::statistics::DiscreteDistribution>),
     Inference(Box<crate::inference::InferenceResult>),
     Stats(Box<crate::statistics::SummaryStats>),
-    Plot(Box<crate::data_visualization::PlotValue>),
+    Plot(Box<crate::plots::PlotValue>),
 }
 
 impl Value {
@@ -76,7 +76,7 @@ impl Value {
     pub fn stats(v: crate::statistics::SummaryStats) -> Value {
         Value::Stats(Box::new(v))
     }
-    pub fn plot(v: crate::data_visualization::PlotValue) -> Value {
+    pub fn plot(v: crate::plots::PlotValue) -> Value {
         Value::Plot(Box::new(v))
     }
     pub fn multivariate_normal(mean: Vec<f64>, covariance: crate::matrix::Matrix) -> Value {
@@ -626,9 +626,9 @@ pub(super) fn value_size(value: &Value) -> usize {
             Value::Angle(_) => total = total.saturating_add(3),
             Value::Plot(plot) => {
                 total = total.saturating_add(match &**plot {
-                    crate::data_visualization::PlotValue::Histogram(series) => series.bins.len(),
-                    crate::data_visualization::PlotValue::DotPlot(plot) => plot.stacks.len(),
-                    crate::data_visualization::PlotValue::BoxPlot(plot) => {
+                    crate::plots::PlotValue::Histogram(series) => series.bins.len(),
+                    crate::plots::PlotValue::DotPlot(plot) => plot.stacks.len(),
+                    crate::plots::PlotValue::BoxPlot(plot) => {
                         5usize.saturating_add(plot.displayed_outliers.len())
                     }
                 });
@@ -814,6 +814,6 @@ mod size_report {
         println!("Discrete {}", size_of::<crate::statistics::DiscreteDistribution>());
         println!("Inference {}", size_of::<crate::inference::InferenceResult>());
         println!("Stats {}", size_of::<crate::statistics::SummaryStats>());
-        println!("Plot {}", size_of::<crate::data_visualization::PlotValue>());
+        println!("Plot {}", size_of::<crate::plots::PlotValue>());
     }
 }

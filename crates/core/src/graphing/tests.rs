@@ -1,5 +1,5 @@
 use super::*;
-use crate::data_visualization::PlotValue;
+use crate::plots::PlotValue;
 use crate::expression::{AngleMode, Context, FastProgram, Value, compile, evaluate};
 use crate::geometry::{Arc, Line, LineExtent, Vec2, Vec3};
 #[test]
@@ -113,15 +113,15 @@ fn converts_statistical_plot_values_into_bounded_geometry() {
         y_max: 5.0,
     };
     let histogram = g(GraphKind::DataPlot {
-        plot: PlotValue::Histogram(crate::data_visualization::HistogramSeries {
+        plot: PlotValue::Histogram(crate::plots::HistogramSeries {
             bins: vec![crate::statistics::HistogramBin {
                 lower: 0.0,
                 upper: 1.0,
                 count: 2,
                 density: 0.5,
             }],
-            alignment: crate::data_visualization::BinAlignment::Left,
-            height: crate::data_visualization::HistogramHeight::Relative,
+            alignment: crate::plots::BinAlignment::Left,
+            height: crate::plots::HistogramHeight::Relative,
             bin_width: 1.0,
         }),
     });
@@ -132,13 +132,13 @@ fn converts_statistical_plot_values_into_bounded_geometry() {
     ));
 
     let invalid = g(GraphKind::DataPlot {
-        plot: PlotValue::DotPlot(crate::data_visualization::DotPlot {
-            stacks: vec![crate::data_visualization::DotStack {
+        plot: PlotValue::DotPlot(crate::plots::DotPlot {
+            stacks: vec![crate::plots::DotStack {
                 x: f64::NAN,
                 count: 1,
             }],
             bin_width: 1.0,
-            position: crate::data_visualization::DotPosition::Exact,
+            position: crate::plots::DotPosition::Exact,
         }),
     });
     assert!(sample_graphs(&[invalid], viewport, SamplingOptions::default()).is_err());

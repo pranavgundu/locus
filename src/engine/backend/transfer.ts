@@ -9,7 +9,7 @@
  * structurally identical to `v` for every JSON value.
  */
 
-import { LAZY_MAX_ELEMENTS, LAZY_POINTS, PointBuffer, defineLazy, materialize, measure, totals } from "./point-buffer";
+import { LAZY_MAX_ELEMENTS, LAZY_POINTS, PointBuffer, defineLazy, materialize, measure, totals } from "./buffers";
 
 const PACKED = "__locusPackedRecords";
 /** Below this, rebuilding records costs about as much as cloning them. */
@@ -97,7 +97,7 @@ const bufferOf = (value: Record<string, unknown>) =>
   (totals.bytes += (value.data as Float64Array).byteLength, new PointBuffer(value[PACKED] as string[], value.data as Float64Array, typeof value.tuple === "number" ? value.tuple : 0));
 
 /** Inverse of `pack`, in place: the message is owned by the receiver. Packed arrays
- * that sit in a record or array come back as lazy properties (see point-buffer.ts);
+ * that sit in a record or array come back as lazy properties (see buffers.ts);
  * the value is structurally identical to the eager result either way. */
 export function unpack(value: unknown): unknown {
   if (isPacked(value)) return materialize(bufferOf(value), "locus:materialize");

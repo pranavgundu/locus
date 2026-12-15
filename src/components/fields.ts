@@ -1,4 +1,4 @@
-import type { MathInputHandle } from "./MathInput";
+import type { MathInputHandle } from "./Input";
 
 /** The active math editor can also be a ticker, table header, or image field. */
 export const keypadTarget: { current: MathInputHandle | null } = { current: null };

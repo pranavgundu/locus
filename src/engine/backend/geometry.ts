@@ -9,7 +9,7 @@
  * (f32 in the engine) travel widened to f64. The desktop host sends the same layout in one
  * binary frame (`decodeFrame`). */
 
-import { averageNormals } from "../surface-mesh";
+import { averageNormals } from "../mesh";
 
 const PACKED = "__locusPackedRecords";
 type Range = [number, number];

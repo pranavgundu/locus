@@ -20,7 +20,7 @@ The Rust session model supports serialization, undo/redo, and slider state. The 
 
 ## Math input
 
-The expression editor is `crates/mathfield`. Fractions, roots, scripts, Greek symbols, spaces, upright operator names, selection, clipboard, and editing history belong to that editor. It emits calculator LaTeX, which scene requests accept with `latex: true`. Typing shortcuts (`sqrt`, `pi`, `sum`, `int`, digits after a letter becoming a subscript) are listed in the user guide and defined in `src/lib/math-words.ts`.
+The expression editor is `crates/mathfield`. Fractions, roots, scripts, Greek symbols, spaces, upright operator names, selection, clipboard, and editing history belong to that editor. It emits calculator LaTeX, which scene requests accept with `latex: true`. Typing shortcuts (`sqrt`, `pi`, `sum`, `int`, digits after a letter becoming a subscript) are listed in the user guide and defined in `src/lib/words.ts`.
 
 ## Actions and clickable points
 

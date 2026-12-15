@@ -47,13 +47,13 @@ export default defineConfig({
 			favicon: '../favicon.svg',
 			head: [
 				{ tag: 'link', attrs: { rel: 'apple-touch-icon', href: `${base.replace(/guide\/?$/, '')}apple-touch-icon.png` } },
-				// Follow the theme chosen in the calculator before the page paints (see ThemeSync.astro).
+				// Follow the theme chosen in the calculator before the page paints (see Theme.astro).
 				{ tag: 'script', content: `try{const t=localStorage.getItem('locus:theme');if(t)localStorage.setItem('starlight-theme',t==='system'?'':t)}catch{}` },
 			],
 			customCss: ['./src/styles/locus.css'],
 			components: {
-				SocialIcons: './src/components/AppLink.astro',
-				ThemeSelect: './src/components/ThemeSync.astro',
+				SocialIcons: './src/components/Link.astro',
+				ThemeSelect: './src/components/Theme.astro',
 			},
 			pagination: true,
 			lastUpdated: false,
