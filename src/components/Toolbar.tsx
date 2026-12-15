@@ -107,13 +107,7 @@ export function Toolbar() {
           <MenuItem onSelect={copyLatex}>Copy LaTeX</MenuItem>
         </MenuContent>
       </Menu>
-      {!mobile && <Menu>
-        <Tip label="Help"><MenuTrigger asChild><IconButton label="Help"><Icon name="help" /></IconButton></MenuTrigger></Tip>
-        <MenuContent align="end">
-          <MenuItem onSelect={openGuideWindow} hint={keysFor("guide")} aria-keyshortcuts={ariaKeys("guide")}>Guide</MenuItem>
-          <MenuItem onSelect={() => runCommand("help")} hint={keysFor("help")} aria-keyshortcuts={ariaKeys("help")}>Keyboard shortcuts</MenuItem>
-        </MenuContent>
-      </Menu>}
+      {!mobile && <Tip label="Help"><IconButton label="Help" onClick={() => { void openGuideWindow(); }} aria-keyshortcuts={ariaKeys("guide")}><Icon name="help" /></IconButton></Tip>}
       <input ref={fileInput} type="file" accept={`${GRAPH_FILE_EXTENSION},application/json`} className="hidden" aria-label="Open graph file"
         onChange={(e) => { void openFile(e.target.files?.[0]); e.target.value = ""; }} />
       <ImportDialog open={importing} onOpenChange={setImporting} />
