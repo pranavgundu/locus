@@ -54,11 +54,11 @@ function items(rows: ExampleRow[]): Item[] {
 				const href = `${app}?example=${example.id}`;
 				return (
 					<article class="locus-example" id={`example-${example.id}`}>
-						<a class="shot" href={href} target="_blank" rel="noopener" title={`Open “${example.title}” in the calculator`}>
+						<div class="shot">
 							{['light', 'dark'].map((theme) => (
-								<img class={theme} src={`${appFiles}gallery/${example.id}-${theme}.webp`} alt={`${example.title}, as drawn by Locus`} loading="lazy" width="1280" height="800" />
+								<iframe class={theme} src={`${app}?embed&theme=${theme}&example=${example.id}`} title={`${example.title}, live in Locus`} loading="lazy" />
 							))}
-						</a>
+						</div>
 						<h4>
 							<a href={href} target="_blank" rel="noopener">{example.title}</a>
 							{example.mode === '3d' && <span class="badge">3D</span>}

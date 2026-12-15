@@ -31,6 +31,7 @@ initTheme();
 // An embed shows the graph in its address and keeps nothing: no restored graph, autosave or history.
 if (EMBED) {
   if (EMBED.theme) applyTheme(EMBED.theme);
+  openExampleFromAddress(); // the guide embeds its examples as `?embed&example=<id>`
 } else {
   restore();
   startAutosave();
