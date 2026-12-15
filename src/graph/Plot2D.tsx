@@ -16,6 +16,7 @@ import { axisTicks, defaultView, logAxes, realPoint, realValue, squareUnits, any
 import { isNumber, pointParts, roundTo, sliderParts } from "./points";
 import { CurveIndex } from "./curve-index";
 import { registerPlot } from "./exporter";
+import { watchPixelRatio } from "./dpr";
 import { runClick } from "../engine/actions";
 import { imagePlacements, type ImagePlacement } from "./images";
 import { GridTracker, nearRoundingTie, textWidth } from "./gridCache";
@@ -104,20 +105,24 @@ export function Plot2D() {
     frame.current = requestAnimationFrame(() => { frame.current = 0; paint(); });
   };
 
-  const paint = (force = false) => {
+  /** Returns true when the canvas shows a final frame (nothing compiling or refining). */
+  const paint = (force = false): boolean => {
     const t = transform();
-    if (!t.width || !t.height) return;
+    if (!t.width || !t.height) return true;
     const signature = [t.cx, t.cy, t.sx, t.sy, t.width, t.height, t.dpr, useGraph.getState().settings, revision.current];
     if (force || signature.some((value, i) => value !== lastPaint.current[i])) {
       // GPU still busy with the last frame: draw the newest view when it is free,
       // so grid, curves and labels move together and lag cannot accumulate.
-      if (!force && renderer.current && !renderer.current.ready()) return schedule();
+      if (!force && renderer.current && !renderer.current.ready()) { schedule(); return false; }
       drawGrid(t, force);
       // A frame with placeholders is not final: the next paint must draw it again.
       const complete = renderer.current?.draw(t, useScene.getState().busy) ?? true;
       lastPaint.current = complete ? signature : [];
+      drawTop(t);
+      return complete;
     }
     drawTop(t);
+    return true;
   };
 
   /** What the grid canvas currently shows, so a pure pan can reuse it (see gridCache.ts). */
@@ -343,6 +348,7 @@ export function Plot2D() {
       schedule();
     });
     ro.observe(host.current!);
+    const stopDpr = watchPixelRatio(schedule);
     const off = onThemeChange(() => {
       themeEpoch.current++;
       if (renderer.current) renderer.current.background = rgb("--graph");
@@ -353,7 +359,7 @@ export function Plot2D() {
     return () => {
       canvas.removeEventListener("webglcontextlost", lost);
       canvas.removeEventListener("webglcontextrestored", restored);
-      traceRequest.current?.abort(); clickRequest.current?.abort(); ro.disconnect(); off(); unregister(); cancelAnimationFrame(frame.current); clearTimeout(settleTimer.current); renderer.current?.dispose(); renderer.current = null; };
+      traceRequest.current?.abort(); clickRequest.current?.abort(); ro.disconnect(); stopDpr(); off(); unregister(); cancelAnimationFrame(frame.current); clearTimeout(settleTimer.current); renderer.current?.dispose(); renderer.current = null; };
   }, []);
 
   const rebuild = () => {

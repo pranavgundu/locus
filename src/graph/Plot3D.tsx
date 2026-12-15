@@ -9,6 +9,7 @@ import { gridStep, gridValues, parseTickStep, tickLabel } from "./ticks";
 import { ZoomControls } from "./Plot2D";
 import { registerCommand } from "../lib/shortcuts";
 import { registerPlot } from "./exporter";
+import { watchPixelRatio } from "./dpr";
 import { surfaceContours } from "./contours3d";
 import type { SceneResult } from "../engine/scene";
 import type { SurfaceMesh } from "../engine/surface-mesh";
@@ -305,12 +306,13 @@ export function Plot3D() {
       paintNow();
     });
     ro.observe(host.current!);
+    const stopDpr = watchPixelRatio(schedule);
     const off = onThemeChange(() => { if (renderer.current) { theme(renderer.current); rebuild(); } });
     const unregister = registerPlot({ canvases: () => [glCanvas.current!, labelCanvas.current!], built: () => null, transform: () => ({ cx: 0, cy: 0, sx: 1, sy: 1, ...size.current, dpr: pixelRatio() }), paint });
     return () => {
       canvas.removeEventListener("webglcontextlost", lost);
       canvas.removeEventListener("webglcontextrestored", restored);
-      ro.disconnect(); off(); unregister(); cancelAnimationFrame(frame.current); renderer.current?.dispose(); renderer.current = null; };
+      ro.disconnect(); stopDpr(); off(); unregister(); cancelAnimationFrame(frame.current); renderer.current?.dispose(); renderer.current = null; };
   }, []);
 
   useEffect(() => {

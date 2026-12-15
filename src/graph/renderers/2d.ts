@@ -142,6 +142,7 @@ export class Renderer2D {
   private origin = { x: 0, y: 0 };
   /** Pixels per unit (x) the dash arc lengths were measured at. */
   private arcAt = 1;
+  private arcAtY = 1;
   readonly softwareRendering: boolean;
   hidden = new Set<string>();
   background: RGB = [1, 1, 1];
@@ -243,8 +244,10 @@ export class Renderer2D {
     );
     this.origin = origin;
     this.arcAt = ppu;
+    this.arcAtY = viewport?.sy || ppu;
     const ox = origin.x,
-      oy = origin.y;
+      oy = origin.y,
+      arcSy = this.arcAtY;
     for (const layer of layers) {
       const reuse = previous.get(layer);
       if (reuse && !kept.has(reuse)) {
@@ -284,7 +287,7 @@ export class Renderer2D {
             data[k++] = b.y - oy;
             data[k++] = arc;
             if (colored) for (const c of [a.c ?? layer.color, b.c ?? layer.color]) data.set(c, (k += 3) - 3);
-            arc += Math.hypot(b.x - a.x, b.y - a.y) * ppu;
+            arc += Math.hypot((b.x - a.x) * ppu, (b.y - a.y) * arcSy);
           }
         }
         slot = this.upload(data.subarray(0, k));
@@ -463,6 +466,18 @@ export class Renderer2D {
     queueMicrotask(() => this.onSettle());
   }
 
+  private freeTargets() {
+    const gl = this.gl;
+    for (const slot of ["preview", "full"] as const) {
+      const target = this.targets[slot];
+      if (!target) continue;
+      gl.deleteFramebuffer(target.fbo);
+      gl.deleteTexture(target.tex);
+      delete this.targets[slot];
+    }
+    this.accumulated = { content: "", rows: 0, preview: null };
+  }
+
   private offscreen(slot: "preview" | "full", w: number, h: number): Target {
     const gl = this.gl;
     const current = this.targets[slot];
@@ -535,6 +550,12 @@ export class Renderer2D {
     // Blank strips outside the uploaded geometry show the previous frame, moved to this view.
     // Per-pixel and full-screen periodic layers are exact everywhere, so those documents skip it.
     const exactEverywhere = this.batches.some((b) => (b.kind === "implicit" || b.kind === "periodic") && !this.hidden.has(b.id));
+    // Per-pixel render targets and the reprojection texture are only useful while something needs them.
+    if (!this.batches.some((b) => b.kind === "implicit" && !this.hidden.has(b.id))) this.freeTargets();
+    if (exactEverywhere && this.snap) {
+      gl.deleteTexture(this.snap.tex);
+      this.snap = null;
+    }
     const frame: ViewFrame = { cx: t.cx, cy: t.cy, sx: t.sx, sy: t.sy, width: t.width, height: t.height, dpr };
     const snap = this.snap;
     const plan = !exactEverywhere && snap && snap.view && snap.w === w && snap.h === h
@@ -726,7 +747,7 @@ export class Renderer2D {
           set1(prog.u.u_width, width);
           set1(prog.u.u_vary, b.layer.colored ? 1 : 0);
           set1(prog.u.u_half, width * 0.5 + 1);
-          set1(prog.u.u_arcScale, (t.sx / this.arcAt) * dpr);
+          set1(prog.u.u_arcScale, (Math.sqrt((t.sx * t.sy) / (this.arcAt * this.arcAtY))) * dpr);
           { const d = dashPattern(b.layer.dash, width); set2(prog.u.u_dash, d[0], d[1]); }
           gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.count);
         } else if (b.kind === "periodic") {

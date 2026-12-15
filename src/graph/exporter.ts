@@ -8,7 +8,7 @@ import { useGraph } from "../state/store";
 import type { ImagePlacement } from "./images";
 
 /** `paint` draws a frame synchronously: WebGL canvases are not preserved, so export reads them in the same task. */
-type Plot = { canvases: () => HTMLCanvasElement[]; built: () => Built2D | null; transform: () => Transform; paint: () => void; images?: () => ImagePlacement[]; labels?: () => ExportPointLabel[] };
+type Plot = { canvases: () => HTMLCanvasElement[]; built: () => Built2D | null; transform: () => Transform; paint: () => boolean | void; images?: () => ImagePlacement[]; labels?: () => ExportPointLabel[] };
 let active: Plot | null = null;
 
 export function registerPlot(plot: Plot) {
@@ -43,12 +43,21 @@ export async function exportPNG(): Promise<string | null> {
   if (!plot) return null;
   const canvases = plot.canvases();
   if (!canvases.length) return null;
-  // Freeze all frame inputs before awaiting image decode: sliders and cameras may
-  // advance while a remote image is loading.
+  // A frame drawn while shaders compile or per-pixel curves refine is provisional:
+  // repaint across a few frames until it is final (bounded), then read it back.
+  const settle = () => new Promise<void>(resolve => { const t = setTimeout(resolve, 50); requestAnimationFrame(() => { clearTimeout(t); resolve(); }); });
+  let complete = plot.paint() !== false;
+  for (let tries = 0; !complete && tries < 100; tries++) {
+    await settle();
+    if (active !== plot) return null;
+    complete = plot.paint() !== false;
+  }
+  if (active !== plot) return null;
+  // Each paint draws the live view, which may have moved while waiting: read the
+  // transform, images and labels synchronously with the pixels so they match.
   const transform = { ...plot.transform() };
   const placed = (plot.images?.() ?? []).map(im => ({ ...im, row: { ...im.row } }));
   const labels = (plot.labels?.() ?? []).map(label => ({ ...label, row: { ...label.row } }));
-  plot.paint();
   const frozen = canvases.map(source => {
     const copy = document.createElement("canvas");
     copy.width = source.width; copy.height = source.height;

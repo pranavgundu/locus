@@ -126,12 +126,7 @@ void main() { gl_Position=vec4(gl_VertexID==0||gl_VertexID==2?-1.0:1.0,gl_Vertex
       }
     }
     this.entries.delete(key);
-    // A driver program is shared by all instances of this expression shape.
-    // Numeric values and f64 phase tapes belong to the instance being drawn.
-    if (entry.source !== source) {
-      entry.source = source;
-      Object.assign(entry.compiled, this.instance(source));
-    }
+    entry.source = source;
     this.entries.set(key, entry);
     this.prune(key);
     if (entry.failed) return null;
@@ -177,7 +172,10 @@ void main() { gl_Position=vec4(gl_VertexID==0||gl_VertexID==2?-1.0:1.0,gl_Vertex
       entry.shaders = [];
       entry.ready = true;
     }
-    return entry.compiled;
+    // A driver program is shared by all instances of this expression shape.
+    // Numeric values and f64 phase tapes belong to the instance being drawn, so
+    // each call returns its own view over the shared program and locations.
+    return { ...entry.compiled, ...this.instance(source) };
   }
   dispose() {
     for (const entry of this.entries.values())
