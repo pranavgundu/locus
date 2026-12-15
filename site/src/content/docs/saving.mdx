@@ -13,6 +13,12 @@ The graph travels inside the link itself, in the part after the `#`, so there is
 
 Because the whole graph is in the link, a very large graph (one with embedded pictures, say) is too long to share this way; Locus says so, and **Save graph…** is the way to send it. A link that is damaged or is not a Locus graph says so and changes nothing.
 
+## Embedding a graph on a website
+
+**Embed on a website…** in the export menu gives you an `<iframe>` to paste into a page's HTML. Choose its width and height, and whether to show the expression list beside the graph. The embedded graph can be panned and zoomed, and its **Open in Locus** link opens a copy in the full calculator.
+
+Like a share link, the graph is stored in the embed code itself, as it was when you copied it; copy the code again after changing the graph. An embed shows only the graph by default; with the list, visitors can also move sliders (the list is left out when the frame is narrower than about 560 pixels). Embeds save nothing in a visitor's browser. Add `&theme=dark` or `&theme=light` to the address in the code to fix the colours; otherwise they follow the visitor's system setting.
+
 ## Version history
 
 Locus also keeps earlier versions of your graphs in the browser, so a graph you closed, cleared or replaced can come back. **Version history…** in the export menu lists them, newest first, with each graph's title, time and first few rows. **Restore** brings one back; the graph you had is saved first, and Undo returns to it.
@@ -24,5 +30,6 @@ The export menu (the arrow icon at the top right) has:
 - **Export image**: a PNG of the graph.
 - **Export SVG**: a scalable vector drawing (2D only).
 - **Copy share link**: a link that opens this graph for anyone who has it (see below).
+- **Embed on a website…**: HTML that shows this graph on another page (see below).
 - **Copy LaTeX**: every expression, one per line, ready to paste into a document.
 - **Import from Desmos…**: paste a link to a saved graph from the graphing calculator (desmos.com/calculator/…), the 3D calculator (desmos.com/3d/…) or the Geometry tool (desmos.com/geometry/…), or the JSON from `Calc.getState()`. A 3D graph opens in 3D with its view, and a geometry construction keeps its degrees and hidden grid, with its objects in a **Construction** folder. The import replaces the current graph, and Undo brings the old one back.

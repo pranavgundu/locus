@@ -6,6 +6,8 @@ import { App } from "./App";
 import { restore, startAutosave } from "./io/autosave";
 import { openSharedHash } from "./io/share";
 import { postNotice } from "./lib/notice";
+import { EMBED } from "./lib/embed";
+import { setTheme } from "./state/theme";
 import { startVersionHistory } from "./io/versions";
 import { initTheme } from "./state/theme";
 import { useGraph } from "./state/store";
@@ -27,10 +29,15 @@ const fonts = ["21px", "italic 21px", "bold 21px"].map((f) => document.fonts.loa
 if (new URLSearchParams(location.search).has("perf")) Object.assign(window, { __locus: { useGraph, useScene, buildDocument, needsSampling, cubeHalf } });
 
 initTheme();
-restore();
-startAutosave();
-startVersionHistory();
-openExampleFromAddress();
+// An embed shows the graph in its address and keeps nothing: no restored graph, autosave or history.
+if (EMBED) {
+  if (EMBED.theme) setTheme(EMBED.theme);
+} else {
+  restore();
+  startAutosave();
+  startVersionHistory();
+  openExampleFromAddress();
+}
 openSharedFromAddress();
 window.addEventListener("hashchange", () => { void openSharedFromAddress(); });
 
@@ -41,7 +48,8 @@ async function openSharedFromAddress() {
   const hash = location.hash;
   const result = await openSharedHash(hash);
   if (result === null) return;
-  history.replaceState(history.state, "", `${location.pathname}${location.search}`);
+  // The app drops the link from its address so a reload keeps the graph; an embed keeps it, as that is all it has.
+  if (!EMBED) history.replaceState(history.state, "", `${location.pathname}${location.search}`);
   if (result !== true) postNotice(result);
 }
 

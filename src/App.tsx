@@ -17,6 +17,8 @@ import { match } from "./lib/shortcuts";
 import { runShortcut } from "./lib/shortcut-actions";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { VersionHistoryDialog } from "./components/VersionHistoryDialog";
+import { Embed } from "./components/Embed";
+import { EMBED } from "./lib/embed";
 
 const LIST_KEY = "locus:list-width";
 const readWidth = () => {
@@ -27,7 +29,12 @@ const readWidth = () => {
   return 380;
 };
 
+/** The calculator, or just the graph when the page is embedded in another site. */
 export function App() {
+  return EMBED ? <Embed options={EMBED} /> : <Calculator />;
+}
+
+function Calculator() {
   const mode = useGraph((s) => s.mode);
   const keypad = useGraph((s) => s.keypad);
   const failure = useScene((s) => s.failure);

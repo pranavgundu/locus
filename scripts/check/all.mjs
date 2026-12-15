@@ -12,6 +12,7 @@ const commands = [
   ['bun', ['run', 'test:typesetting']],
   ['bun', ['run', 'test:ui']],
   ['bun', ['run', 'test:share']],
+  ['bun', ['run', 'test:embed']],
   ['bun', ['run', 'build']],
 ];
 for (const [command, args] of commands) {

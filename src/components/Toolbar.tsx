@@ -14,6 +14,7 @@ import { convertView, logAxes, realValue, squareUnits, viewValue } from "../grap
 import { GUIDE } from "../lib/guide";
 import { copyLatex as writeLatexToClipboard } from "../io/clipboard";
 import { shareGraph } from "../io/share";
+import { EmbedDialog } from "./EmbedDialog";
 import { subscribeNotice } from "../lib/notice";
 import { DEFAULT_PERSPECTIVE, DEFAULT_SETTINGS, GRID_SPACING, validView, type GraphSettings, type View2D } from "../state/model";
 import { setTheme, useTheme } from "../state/theme";
@@ -29,6 +30,7 @@ export function Toolbar() {
   const canRedo = useGraph((s) => s.future.length > 0);
   const [importing, setImporting] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [embedding, setEmbedding] = useState(false);
   const [copyStatus, setCopyStatus] = useState<"copied" | "error" | null>(null);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
 
@@ -99,6 +101,7 @@ export function Toolbar() {
           <MenuItem onSelect={() => { void exportImage("png"); }} hint={keysFor("export")} aria-keyshortcuts={ariaKeys("export")}>Export image</MenuItem>
           <MenuItem onSelect={() => { void exportImage("svg"); }} disabled={mode === "3d"} className="data-[disabled]:opacity-40">Export SVG</MenuItem>
           <MenuItem onSelect={() => { void share(); }}>Copy share link</MenuItem>
+          <MenuItem onSelect={() => setEmbedding(true)}>Embed on a website…</MenuItem>
           <MenuItem onSelect={copyLatex}>Copy LaTeX</MenuItem>
         </MenuContent>
       </Menu>
@@ -113,6 +116,7 @@ export function Toolbar() {
         onChange={(e) => { void openFile(e.target.files?.[0]); e.target.value = ""; }} />
       <ImportDialog open={importing} onOpenChange={setImporting} />
       <ClearDialog open={clearing} onOpenChange={setClearing} />
+      <EmbedDialog open={embedding} onOpenChange={setEmbedding} />
     </header>
   );
 }

@@ -97,3 +97,18 @@ export async function shareGraph(useShareSheet = false): Promise<string> {
   }
   try { await navigator.clipboard.writeText(url); return "Link copied"; } catch { return "Could not copy the link."; }
 }
+
+/** The address an embedded copy of the graph loads from. */
+export function embedUrl(fragment: string, options: { list?: boolean; theme?: "light" | "dark" | null } = {}): string {
+  const query = new URLSearchParams();
+  query.set("embed", options.list ? "list" : "1");
+  if (options.theme) query.set("theme", options.theme);
+  return `${shareBase()}?${query}#${fragment}`;
+}
+
+const escapeAttribute = (text: string) => text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** The HTML to paste into a page to show the graph. */
+export function embedSnippet({ url, title, width, height }: { url: string; title: string; width: number; height: number }): string {
+  return `<iframe src="${escapeAttribute(url)}" title="${escapeAttribute(title.trim() || "Locus graph")}" width="${width}" height="${height}" style="border:1px solid #ccc;border-radius:6px;max-width:100%" loading="lazy" allowfullscreen></iframe>`;
+}
