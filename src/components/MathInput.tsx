@@ -137,22 +137,25 @@ export function MathInput(props: Props) {
     if (!field) return;
     if (pending.current !== null) {
       if (LETTER.test(text)) {
-        const next = pending.current + text.toLowerCase();
-        const isPrefix = UNDERSCORED_TAILS.some((tail) => tail.startsWith(next));
-        if (isPrefix && !UNDERSCORED_TAILS.includes(next)) {
+        // Case is kept as typed; only the comparison with the known tails ignores it.
+        const next = pending.current + text;
+        const folded = next.toLowerCase();
+        const isPrefix = UNDERSCORED_TAILS.some((tail) => tail.startsWith(folded));
+        if (isPrefix && !UNDERSCORED_TAILS.includes(folded)) {
           pending.current = next;
           return;
         }
         // Either a finished name or a subscript of the user's own; the
         // finished-name case ends outside the subscript, the diverged case
         // re-enters it so typing can continue there.
-        pending.current = next;
-        flushPending(!UNDERSCORED_TAILS.includes(next));
+        const finished = UNDERSCORED_TAILS.includes(folded);
+        pending.current = finished ? folded : next;
+        flushPending(!finished);
         return;
       }
       flushPending(false);
     } else if (text === "_") {
-      const head = /([a-zA-Z]+)\}?$/.exec(field.latex())?.[1];
+      const head = /([a-zA-Z]+)\}?$/.exec(field.latexAroundCaret().before)?.[1];
       if (head && UNDERSCORED_FUNCTIONS[head]) {
         pending.current = "";
         return;

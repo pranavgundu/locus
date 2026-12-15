@@ -11,8 +11,8 @@ import { AUTO_COMMANDS } from "../lib/math-words";
 import { POLAR_TEMPLATES } from "../lib/polar-templates";
 
 const SHORTCUTS = AUTO_COMMANDS.split(" ").filter((w) => w.length >= 3);
-/** Names a typing shortcut would split (`intersection` holds `int`): insert those whole. */
-const insertWhole = (name: string) => SHORTCUTS.some((w) => w !== name && name.includes(w));
+/** Names a typing shortcut would split (`intersection` holds `int`): insert those whole. `cross` is a shortcut for × yet also a function, so its key inserts the function. */
+const insertWhole = (name: string) => SHORTCUTS.some((w) => (w !== name || name === "cross") && name.includes(w));
 
 type Action = MathAction | "enter" | "functions" | "abc" | "main" | "greek" | "shift";
 type Key = { label: ReactNode; action: Action; kind?: "num" | "fn" | "op" | "nav" | "dark"; span?: number; gap?: boolean; title?: string };

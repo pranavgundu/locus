@@ -92,12 +92,17 @@ impl Editor {
             .zip(&cursor.path)
             .take_while(|(a, b)| a.node == b.node && a.slot == b.slot)
             .count();
-        let lo = |p: &Cursor| p.path.get(common).map_or(p.offset, |s| s.node);
-        let hi = |p: &Cursor| p.path.get(common).map_or(p.offset, |s| s.node + 1);
-        let (start, end) = if lo(anchor) <= lo(cursor) && (lo(anchor) < lo(cursor) || anchor.offset <= cursor.offset || anchor.path.len() > common) {
-            (lo(anchor), hi(cursor))
-        } else {
-            (lo(cursor), hi(anchor))
+        // Where each end sits at the common level: an offset, or the structure that holds it.
+        let (start, end) = match (anchor.path.get(common), cursor.path.get(common)) {
+            (None, None) => (anchor.offset, cursor.offset),
+            // The anchor is at the common level and the cursor inside a structure of it.
+            (None, Some(s)) => {
+                if anchor.offset <= s.node { (anchor.offset, s.node + 1) } else { (s.node, anchor.offset) }
+            }
+            (Some(s), None) => {
+                if cursor.offset <= s.node { (cursor.offset, s.node + 1) } else { (s.node, cursor.offset) }
+            }
+            (Some(a), Some(c)) => (a.node.min(c.node), a.node.max(c.node) + 1),
         };
         let (start, end) = (start.min(end), start.max(end));
         (start != end).then(|| Selection { path: cursor.path[..common].to_vec(), start, end })

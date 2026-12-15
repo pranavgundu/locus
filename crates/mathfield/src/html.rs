@@ -89,6 +89,12 @@ fn is_greek_lower(c: char) -> bool {
     ('\u{3b1}'..='\u{3c9}').contains(&c) || matches!(c, '\u{3d1}' | '\u{3d5}' | '\u{3d6}' | '\u{3f1}' | '\u{3f5}')
 }
 
+fn esc(text: &str) -> String {
+    let mut s = String::new();
+    escape(text, &mut s);
+    s
+}
+
 fn escape(text: &str, out: &mut String) {
     for c in text.chars() {
         match c {
@@ -330,6 +336,7 @@ impl Renderer<'_> {
         if stacked {
             let Node::Func(name) = &row[i] else { unreachable!() };
             let mark = if self.selected(path, i) { " mf-sel" } else { "" };
+            let name = esc(name);
             out.push_str(&format!("<mo class=\"mf-func{mark}\" lspace=\"0\" rspace=\"0\" stretchy=\"false\" movablelimits=\"true\">{name}</mo>"));
         } else if primes > 0 || (has_sup && !has_sub && italic > 0.004) {
             // The room goes inside the base, so the script is set clear of the letter's ink.
@@ -399,9 +406,9 @@ impl Renderer<'_> {
             }
             Node::Func(name) => {
                 if name.contains(' ') {
-                    out.push_str(&format!("<mtext class=\"mf-func{mark}\">{}</mtext>", name.replace(' ', "\u{a0}")));
+                    out.push_str(&format!("<mtext class=\"mf-func{mark}\">{}</mtext>", esc(name).replace(' ', "\u{a0}")));
                 } else {
-                    out.push_str(&format!("<mi class=\"mf-func{mark}\" mathvariant=\"normal\">{name}</mi>"));
+                    out.push_str(&format!("<mi class=\"mf-func{mark}\" mathvariant=\"normal\">{}</mi>", esc(name)));
                 }
             }
             Node::Space(command) => {
@@ -457,7 +464,7 @@ impl Renderer<'_> {
                         '{' | '}' => "brace",
                         _ => "bar",
                     };
-                    let mo = format!("<mo class=\"mf-fence mf-f-{family}\" form=\"{form}\" fence=\"true\" stretchy=\"{stretchy}\" symmetric=\"true\" lspace=\"0\" rspace=\"0\">{c}</mo>");
+                    let mo = format!("<mo class=\"mf-fence mf-f-{family}\" form=\"{form}\" fence=\"true\" stretchy=\"{stretchy}\" symmetric=\"true\" lspace=\"0\" rspace=\"0\">{}</mo>", esc(&c.to_string()));
                     if class == 1 {
                         format!("<mrow>{mo}<mspace height=\"0.845em\" depth=\"0.345em\"></mspace></mrow>")
                     } else {

@@ -35,8 +35,15 @@ impl Writer {
     }
 
     fn row(&mut self, row: &Row) {
-        for node in row {
+        for (i, node) in row.iter().enumerate() {
             self.node(node);
+            // A script after an operator whose matching limit is empty would read back as that limit.
+            if let (Node::BigOp { lower, upper, .. }, Some(Node::Script { sup, sub })) = (node, row.get(i + 1)) {
+                let first_empty = if sub.is_some() { lower.is_empty() } else { sup.is_some() && upper.is_empty() };
+                if first_empty {
+                    self.text("{}");
+                }
+            }
         }
     }
 
@@ -85,7 +92,11 @@ impl Writer {
                 self.command("sqrt");
                 if let Some(index) = index {
                     self.text("[");
-                    self.row(index);
+                    if index.iter().any(|n| matches!(n, Node::Char(']'))) {
+                        self.group(index);
+                    } else {
+                        self.row(index);
+                    }
                     self.text("]");
                 }
                 self.group(body);
@@ -177,7 +188,7 @@ fn tokenize(source: &str) -> Vec<Token> {
                     j += 1;
                 }
                 let name: String = chars[i + 1..j].iter().collect();
-                text_next = matches!(name.as_str(), "text" | "textrm");
+                text_next = matches!(name.as_str(), "text" | "textrm" | "operatorname" | "mathrm");
                 tokens.push(Token::Command(name));
                 i = j;
                 continue;
@@ -275,13 +286,20 @@ impl Parser<'_> {
 
     fn big_limits(&mut self) -> (Row, Row) {
         let (mut lower, mut upper) = (Row::new(), Row::new());
+        let (mut seen_up, mut seen_down) = (false, false);
         while let Some(Token::Char(c @ ('^' | '_'))) = self.peek().cloned() {
+            // One limit of each kind; a repeat is a script on the operator.
+            if (c == '^' && seen_up) || (c == '_' && seen_down) {
+                break;
+            }
             self.at += 1;
             let argument = self.argument();
             if c == '^' {
                 upper = argument;
+                seen_up = true;
             } else {
                 lower = argument;
+                seen_down = true;
             }
         }
         (lower, upper)
@@ -319,7 +337,8 @@ impl Parser<'_> {
         Some(match name {
             // Each kind of horizontal space keeps its width; the engine reads them all as a space.
             "," | ";" | ":" | "!" | " " | "quad" | "qquad" => Node::Space(name.into()),
-            "displaystyle" | "textstyle" => return None,
+            "displaystyle" | "textstyle" | "limits" | "nolimits" => return None,
+            "backslash" => Node::Char('\\'),
             "frac" | "dfrac" | "tfrac" | "cfrac" => {
                 let num = self.argument();
                 let den = self.argument();
@@ -366,6 +385,9 @@ impl Parser<'_> {
                     "prod" => BigKind::Prod,
                     _ => BigKind::Int,
                 };
+                while matches!(self.peek(), Some(Token::Command(c)) if c == "limits" || c == "nolimits") {
+                    self.at += 1;
+                }
                 let (lower, upper) = self.big_limits();
                 Node::BigOp { kind, lower, upper }
             }

@@ -548,3 +548,31 @@ fn mp_types_minus_plus_but_not_inside_words() {
     assert_eq!(typed("temp"), "temp");
     assert_eq!(typed("pm"), "\\pm");
 }
+
+#[test]
+fn selection_from_inside_structure_to_just_before_it() {
+    use mathfield::{Cursor, Step};
+    let mut editor = Editor::from_latex("a\\frac{12}{3}b");
+    editor.set_cursor(Cursor { path: vec![Step { node: 1, slot: 0 }], offset: 2 });
+    editor.extend_to(Cursor { path: vec![], offset: 1 });
+    let selection = editor.selection().expect("selection");
+    assert_eq!((selection.start, selection.end), (1, 2));
+}
+
+#[test]
+fn selection_from_before_structure_into_it() {
+    use mathfield::{Cursor, Step};
+    for (src, at) in [("a\\frac{12}{3}b", 1), ("ab\\frac{12}{3}c", 2)] {
+        let mut editor = Editor::from_latex(src);
+        editor.set_cursor(Cursor { path: vec![], offset: at });
+        editor.extend_to(Cursor { path: vec![Step { node: at, slot: 0 }], offset: 0 });
+        let selection = editor.selection().expect("selection");
+        assert_eq!((selection.start, selection.end), (at, at + 1));
+        // And backwards: anchor after the structure, cursor inside it.
+        let mut editor = Editor::from_latex(src);
+        editor.set_cursor(Cursor { path: vec![], offset: at + 1 });
+        editor.extend_to(Cursor { path: vec![Step { node: at, slot: 0 }], offset: 1 });
+        let selection = editor.selection().expect("selection");
+        assert_eq!((selection.start, selection.end), (at, at + 1));
+    }
+}

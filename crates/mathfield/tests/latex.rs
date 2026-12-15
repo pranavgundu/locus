@@ -66,3 +66,60 @@ fn unknown_commands_keep_their_name_and_wrappers_their_argument() {
     assert_eq!(mathfield::Editor::from_latex("\\bar{x}+\\vec{F}").latex(), "x+F");
     assert_eq!(mathfield::Editor::from_latex("\\phi+\\varphi").latex(), "\\phi+\\varphi");
 }
+
+#[test]
+fn func_names_are_escaped_in_mathml() {
+    for source in [
+        "\\operatorname{<img/src=x/onerror=alert(1)>}",
+        "\\operatorname{<b onx=1>}_{1}",
+        "\\operatorname{lim<i>}_{x}",
+        "\\mathrm{a<b c>}",
+        "\\left<x\\right>",
+    ] {
+        let html = mathfield::html::render(&mathfield::Editor::from_latex(source), false);
+        assert!(!html.contains("<img") && !html.contains("<b ") && !html.contains("<i>"), "{html}");
+    }
+}
+
+#[test]
+fn nthroot_index_with_bracket_round_trips() {
+    let source = "\\sqrt[{a]b}]{x}";
+    assert_eq!(round_trip(source), source);
+}
+
+#[test]
+fn big_operator_followed_by_script_keeps_both() {
+    let doc = latex::read("\\sum_{n=}_{n}");
+    assert_eq!(latex::write(&doc), "\\sum_{n=}_{n}");
+    assert_eq!(doc.len(), 2);
+}
+
+#[test]
+fn backslash_round_trips() {
+    let doc = latex::read("a\\backslash b");
+    assert_eq!(doc[1], mathfield::Node::Char('\\'));
+    assert_eq!(latex::write(&doc), "a\\backslash b");
+}
+
+#[test]
+fn operatorname_keeps_spaces() {
+    let doc = latex::read("\\operatorname{for 0}");
+    assert_eq!(doc, vec![mathfield::Node::Func("for 0".into())]);
+    assert_eq!(latex::write(&doc), "\\operatorname{for 0}");
+}
+
+#[test]
+fn limits_commands_are_not_functions() {
+    let doc = latex::read("\\sum\\limits_{i=1}^{n}i");
+    assert_eq!(latex::write(&doc), "\\sum_{i=1}^{n}i");
+    assert_eq!(latex::write(&latex::read("a\\nolimits b")), "ab");
+}
+
+#[test]
+fn operator_without_limit_before_script_round_trips() {
+    for source in ["\\sum{}_{b}", "\\sum^{u}{}_{b}", "\\sum{}^{b}", "\\sum_{a}_{b}"] {
+        let doc = latex::read(source);
+        assert_eq!(latex::write(&doc), source);
+        assert_eq!(latex::read(&latex::write(&doc)), doc);
+    }
+}
