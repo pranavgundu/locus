@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useGraph } from "../state/store";
-import { exportPNG, exportSVG } from "../graph/exporter";
+import { exportBlob, exportPNG, exportSVG } from "../graph/exporter";
+import { toDesmos } from "../io/todesmos";
 import { GRAPH_FILE_EXTENSION, openGraphFile, saveGraphFile } from "../io/files";
 import { Icon, IconButton, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Segmented, Tip } from "./ui";
 import { GUIDE } from "../lib/guide";
@@ -14,6 +15,7 @@ import { ariaKeys, keysFor, registerCommand, runCommand, withKeys } from "../lib
 import { SettingsPopover } from "./Settings";
 import { ClearDialog } from "./dialogs/Clear";
 import { ImportDialog } from "./dialogs/Import";
+import { AnimateDialog } from "./dialogs/Animate";
 
 export function Toolbar() {
   const mobile = useMobileLayout();
@@ -24,6 +26,7 @@ export function Toolbar() {
   const [importing, setImporting] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [embedding, setEmbedding] = useState(false);
+  const [animating, setAnimating] = useState(false);
   const [copyStatus, setCopyStatus] = useState<"copied" | "error" | null>(null);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
 
@@ -48,9 +51,15 @@ export function Toolbar() {
     const error = await openGraphFile(file);
     if (error) flash(error);
   };
-  const exportImage = async (format: "png" | "svg") => {
-    const result = await (format === "png" ? exportPNG() : exportSVG());
+  const exportImage = async (format: "png" | "svg", scale?: number) => {
+    const result = await (format === "png" ? exportPNG(scale ? { scale } : {}) : exportSVG());
     flash(result);
+  };
+  const exportDesmos = () => {
+    const { rows, settings, view, mode, camera } = useGraph.getState();
+    const { state, dropped } = toDesmos({ rows, settings, view, mode, camera });
+    exportBlob(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }), "desmos.json");
+    flash(dropped.length ? `Desmos JSON saved. Left out: ${dropped.join(", ")}.` : "Desmos JSON saved.", 8000);
   };
   const notify = (message: string) => flash(message);
   const share = async () => notify(await shareGraph(mobile));
@@ -101,7 +110,11 @@ export function Toolbar() {
         <Tip label="Export"><MenuTrigger asChild><IconButton label="Export"><Icon name="export" /></IconButton></MenuTrigger></Tip>
         <MenuContent align="end">
           <MenuItem onSelect={() => { void exportImage("png"); }} hint={keysFor("export")} aria-keyshortcuts={ariaKeys("export")}>Export image</MenuItem>
+          <MenuItem onSelect={() => { void exportImage("png", 2); }}>Export 2x image</MenuItem>
+          <MenuItem onSelect={() => { void exportImage("png", 4); }}>Export 4x image</MenuItem>
+          <MenuItem onSelect={() => setAnimating(true)}>Export animation…</MenuItem>
           <MenuItem onSelect={() => { void exportImage("svg"); }} disabled={mode === "3d"} className="data-[disabled]:opacity-40">Export SVG</MenuItem>
+          <MenuItem onSelect={exportDesmos}>Export Desmos JSON</MenuItem>
           <MenuItem onSelect={() => { void share(); }}>Copy share link</MenuItem>
           <MenuItem onSelect={() => setEmbedding(true)}>Embed on a website…</MenuItem>
           <MenuItem onSelect={copyLatex}>Copy LaTeX</MenuItem>
@@ -113,6 +126,7 @@ export function Toolbar() {
       <ImportDialog open={importing} onOpenChange={setImporting} />
       <ClearDialog open={clearing} onOpenChange={setClearing} />
       <EmbedDialog open={embedding} onOpenChange={setEmbedding} />
+      <AnimateDialog open={animating} onOpenChange={setAnimating} />
     </header>
   );
 }

@@ -436,6 +436,12 @@ function clearSamplingTimers() {
   clearTimeout(settleTimer); clearTimeout(maximumTimer);
   settleTimer = maximumTimer = undefined;
 }
+/** An animation export wants every frame at full density, not the preview a moving slider gets. */
+let exactFrames = false;
+export const setExactFrames = (on: boolean) => { exactFrames = on; };
+/** True when no sample is running or queued: what the scene shows is final (refinement aside, which `busy` covers). */
+export const sceneIdle = () => !running && !dirty && !frame && !settleTimer && !finalPass && !useScene.getState().busy;
+
 /** Transform every frame, sample periodically THROUGHOUT a gesture, then once
  * at rest. Do not kill an in-flight worker on every wheel tick, or wait for an
  * arbitrarily long gesture to end before extending the visible curve. */
@@ -486,7 +492,7 @@ export function startSceneSync() {
       // the in-flight sample, then skip straight to the newest slider values;
       // cancelling every frame would prevent any animation result appearing.
       // Only parameter motion is previewed; any other edit gets full quality at once.
-      parameterMotion = parameterChanged;
+      parameterMotion = parameterChanged && !exactFrames;
       if (parameterChanged) {
         const now = performance.now();
         parameterStillMs = Math.min(PARAMETER_STILL_MAX_MS, Math.max(PARAMETER_STILL_MIN_MS, 3 * (now - parameterChangedAt)));
