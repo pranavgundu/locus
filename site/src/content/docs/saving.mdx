@@ -50,8 +50,11 @@ The File menu (the folder icon at the top right) has:
 
 The Export menu (the arrow icon next to it) has:
 
-- **Export image**: a PNG of the graph.
+- **Export image**: a PNG of the graph at the size it has on screen.
+- **Export 2x image** and **Export 4x image**: the same picture with twice or four times as many pixels in each direction, painted once at that size (3D at full multisampling). Very large sizes are reduced to fit what one image can hold (8192 pixels a side, 16 million in all), and Locus says so.
+- **Export animation…**: saves a slider's motion as a WebM video or a GIF. Pick the slider, frames per second (10 to 60), length (up to 30 seconds, 900 frames), width, and for a GIF whether it repeats. It plays from where the slider is, at the slider's own speed and mode, and waits for every frame to finish drawing at full quality, so a heavy graph exports slowly (about a third of a second a frame for a detailed 2D graph, a seventh for a 3D one at 640 pixels wide). WebM needs a browser that can encode video; GIF works everywhere but is larger and limited to 256 colors a frame.
 - **Export SVG**: a scalable vector drawing (2D only).
 - **Copy share link**: a link that opens this graph for anyone who has it (see above).
 - **Embed on a website…**: HTML that shows this graph on another page (see above).
+- **Export Desmos JSON**: the graph as Desmos graph state (the JSON `Calc.getState()` returns), for the parts both calculators have: expressions with their colors, line and point styles, labels and fill; sliders with their bounds, speed and mode; folders; notes; tables; the ticker; the view and graph settings; and the 3D camera. Left out, and listed when you export: pictures, matrix grids, show-when conditions, and the 3D lighting options. Nested folders are kept but Desmos does not nest them. Math that only Locus understands is written as typed and Desmos will flag it. This file has only been checked by reading it back into Locus, not against desmos.com, so try it with `Calc.setState(...)` in the console before relying on it.
 - **Copy LaTeX**: every expression, one per line, ready to paste into a document.

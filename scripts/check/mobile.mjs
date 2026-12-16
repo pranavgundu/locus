@@ -153,6 +153,8 @@ try {
   const afterPinch = await graphState(portrait, 'view');
   assert.ok(afterPinch.xMax - afterPinch.xMin < beforePinch.xMax - beforePinch.xMin);
   await portrait.getByRole('radio', { name: '3D', exact: true }).tap();
+  // The 3D renderer is a lazily loaded chunk (src/graph/Lazy.tsx): its canvas can arrive after the mode switch.
+  await portrait.waitForSelector('[data-plot] canvas');
   const camera = await graphState(portrait, 'camera');
   await drag(cdp, [{ x: 80, y }], [{ x: 135, y: y + 20 }]);
   assert.notDeepEqual(await graphState(portrait, 'camera'), camera);

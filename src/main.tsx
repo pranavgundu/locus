@@ -12,6 +12,7 @@ import { applyLaunch } from "./state/launch";
 import { registerOffline } from "./lib/offline";
 import { applyTheme } from "./state/theme";
 import { startVersionHistory } from "./io/versions";
+import { startOpenedGraphs } from "./io/opened";
 import { initTheme } from "./state/theme";
 import { useGraph } from "./state/store";
 import { cubeHalf, useScene } from "./engine/scene";
@@ -40,6 +41,7 @@ if (EMBED) {
   restore();
   startAutosave();
   startVersionHistory();
+  startOpenedGraphs();
   opened = openExampleFromAddress();
 }
 // `?play=1` and `?present=1` (or `&play=1` after a share link's graph) apply once the graph is open. The app only.

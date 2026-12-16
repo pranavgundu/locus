@@ -17,6 +17,7 @@ import { isNumber, pointParts, roundTo, sliderParts } from "./points";
 import { CurveIndex } from "./curves";
 import { registerPlot } from "./exporter";
 import { watchPixelRatio } from "./dpr";
+import { pixelRatio } from "./scale";
 import { runClick } from "../engine/actions";
 import { imagePlacements } from "./images";
 import { GridTracker, nearRoundingTie, textWidth } from "./grid";
@@ -92,7 +93,7 @@ export function Plot2D() {
 
   const transform = (v: View2D = useGraph.getState().view): Transform => {
     const { width, height } = size.current;
-    return { cx: v.xMin + (v.xMax - v.xMin) / 2, cy: v.yMin + (v.yMax - v.yMin) / 2, sx: width / (v.xMax - v.xMin), sy: height / (v.yMax - v.yMin), width, height, dpr: Math.min(2, devicePixelRatio || 1) };
+    return { cx: v.xMin + (v.xMax - v.xMin) / 2, cy: v.yMin + (v.yMax - v.yMin) / 2, sx: width / (v.xMax - v.xMin), sy: height / (v.yMax - v.yMin), width, height, dpr: pixelRatio() };
   };
   const toScreen = (p: Pt, t = transform()) => ({ x: t.width / 2 + (p.x - t.cx) * t.sx, y: t.height / 2 - (p.y - t.cy) * t.sy });
   const toWorld = (x: number, y: number, t = transform()) => ({ x: t.cx + (x - t.width / 2) / t.sx, y: t.cy - (y - t.height / 2) / t.sy });

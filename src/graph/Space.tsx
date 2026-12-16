@@ -227,7 +227,7 @@ export function Plot3D() {
     ro.observe(host.current!);
     const stopDpr = watchPixelRatio(schedule);
     const off = onThemeChange(() => { if (renderer.current) { theme(renderer.current); rebuild(); } });
-    const unregister = registerPlot({ canvases: () => [glCanvas.current!, labelCanvas.current!], built: () => null, transform: () => ({ cx: 0, cy: 0, sx: 1, sy: 1, ...size.current, dpr: pixelRatio() }), paint });
+    const unregister = registerPlot({ canvases: () => [glCanvas.current!, labelCanvas.current!], built: () => null, transform: () => ({ cx: 0, cy: 0, sx: 1, sy: 1, ...size.current, dpr: pixelRatio() }), paint, rest: (on) => { if (renderer.current) renderer.current.forceRest = on; } });
     return () => {
       canvas.removeEventListener("webglcontextlost", lost);
       canvas.removeEventListener("webglcontextrestored", restored);

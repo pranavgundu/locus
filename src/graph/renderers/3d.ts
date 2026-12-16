@@ -207,6 +207,8 @@ export class Renderer3D {
   private samples = 0;
   private msaaFailed: { w: number; h: number } | null = null;
   private interacting = false;
+  /** An export draws at full quality even while the view is being driven. */
+  forceRest = false;
   private holdTimer: ReturnType<typeof setTimeout> | undefined;
   /** Called when a held-over interaction ends, so the owner repaints at full quality. A lost
    * context is recovered by the owner, which builds a new renderer and replays the scene. */
@@ -502,10 +504,11 @@ export class Renderer3D {
     }
     // Choose where to render: a multisampled target at rest, the canvas itself while the view is
     // moving, or a smaller single-sample target (stretched on resolve) on very large canvases.
-    const scale = renderScale(w * h, this.interacting);
+    const moving = this.interacting && !this.forceRest;
+    const scale = renderScale(w * h, moving);
     const vw = scale < 1 ? Math.max(1, Math.round(w * scale)) : w, vh = scale < 1 ? Math.max(1, Math.round(h * scale)) : h;
     let target: Target | null = null, smooth = false;
-    if (!this.interacting && this.samples >= 2 && !(this.msaaFailed?.w === w && this.msaaFailed.h === h)) {
+    if (!moving && this.samples >= 2 && !(this.msaaFailed?.w === w && this.msaaFailed.h === h)) {
       this.msaa = this.target(this.msaa, w, h, this.samples);
       // A failure at this size draws straight to the canvas; another size is tried again.
       this.msaaFailed = this.msaa ? null : { w, h };
