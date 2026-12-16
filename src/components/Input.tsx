@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { keypadTarget } from "./fields";
-import { revealExpressionEditor, usesTouchKeypad } from "./mobile";
+import { revealExpressionEditor, touchInputMode, usesTouchKeypad } from "./mobile";
 import { useGraph } from "../state/store";
 import { MathField as Field, type Config } from "../mathfield";
 import { AUTO_COMMANDS, AUTO_OPERATOR_NAMES, UNDERSCORED_FUNCTIONS } from "../lib/words";
@@ -40,7 +40,8 @@ type Props = {
   /** Chooses the radian or degree form of the polar formula templates. */
   angleMode?: "radians" | "degrees";
 };
-type Snapshot = { latex: string };
+/** The document and where the caret (and selection) was, as `MathField.caretState` writes it. */
+type Snapshot = { latex: string; caret?: string };
 
 type MathField = Field;
 type MathConfig = Config;
@@ -73,6 +74,8 @@ export function MathInput(props: Props) {
   const dims = useRef("");
   const [latex, setLatex] = useState(props.value);
   const [focused, setFocused] = useState(false);
+  /** What the screen-reader region says: the caret's place after a move, or (null) the document. */
+  const [spoken, setSpoken] = useState<string | null>(null);
   const [, update] = useState(0);
   const refresh = () => update((n) => n + 1);
   const history = useRef<{ past: Snapshot[]; future: Snapshot[]; prev: Snapshot; at: number }>({
@@ -104,12 +107,24 @@ export function MathInput(props: Props) {
       }
       h.at = performance.now();
     }
-    h.prev = { latex: value };
+    h.prev = { latex: value, caret: field.caretState() };
+    setSpoken(null);
     publish(value);
     refresh();
   };
+
+  /** The caret moved without an edit: remember it for undo, and say where it is. */
+  const moved = () => {
+    const field = fieldRef.current;
+    if (!field || suspended.current) return;
+    const h = history.current;
+    if (field.latex() === h.prev.latex) h.prev = { latex: h.prev.latex, caret: field.caretState() };
+    setSpoken(field.describeCaret());
+  };
   const editedRef = useRef(edited);
   editedRef.current = edited;
+  const movedRef = useRef(moved);
+  movedRef.current = moved;
 
   /**
    * Locus function names with underscores (`speed_at`) cannot be typed into
@@ -223,7 +238,8 @@ export function MathInput(props: Props) {
     } finally {
       suspended.current = false;
     }
-    history.current.prev = { latex: snap.latex };
+    if (snap.caret) field.restoreCaret(snap.caret);
+    history.current.prev = { latex: snap.latex, caret: field.caretState() };
     history.current.at = NO_HISTORY;
     publish(snap.latex);
     field.focus();
@@ -289,6 +305,7 @@ export function MathInput(props: Props) {
       },
       handlers: {
         edit: () => editedRef.current(),
+        moved: () => movedRef.current(),
         enter: () => latest.current.onEnter?.(),
         upOutOf: () => latest.current.onMove?.("up"),
         downOutOf: () => latest.current.onMove?.("down"),
@@ -303,10 +320,11 @@ export function MathInput(props: Props) {
     fieldRef.current = field;
     const keyboard = field.keyboard;
     const prepareTouchInput = () => {
-      keyboard.inputMode = usesTouchKeypad() ? "none" : "";
+      keyboard.inputMode = touchInputMode();
     };
     prepareTouchInput();
-    element.addEventListener("mousedown", prepareTouchInput, true);
+    // Before the field takes focus (its own listener is on pointerdown), so the right keyboard shows.
+    element.addEventListener("pointerdown", prepareTouchInput, true);
     suspended.current = true;
     try {
       field.latex(latest.current.value);
@@ -318,7 +336,7 @@ export function MathInput(props: Props) {
     emitted.current = field.latex();
     setLatex(field.latex());
     return () => {
-      element.removeEventListener("mousedown", prepareTouchInput, true);
+      element.removeEventListener("pointerdown", prepareTouchInput, true);
       field.destroy();
       fieldRef.current = null;
     };
@@ -343,7 +361,7 @@ export function MathInput(props: Props) {
       focus: (atEnd = true) => {
         const field = fieldRef.current;
         if (!field) return;
-        field.keyboard.inputMode = usesTouchKeypad() ? "none" : "";
+        field.keyboard.inputMode = touchInputMode();
         if (atEnd === "start") field.moveToLeftEnd();
         else if (atEnd) field.moveToRightEnd();
         field.focus();
@@ -399,6 +417,7 @@ export function MathInput(props: Props) {
   const speak = () => {
     if (!focused) return "";
     try {
+      if (spoken) return spoken;
       return fieldRef.current?.mathspeak() || (latex ? "" : "Empty expression");
     } catch {
       return "";

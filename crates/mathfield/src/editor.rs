@@ -15,6 +15,21 @@ pub struct Editor {
     /// The caret is at the end of a subscript made by typing digits after a letter, which
     /// the next non-digit leaves.
     auto_subscript: bool,
+    /// A structure word that fired inside a longer word (`point`, `integral`): the document
+    /// as it was a moment before, so Backspace can take the conversion back.
+    converted: Option<Converted>,
+}
+
+/// The state either side of a structure word firing mid-word.
+#[derive(Clone, Debug, PartialEq)]
+struct Converted {
+    before: Row,
+    before_cursor: Cursor,
+    after: Row,
+    after_cursor: Cursor,
+    /// Where the new structure sits: the row holding it and its index.
+    path: Vec<Step>,
+    node: usize,
 }
 
 /// A selected run of nodes: the row holding them and the half-open range.
@@ -108,6 +123,13 @@ impl Editor {
         (start != end).then(|| Selection { path: cursor.path[..common].to_vec(), start, end })
     }
 
+    /// The structure a word just turned into inside a longer word (`point`), while Backspace would still
+    /// take it back: the row holding it and its index. The view marks it.
+    pub fn just_converted(&self) -> Option<(&[Step], usize)> {
+        let c = self.converted.as_ref()?;
+        (c.after == self.root && c.after_cursor == self.cursor && !self.has_selection()).then_some((&c.path[..], c.node))
+    }
+
     pub fn has_selection(&self) -> bool {
         self.selection().is_some()
     }
@@ -150,15 +172,163 @@ impl Editor {
         Some(text)
     }
 
-    /// Replace the selection (if any) with LaTeX.
+    /// Replace the selection (if any) with pasted text. LaTeX (what a copy from this editor
+    /// holds) is read as LaTeX; anything else is plain ASCII or Desmos-style text and is
+    /// typed, so `x^2+sqrt(x)` or `sum_(k=1)^n` builds the same structures typing it would.
     pub fn paste(&mut self, source: &str) {
-        // Plain text uses whitespace to separate words such as "for" and
-        // "with". LaTeX instead uses explicit space commands.
-        if !source.contains('\\') && source.contains(char::is_whitespace) {
-            self.write(&source.split_whitespace().collect::<Vec<_>>().join("\\ "));
-        } else {
+        if Self::looks_like_latex(source) {
             self.write(source);
+            return;
         }
+        self.delete_selection();
+        // Line breaks and runs of blanks are one space, which separates words (`for`, `with`).
+        let text = source.split_whitespace().collect::<Vec<_>>().join(" ");
+        self.type_pasted(&text);
+    }
+
+    /// Type pasted text. A root written as a call, `sqrt(x)`, fills the radicand with its
+    /// argument instead of opening a bracket pair inside it, as typing `sqrt` then `(` would.
+    fn type_pasted(&mut self, text: &str) {
+        let chars: Vec<char> = text.chars().collect();
+        let mut i = 0;
+        while i < chars.len() {
+            let root = ["sqrt(", "cbrt("].into_iter().find(|w| {
+                chars[i..].iter().copied().take(w.len()).eq(w.chars())
+                    && self.options.auto_commands.contains(&w[..4])
+                    && !(i > 0 && chars[i - 1].is_ascii_alphabetic())
+            });
+            if let Some(word) = root
+                && let Some(close) = Self::matching_paren(&chars, i + word.len() - 1)
+            {
+                self.type_text(&word[..4]);
+                let inner: String = chars[i + word.len()..close].iter().collect();
+                self.type_pasted(&inner);
+                self.move_out_of_slot();
+                i = close + 1;
+                continue;
+            }
+            if let Some(next) = self.type_big_operator(&chars, i) {
+                i = next;
+                continue;
+            }
+            let c = chars[i];
+            i += 1;
+            // In ASCII an exponent, subscript or denominator is one term (`x^2/3` is x² over
+            // 3), where typing would keep extending the slot (`x^{2/3}`). Type the term, then leave.
+            let depth = self.cursor.path.len();
+            self.type_char(c);
+            if matches!(c, '^' | '_' | '/') && self.cursor.path.len() > depth {
+                let end = Self::term_end(&chars, i, c != '_');
+                let mut term: &[char] = &chars[i..end];
+                if term.first() == Some(&'(') && Self::matching_paren(term, 0) == Some(term.len() - 1) {
+                    term = &term[1..term.len() - 1];
+                }
+                if !term.is_empty() {
+                    let term: String = term.iter().collect();
+                    self.type_pasted(&term);
+                    self.move_out_of_slot();
+                    i = end;
+                }
+            }
+        }
+    }
+
+    /// Where the term starting at `at` ends: a bracketed group, or a run of letters, digits
+    /// or a number (with a sign first, and a call's arguments after), then optionally `^` terms.
+    fn term_end(chars: &[char], at: usize, powers: bool) -> usize {
+        let mut i = at;
+        if chars.get(i) == Some(&'-') {
+            i += 1;
+        }
+        if chars.get(i) != Some(&'(') {
+            // A number stops at its last digit (`x^2y` is x² times y); a name runs on.
+            let number = chars.get(i).is_some_and(char::is_ascii_digit);
+            while i < chars.len()
+                && (if number { chars[i].is_ascii_digit() || chars[i] == '.' } else { chars[i].is_ascii_alphanumeric() })
+            {
+                i += 1;
+            }
+        }
+        if chars.get(i) == Some(&'(')
+            && let Some(close) = Self::matching_paren(chars, i)
+        {
+            i = close + 1;
+        }
+        if powers && i > at && chars.get(i) == Some(&'^') {
+            let end = Self::term_end(chars, i + 1, true);
+            if end > i + 1 {
+                return end;
+            }
+        }
+        i
+    }
+
+    /// `sum_(k=1)^n`, `prod_1^(2n)` or `int_0^1` at `at`: the operator with its limits filled
+    /// in. Returns where the text goes on, or None if there is no operator with limits here.
+    fn type_big_operator(&mut self, chars: &[char], at: usize) -> Option<usize> {
+        let word = ["sum", "prod", "int"].into_iter().find(|w| {
+            chars[at..].starts_with(&w.chars().collect::<Vec<_>>())
+                && self.options.auto_commands.contains(*w)
+                && !(at > 0 && chars[at - 1].is_ascii_alphabetic())
+        })?;
+        let mut i = at + word.len();
+        let mut limits: [Option<String>; 2] = [None, None];
+        while let Some(&mark @ ('_' | '^')) = chars.get(i) {
+            let slot = usize::from(mark == '^');
+            if limits[slot].is_some() {
+                break;
+            }
+            let (text, next) = Self::limit(chars, i + 1)?;
+            limits[slot] = Some(text);
+            i = next;
+        }
+        if limits.iter().all(Option::is_none) {
+            return None;
+        }
+        self.type_text(word);
+        // The new operator's caret is in its lower limit, which may start as `n=`.
+        self.row_mut().clear();
+        self.cursor.offset = 0;
+        self.type_pasted(limits[0].as_deref().unwrap_or(""));
+        self.type_char('^');
+        self.type_pasted(limits[1].as_deref().unwrap_or(""));
+        self.move_out_of_slot();
+        Some(i)
+    }
+
+    /// A limit after `_` or `^`: a bracketed group (`(k=1)`) or a run of letters, digits and dots.
+    fn limit(chars: &[char], at: usize) -> Option<(String, usize)> {
+        if chars.get(at) == Some(&'(') {
+            let close = Self::matching_paren(chars, at)?;
+            return Some((chars[at + 1..close].iter().collect(), close + 1));
+        }
+        let end = (at..chars.len())
+            .find(|&i| !(chars[i].is_ascii_alphanumeric() || chars[i] == '.' || (i == at && chars[i] == '-')))
+            .unwrap_or(chars.len());
+        (end > at).then(|| (chars[at..end].iter().collect(), end))
+    }
+
+    /// The index of the `)` closing the `(` at `open`.
+    fn matching_paren(chars: &[char], open: usize) -> Option<usize> {
+        let mut depth = 0;
+        for (i, &c) in chars.iter().enumerate().skip(open) {
+            match c {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(i);
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// A backslash command or a braced script means the text is already LaTeX.
+    fn looks_like_latex(source: &str) -> bool {
+        source.contains('\\') || source.contains("^{") || source.contains("_{")
     }
 
     // ---- typing ----
@@ -429,12 +599,25 @@ impl Editor {
                 && let Some(Typed::Structure(node, slot)) = self.typed_word(word)
             {
                 let mut replacement = self.segment(&letters[..letters.len() - word.len()]);
+                // Mid-word (`point`), or the start of a longer operator name (`int` of `integral`).
+                let longer_name = self.options.auto_operator_names.iter().any(|n| n.len() > word.len() && n.starts_with(word));
+                let before = (letters.len() > word.len() || longer_name).then(|| (self.root.clone(), self.cursor.clone()));
                 let limits_start = matches!(&node, Node::BigOp { lower, .. } if !lower.is_empty());
                 replacement.push(node);
                 let at = replacement.len() - 1;
                 self.row_mut().splice(start..end, replacement);
                 self.cursor.offset = start + at + 1;
+                let path = self.cursor.path.clone();
                 self.enter_previous(slot, limits_start);
+                // The user may have meant the letters of a longer word.
+                self.converted = before.map(|(root, cursor)| Converted {
+                    before: root,
+                    before_cursor: cursor,
+                    after: self.root.clone(),
+                    after_cursor: self.cursor.clone(),
+                    path,
+                    node: start + at,
+                });
                 return;
             }
         }
@@ -1095,6 +1278,13 @@ impl Editor {
     /// structure whole. Returns false when there is nothing before the caret.
     pub fn backspace(&mut self) -> bool {
         self.auto_subscript = false;
+        if self.just_converted().is_some()
+            && let Some(c) = self.converted.take()
+        {
+            self.root = c.before;
+            self.cursor = c.before_cursor;
+            return true;
+        }
         if self.delete_selection() {
             return true;
         }
@@ -1256,5 +1446,57 @@ impl Editor {
         let mut out = String::new();
         row(&self.root, &mut out);
         out.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    /// Where the caret is, for a screen reader to say when it moves: the slot it is in and
+    /// whether that is the start or end of the structure (`in numerator, start of fraction`).
+    pub fn caret_speech(&self) -> String {
+        let row = self.row();
+        let Some(step) = self.cursor.path.last().copied() else {
+            return if row.is_empty() {
+                "empty expression"
+            } else if self.cursor.offset == 0 {
+                "start of expression"
+            } else if self.cursor.offset == row.len() {
+                "end of expression"
+            } else {
+                ""
+            }
+            .to_string();
+        };
+        let owner = self.owner_at(self.cursor.path.len() - 1);
+        let (structure, slot) = match owner {
+            Node::Frac { .. } => ("fraction", ["numerator", "denominator"][step.slot]),
+            Node::Sqrt { index, .. } => ("root", if index.is_some() && step.slot == 0 { "root index" } else { "radicand" }),
+            Node::Script { sup, sub } => (
+                "script",
+                if sup.is_some() && (sub.is_none() || step.slot == 0) { "exponent" } else { "subscript" },
+            ),
+            Node::Delim { open, .. } => match open {
+                '(' => ("parentheses", "parentheses"),
+                '[' => ("brackets", "brackets"),
+                '{' => ("braces", "braces"),
+                _ => ("absolute value", "absolute value"),
+            },
+            Node::BigOp { kind, .. } => (
+                match kind {
+                    BigKind::Sum => "sum",
+                    BigKind::Prod => "product",
+                    BigKind::Int => "integral",
+                },
+                ["lower limit", "upper limit"][step.slot],
+            ),
+            _ => ("", ""),
+        };
+        let mut parts = vec![if row.is_empty() { format!("empty {slot}") } else { format!("in {slot}") }];
+        let last = owner.slot_count() - 1;
+        if row.is_empty() || structure == slot || matches!(owner, Node::Script { .. }) {
+            // An empty slot says so already; a script or a bracket pair is its own slot.
+        } else if self.cursor.offset == 0 && step.slot == 0 {
+            parts.push(format!("start of {structure}"));
+        } else if self.cursor.offset == row.len() && step.slot == last {
+            parts.push(format!("end of {structure}"));
+        }
+        parts.join(", ")
     }
 }
