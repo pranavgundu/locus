@@ -2206,7 +2206,7 @@ fn half_given_z_bounds_are_rejected_and_old_requests_mean_the_cube() {
     let graph = classify_source("s", "sin(x)+sin(y)=sin(z)", &context).unwrap();
     let viewport = Viewport { x_min: -3.0, x_max: 3.0, y_min: -3.0, y_max: 3.0 };
     let lone = SamplingOptions { z_min: Some(0.0), ..SamplingOptions::default() };
-    assert!(sample_graphs_with_context(&[graph.clone()], viewport, lone, &context).is_err());
+    assert!(sample_graphs_with_context(std::slice::from_ref(&graph), viewport, lone, &context).is_err());
     let backwards = SamplingOptions { z_min: Some(5.0), z_max: Some(1.0), ..SamplingOptions::default() };
     assert!(sample_graphs_with_context(&[graph], viewport, backwards, &context).is_err());
     let json: SamplingOptions = serde_json::from_str(r#"{"samples": 10}"#).unwrap();

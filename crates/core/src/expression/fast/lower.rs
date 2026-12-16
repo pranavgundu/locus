@@ -1101,9 +1101,7 @@ fn lane_bounds(e: &Expr, lane: &str, lo: f64, hi: f64) -> Option<(f64, f64)> {
             let n = *n as i32;
             if n == 0 {
                 (1.0, 1.0)
-            } else if n % 2 == 1 {
-                (a0.powi(n), a1.powi(n))
-            } else if a0 >= 0.0 {
+            } else if n % 2 == 1 || a0 >= 0.0 {
                 (a0.powi(n), a1.powi(n))
             } else if a1 <= 0.0 {
                 (a1.powi(n), a0.powi(n))
