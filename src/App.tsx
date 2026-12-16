@@ -7,7 +7,7 @@ import { ExpressionList } from "./components/expressions/List";
 import { Keypad } from "./components/Keypad";
 import { Icon, TooltipProvider } from "./components/ui";
 import { Plot2D } from "./graph/Plane";
-import { Plot3D } from "./graph/Space";
+import { LazyPlot3D } from "./graph/Lazy";
 import { useGraph } from "./state/store";
 import { SliderPlayback } from "./state/playback";
 import { startSceneSync, useScene } from "./engine/scene";
@@ -21,6 +21,9 @@ import { Embed } from "./components/Embed";
 import { EMBED } from "./lib/embed";
 import { Boundary, crashScreen } from "./components/Boundary";
 import { RestoreOffer } from "./components/Restore";
+import { UpdateOffer } from "./components/Update";
+import { setPresenting, usePresenting } from "./state/present";
+import { keysFor } from "./lib/shortcuts";
 
 const LIST_KEY = "locus:list-width";
 const readWidth = () => {
@@ -44,6 +47,7 @@ function Calculator() {
   const [listWidth, setListWidth] = useState(readWidth);
   const [tray, setTray] = useState<TraySize>("split");
   const mobile = useMobileLayout();
+  const presenting = usePresenting();
   const traySize = mobile && keypad && tray === "collapsed" ? "split" : tray;
 
   // iOS and some embedded browsers resize only the visual viewport for text input.
@@ -103,7 +107,10 @@ function Calculator() {
   return (
     <TooltipProvider>
       <RestoreOffer />
-      <div className="locus-layout grid h-full" data-mobile={mobile || undefined} data-keypad={keypad} data-tray={traySize}
+      <UpdateOffer />
+      {presenting && <button data-present-exit onClick={() => setPresenting(false)} title={`Esc or ${keysFor("present")}`}
+        className="fixed right-3 top-3 z-40 rounded border border-rule bg-chrome px-2.5 py-1 text-[13px] text-muted opacity-30 shadow hover:opacity-100 focus-visible:opacity-100">Exit presentation</button>}
+      <div className="locus-layout grid h-full" data-mobile={mobile || undefined} data-present={presenting || undefined} data-keypad={keypad} data-tray={traySize}
         style={{ "--list-width": `${listWidth}px` } as React.CSSProperties}
         onFocusCapture={(event) => {
           const target = event.target;
@@ -143,7 +150,7 @@ function Calculator() {
             className="absolute -right-[3px] top-0 z-10 h-full w-[6px] cursor-col-resize hover:bg-rule/60 focus-visible:bg-accent"
             onPointerDown={onDividerDown} onPointerMove={onDividerMove} onPointerUp={onDividerUp} onPointerCancel={() => { resize.current = null; }} />}
         </aside>
-        <main data-plot className="relative min-h-0 min-w-0">{mode === "2d" ? <Plot2D /> : <Plot3D />}</main>
+        <main data-plot className="relative min-h-0 min-w-0">{mode === "2d" ? <Plot2D /> : <LazyPlot3D />}</main>
         {keypad && <Keypad mobile={mobile} />}
       </div>
       <ShortcutsDialog />

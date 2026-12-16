@@ -4,6 +4,7 @@ import { blockEnd, expression, fieldRowId, newId, nextInk, subtreeIds, type Row 
 import { newTable } from "./table";
 import { saveGraphFile } from "../io/files";
 import { setTheme } from "../state/theme";
+import { isPresenting, setPresenting, togglePresenting } from "../state/present";
 import { runCommand } from "./shortcuts";
 
 /** The row the keyboard is in: the focused row in the list, else the expression being edited,
@@ -140,6 +141,7 @@ export function runShortcut(id: string): boolean {
     case "mode": s.setMode(s.mode === "2d" ? "3d" : "2d"); return true;
     case "angle": s.setSettings({ angleMode: s.settings.angleMode === "degrees" ? "radians" : "degrees" }); return true;
     case "theme": toggleTheme(); return true;
+    case "present": togglePresenting(); return true;
     case "list": goToList(); return true;
     case "add-expression": add((rows) => expression("", nextInk(rows))); return true;
     case "add-note": add(() => ({ id: newId(), kind: "note", text: "" })); return true;
@@ -161,6 +163,8 @@ export function runShortcut(id: string): boolean {
       s.removeRows(s.selection);
       return true;
     case "deselect":
+      // Esc leaves presentation mode, where there is no list to deselect in.
+      if (isPresenting()) { setPresenting(false); return true; }
       if (!s.selection.length) return false;
       s.clearSelection();
       return true;

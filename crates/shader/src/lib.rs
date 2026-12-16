@@ -90,6 +90,42 @@ enum Node {
     Constant(f64),
     Input(usize),
     Apply(Op, Vec<Id>),
+    /// Parameter `index` of loop `loop_id`, as it stands at the start of a pass.
+    State { loop_id: usize, index: usize },
+    Loop(LoopNode),
+}
+
+/// What a branch of a loop body does when its condition holds.
+#[derive(Clone, Debug)]
+pub enum Action {
+    /// Leave the loop with this value.
+    Result(Id),
+    /// Go round again with these values as the new parameters, all computed from the old ones.
+    Next(Vec<Id>),
+}
+/// One branch of a loop body. A missing condition always holds. Conditions are read as the
+/// piecewise `ls_select` reads them: undefined is false.
+#[derive(Clone, Debug)]
+pub struct Arm {
+    pub condition: Option<Id>,
+    pub action: Action,
+}
+#[derive(Clone, Debug)]
+struct LoopNode {
+    id: usize,
+    init: Vec<Id>,
+    limit: usize,
+    arms: Vec<Arm>,
+}
+struct OpenLoop {
+    id: usize,
+    init: Vec<Id>,
+    limit: usize,
+}
+struct Emit<'a> {
+    operations: &'a mut BTreeSet<String>,
+    phases: &'a mut Vec<Phase>,
+    constants: &'a mut Vec<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -115,6 +151,10 @@ pub struct Builder {
     inputs: usize,
     limit: usize,
     uniform_constants: bool,
+    /// The loop each node belongs to, if it was built inside one (its body, not the outer program).
+    scopes: Vec<Option<usize>>,
+    open: Option<OpenLoop>,
+    loops: usize,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Program {
@@ -148,6 +188,9 @@ impl Builder {
             inputs,
             limit: node_limit.min(4096),
             uniform_constants: false,
+            scopes: vec![],
+            open: None,
+            loops: 0,
         })
     }
     /// Keep numeric values out of shader source. Constant occurrences retain
@@ -156,6 +199,13 @@ impl Builder {
         self.uniform_constants = true;
     }
     fn intern(&mut self, key: String, node: Node) -> Result<Id, Error> {
+        // Inside a loop body a node is emitted inside the loop, so it must not be shared with
+        // (or by) the outer program.
+        let scope = self.open.as_ref().map(|o| o.id);
+        let key = match scope {
+            Some(id) => format!("L{id}:{key}"),
+            None => key,
+        };
         if let Some(id) = self.keys.get(&key) {
             return Ok(*id);
         }
@@ -164,6 +214,7 @@ impl Builder {
         }
         let id = Id(self.nodes.len());
         self.nodes.push(node);
+        self.scopes.push(scope);
         self.keys.insert(key, id);
         Ok(id)
     }
@@ -202,6 +253,47 @@ impl Builder {
         }
         self.intern(format!("{op:?}{args:?}"), Node::Apply(op, args.to_vec()))
     }
+    /// Open a loop whose parameters start at `init`. Returns one id per parameter for the body to
+    /// read; every node built until `end_loop` is part of the body. One loop at a time, and a
+    /// loop of at most `limit` passes (the pass count the CPU evaluator allows).
+    pub fn begin_loop(&mut self, init: &[Id], limit: usize) -> Result<Vec<Id>, Error> {
+        if self.open.is_some()
+            || limit == 0
+            || limit > 4096
+            || init.is_empty()
+            || init.len() > 8
+            || init.iter().any(|i| i.0 >= self.nodes.len())
+        {
+            return Err(Error::InvalidArguments);
+        }
+        let id = self.loops;
+        self.loops += 1;
+        self.open = Some(OpenLoop { id, init: init.to_vec(), limit });
+        (0..init.len())
+            .map(|index| self.intern(format!("state{index}"), Node::State { loop_id: id, index }))
+            .collect()
+    }
+    /// Close the loop: the branches are tried in order, the first whose condition holds acts, and
+    /// none holding leaves the value undefined, as does running out of passes. Returns the value.
+    pub fn end_loop(&mut self, arms: Vec<Arm>) -> Result<Id, Error> {
+        let open = self.open.take().ok_or(Error::InvalidArguments)?;
+        let known = |i: &Id| i.0 < self.nodes.len();
+        let ok = !arms.is_empty()
+            && arms.iter().all(|a| {
+                a.condition.iter().all(known)
+                    && match &a.action {
+                        Action::Result(v) => known(v),
+                        Action::Next(args) => args.len() == open.init.len() && args.iter().all(known),
+                    }
+            });
+        if !ok {
+            return Err(Error::InvalidArguments);
+        }
+        self.intern(
+            format!("loop{}", open.id),
+            Node::Loop(LoopNode { id: open.id, init: open.init, limit: open.limit, arms }),
+        )
+    }
     pub fn finish(&self, root: Id) -> Result<Program, Error> {
         self.finish_impl(root, false)
     }
@@ -221,8 +313,19 @@ impl Builder {
                 continue;
             }
             live[id.0] = true;
-            if let Node::Apply(_, args) = &self.nodes[id.0] {
-                pending.extend(args.iter().copied());
+            match &self.nodes[id.0] {
+                Node::Apply(_, args) => pending.extend(args.iter().copied()),
+                Node::Loop(l) => {
+                    pending.extend(l.init.iter().copied());
+                    for arm in &l.arms {
+                        pending.extend(arm.condition);
+                        match &arm.action {
+                            Action::Result(v) => pending.push(*v),
+                            Action::Next(args) => pending.extend(args.iter().copied()),
+                        }
+                    }
+                }
+                _ => {}
             }
         }
         let mut operations = BTreeSet::new();
@@ -233,78 +336,9 @@ impl Builder {
         } else {
             String::from("LsSample locus_eval(vec3 p) {\n")
         };
-        for (i, node) in self.nodes.iter().enumerate().filter(|(i, _)| live[*i]) {
-            let rhs = match node {
-                Node::Constant(c) => {
-                    let value = if self.uniform_constants {
-                        uniform_constant(&mut constants, *c)
-                    } else {
-                        literal(*c)
-                    };
-                    format!("ls_make({value}, vec3(0.0), true)")
-                }
-                Node::Input(axis) => format!(
-                    "ls_make(p[{axis}], vec3({}), true)",
-                    (0..3)
-                        .map(|a| if a == *axis { "1.0" } else { "0.0" })
-                        .collect::<Vec<_>>()
-                        .join(",")
-                ),
-                Node::Apply(op @ (Op::Sin | Op::Cos | Op::Tan), args)
-                    if centered && self.phase(args[0]).is_some() =>
-                {
-                    let phase = self.phase(args[0]).unwrap();
-                    if phases.len() >= 48 {
-                        return Err(Error::NodeLimit);
-                    }
-                    let index = phases.len();
-                    phases.push(phase);
-                    operations.insert(op.name());
-                    format!("{}(ls_phase_eval({},delta))", op.name(), index)
-                }
-                Node::Apply(Op::Pow, args)
-                    if matches!(self.nodes[args[1].0], Node::Constant(_)) =>
-                {
-                    let Node::Constant(exponent) = self.nodes[args[1].0] else {
-                        unreachable!()
-                    };
-                    // Match the host's bounded continued-fraction rational convention.
-                    let rational = rational(exponent);
-                    let (allowed, odd) = rational
-                        .map(|(n, d)| (d % 2 == 1, n % 2 != 0))
-                        .unwrap_or((false, false));
-                    operations.insert(Op::Pow.name());
-                    if self.uniform_constants {
-                        let allowed =
-                            uniform_constant(&mut constants, if allowed { 1.0 } else { 0.0 });
-                        let odd = uniform_constant(&mut constants, if odd { 1.0 } else { 0.0 });
-                        format!(
-                            "ls_power(n{}, n{}.v, {allowed}>0.5, {odd}>0.5)",
-                            args[0].0, args[1].0
-                        )
-                    } else {
-                        format!(
-                            "ls_power(n{}, {}, {}, {})",
-                            args[0].0,
-                            literal(exponent),
-                            allowed,
-                            odd
-                        )
-                    }
-                }
-                Node::Apply(op, args) => {
-                    operations.insert(op.name());
-                    format!(
-                        "{}({})",
-                        op.name(),
-                        args.iter()
-                            .map(|id| format!("n{}", id.0))
-                            .collect::<Vec<_>>()
-                            .join(",")
-                    )
-                }
-            };
-            writeln!(function, "  LsSample n{i} = {rhs};").unwrap();
+        let mut emit = Emit { operations: &mut operations, phases: &mut phases, constants: &mut constants };
+        for (i, node) in self.nodes.iter().enumerate().filter(|(i, _)| live[*i] && self.scopes[*i].is_none()) {
+            self.emit(i, node, centered, &mut emit, &live, &mut function)?;
         }
         writeln!(function, "  return n{};\n}}", root.0).unwrap();
         if centered {
@@ -347,6 +381,159 @@ impl Builder {
             phases,
             constants,
         })
+    }
+
+    /// The GLSL for node `i`. A loop is emitted whole, with its body inside the `for`.
+    fn emit(
+        &self,
+        i: usize,
+        node: &Node,
+        centered: bool,
+        e: &mut Emit,
+        live: &[bool],
+        function: &mut String,
+    ) -> Result<(), Error> {
+        if let Node::Loop(l) = node {
+            return self.emit_loop(i, l, centered, e, live, function);
+        }
+        let rhs = if let Node::State { loop_id, index } = node {
+            format!("l{loop_id}s{index}")
+        } else {
+            self.rhs(node, centered, e)?
+        };
+        writeln!(function, "  LsSample n{i} = {rhs};").unwrap();
+        Ok(())
+    }
+    fn emit_loop(
+        &self,
+        i: usize,
+        l: &LoopNode,
+        centered: bool,
+        e: &mut Emit,
+        live: &[bool],
+        function: &mut String,
+    ) -> Result<(), Error> {
+        let id = l.id;
+        for (k, init) in l.init.iter().enumerate() {
+            writeln!(function, "  LsSample l{id}s{k} = n{};", init.0).unwrap();
+        }
+        writeln!(function, "  LsSample n{i} = ls_bad();").unwrap();
+        writeln!(function, "  for(int it{id}=0;it{id}<{};it{id}++) {{", l.limit).unwrap();
+        let mut inner = String::new();
+        for (j, node) in self.nodes.iter().enumerate() {
+            if live[j] && self.scopes[j] == Some(id) {
+                self.emit(j, node, centered, e, live, &mut inner)?;
+            }
+        }
+        function.push_str(&inner.replace("\n  ", "\n    ").replacen("  ", "    ", 1));
+        let mut open = false;
+        let mut closed = false;
+        for arm in &l.arms {
+            let head = match (arm.condition, open) {
+                (Some(c), false) => format!("    if(n{0}.ok&&n{0}.v!=0.0) {{", c.0),
+                (Some(c), true) => format!(" else if(n{0}.ok&&n{0}.v!=0.0) {{", c.0),
+                (None, false) => "    {".to_string(),
+                (None, true) => " else {".to_string(),
+            };
+            function.push_str(&head);
+            match &arm.action {
+                Action::Result(v) => write!(function, " n{i}=n{}; break; }}", v.0).unwrap(),
+                Action::Next(args) => {
+                    e.operations.insert("ls_nz".to_string());
+                    for (k, a) in args.iter().enumerate() {
+                        write!(function, " LsSample t{k}=ls_nz(n{});", a.0).unwrap();
+                    }
+                    for k in 0..args.len() {
+                        write!(function, " l{id}s{k}=t{k};").unwrap();
+                    }
+                    function.push_str(" }");
+                }
+            }
+            open = true;
+            if arm.condition.is_none() {
+                closed = true;
+                break;
+            }
+        }
+        // No branch taken: the value is undefined, as at the end of a piecewise on the CPU.
+        if !closed {
+            function.push_str(if open { " else { break; }" } else { "    { break; }" });
+        }
+        function.push_str("\n  }\n");
+        Ok(())
+    }
+    fn rhs(&self, node: &Node, centered: bool, e: &mut Emit) -> Result<String, Error> {
+        Ok(match node {
+                Node::Constant(c) => {
+                    let value = if self.uniform_constants {
+                        uniform_constant(e.constants, *c)
+                    } else {
+                        literal(*c)
+                    };
+                    format!("ls_make({value}, vec3(0.0), true)")
+                }
+                Node::Input(axis) => format!(
+                    "ls_make(p[{axis}], vec3({}), true)",
+                    (0..3)
+                        .map(|a| if a == *axis { "1.0" } else { "0.0" })
+                        .collect::<Vec<_>>()
+                        .join(",")
+                ),
+                Node::Apply(op @ (Op::Sin | Op::Cos | Op::Tan), args)
+                    if centered && self.phase(args[0]).is_some() =>
+                {
+                    let phase = self.phase(args[0]).unwrap();
+                    if e.phases.len() >= 48 {
+                        return Err(Error::NodeLimit);
+                    }
+                    let index = e.phases.len();
+                    e.phases.push(phase);
+                    e.operations.insert(op.name());
+                    format!("{}(ls_phase_eval({},delta))", op.name(), index)
+                }
+                Node::Apply(Op::Pow, args)
+                    if matches!(self.nodes[args[1].0], Node::Constant(_)) =>
+                {
+                    let Node::Constant(exponent) = self.nodes[args[1].0] else {
+                        unreachable!()
+                    };
+                    // Match the host's bounded continued-fraction rational convention.
+                    let rational = rational(exponent);
+                    let (allowed, odd) = rational
+                        .map(|(n, d)| (d % 2 == 1, n % 2 != 0))
+                        .unwrap_or((false, false));
+                    e.operations.insert(Op::Pow.name());
+                    if self.uniform_constants {
+                        let allowed =
+                            uniform_constant(e.constants, if allowed { 1.0 } else { 0.0 });
+                        let odd = uniform_constant(e.constants, if odd { 1.0 } else { 0.0 });
+                        format!(
+                            "ls_power(n{}, n{}.v, {allowed}>0.5, {odd}>0.5)",
+                            args[0].0, args[1].0
+                        )
+                    } else {
+                        format!(
+                            "ls_power(n{}, {}, {}, {})",
+                            args[0].0,
+                            literal(exponent),
+                            allowed,
+                            odd
+                        )
+                    }
+                }
+                Node::Apply(op, args) => {
+                    e.operations.insert(op.name());
+                    format!(
+                        "{}({})",
+                        op.name(),
+                        args.iter()
+                            .map(|id| format!("n{}", id.0))
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    )
+                }
+                            Node::State { .. } | Node::Loop(_) => unreachable!("handled by emit"),
+            })
     }
     fn phase(&self, root: Id) -> Option<Phase> {
         fn visit(
@@ -610,6 +797,7 @@ LsSample ls_pow(LsSample a,LsSample b) {
             2,
             "return ls_make(a.v!=0.0||b.v!=0.0?1.0:0.0,vec3(0.0),a.ok&&(a.v!=0.0||b.ok));",
         ),
+        "ls_nz" => (1, "if(a.v==0.0) a.v=0.0; return a;"),
         "ls_require" => (2, "return ls_make(a.v,a.d,a.ok&&b.ok);"),
         "ls_select" => (
             3,
@@ -682,6 +870,94 @@ mod tests {
         let n = b.apply(Op::Pow, &[x, c]).unwrap();
         assert!(b.finish(n).unwrap().function.contains("true, true"));
     }
+    fn counting_loop(b: &mut Builder, limit: usize) -> Result<Id, Error> {
+        let zero = b.constant(0.0)?;
+        let state = b.begin_loop(&[zero], limit)?;
+        let three = b.constant(3.0)?;
+        let one = b.constant(1.0)?;
+        let done = b.apply(Op::Ge, &[state[0], three])?;
+        let next = b.apply(Op::Add, &[state[0], one])?;
+        b.end_loop(vec![
+            Arm { condition: Some(done), action: Action::Result(state[0]) },
+            Arm { condition: None, action: Action::Next(vec![next]) },
+        ])
+    }
+    #[test]
+    fn a_loop_is_one_body_in_a_for_with_the_state_carried() {
+        let mut b = Builder::new(1, 32).unwrap();
+        let root = counting_loop(&mut b, 100).unwrap();
+        let p = b.finish(root).unwrap();
+        let f = &p.function;
+        assert!(f.contains("for(int it0=0;it0<100;it0++)"), "{f}");
+        assert!(f.contains("LsSample l0s0 = n0;"), "{f}");
+        assert!(f.contains("break;") && f.contains("l0s0=t0;"), "{f}");
+        // The body is emitted inside the for, after its opening and before the branches.
+        let open = f.find("for(int").unwrap();
+        let first_branch = f.find("if(n").unwrap();
+        let state_read = f.find("= l0s0;").unwrap();
+        assert!(open < state_read && state_read < first_branch, "{f}");
+        assert!(p.prelude.contains("LsSample ls_nz"));
+    }
+    #[test]
+    fn a_body_costs_its_nodes_once_whatever_the_pass_count() {
+        let count = |limit| {
+            let mut b = Builder::new(1, 32).unwrap();
+            let root = counting_loop(&mut b, limit).unwrap();
+            b.finish(root).unwrap().nodes
+        };
+        assert_eq!(count(10), count(1000));
+    }
+    #[test]
+    fn body_nodes_are_never_shared_with_the_outer_program() {
+        let mut b = Builder::new(1, 64).unwrap();
+        let x = b.input(0).unwrap();
+        let one_outside = b.apply(Op::Sin, &[x]).unwrap();
+        let state = b.begin_loop(&[x], 5).unwrap();
+        // The same expression inside the body is a different node.
+        let inside_x = b.input(0).unwrap();
+        assert_ne!(inside_x, x);
+        let sin_inside = b.apply(Op::Sin, &[inside_x]).unwrap();
+        assert_ne!(sin_inside, one_outside);
+        let result = b.apply(Op::Add, &[sin_inside, state[0]]).unwrap();
+        let root = b.end_loop(vec![Arm { condition: None, action: Action::Result(result) }]).unwrap();
+        // After the loop the outer node is again the one to find.
+        assert_eq!(b.apply(Op::Sin, &[x]).unwrap(), one_outside);
+        let both = b.apply(Op::Add, &[root, one_outside]).unwrap();
+        let f = b.finish(both).unwrap().function;
+        // Every node is declared before use, and the loop's local nodes only inside its braces.
+        let close = f.rfind("\n  }\n").unwrap();
+        let local = f.find(&format!("LsSample n{} ", sin_inside.0)).unwrap();
+        assert!(local < close);
+        assert!(f.find(&format!("LsSample n{} ", one_outside.0)).unwrap() < f.find("for(int").unwrap());
+    }
+    #[test]
+    fn loops_are_checked() {
+        let mut b = Builder::new(1, 32).unwrap();
+        let x = b.input(0).unwrap();
+        assert_eq!(b.end_loop(vec![]), Err(Error::InvalidArguments));
+        assert!(b.begin_loop(&[], 5).is_err());
+        assert!(b.begin_loop(&[x], 0).is_err());
+        assert!(b.begin_loop(&[x], 5000).is_err());
+        let state = b.begin_loop(&[x], 5).unwrap();
+        assert!(b.begin_loop(&[x], 5).is_err(), "no nested loops");
+        // A branch that carries the wrong number of parameters is refused.
+        assert_eq!(
+            b.end_loop(vec![Arm { condition: None, action: Action::Next(vec![state[0], state[0]]) }]),
+            Err(Error::InvalidArguments)
+        );
+    }
+    /// A loop that runs out of passes, or whose branches all fail, is undefined.
+    #[test]
+    fn a_loop_without_a_final_branch_ends_undefined() {
+        let mut b = Builder::new(1, 32).unwrap();
+        let x = b.input(0).unwrap();
+        let state = b.begin_loop(&[x], 5).unwrap();
+        let c = b.apply(Op::Gt, &[state[0], x]).unwrap();
+        let root = b.end_loop(vec![Arm { condition: Some(c), action: Action::Result(state[0]) }]).unwrap();
+        let f = b.finish(root).unwrap().function;
+        assert!(f.contains(&format!("LsSample n{} = ls_bad();", root.0)));
+        assert!(f.contains("else { break; }"));
+    }
     /// GLSL ES 3.00 forbids `?:` on structs ("ternary operator is not allowed for structures"),
     /// and Rust tests cannot compile GLSL, so guard every helper's text against the pattern.
     #[test]
@@ -691,7 +967,7 @@ mod tests {
             "ls_tan", "ls_asin", "ls_acos", "ls_atan", "ls_atan2", "ls_sinh", "ls_cosh", "ls_tanh", "ls_asinh",
             "ls_acosh", "ls_atanh", "ls_sqrt", "ls_cbrt", "ls_abs", "ls_sign", "ls_floor", "ls_ceil", "ls_round",
             "ls_trunc", "ls_exp", "ls_ln", "ls_min", "ls_max", "ls_eq", "ls_ne", "ls_lt", "ls_le", "ls_gt",
-            "ls_ge", "ls_and", "ls_or", "ls_require", "ls_select",
+            "ls_ge", "ls_and", "ls_or", "ls_nz", "ls_require", "ls_select",
         ];
         for name in names {
             let text = helper(name);

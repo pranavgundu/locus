@@ -19,6 +19,21 @@ Because the whole graph is in the link, a very large graph (one with embedded pi
 
 Like a share link, the graph is stored in the embed code itself, as it was when you copied it; copy the code again after changing the graph. An embed shows only the graph by default; with the list, visitors can also move sliders (the list is left out when the frame is narrower than about 560 pixels). Embeds save nothing in a visitor's browser. Add `&theme=dark` or `&theme=light` to the address in the code to fix the colours; otherwise they follow the visitor's system setting.
 
+## Link options
+
+Add these to the address of the calculator (`https://…/?play=1`), or after a share link's graph (`…#g=1.…&play=1`):
+
+| Option | Effect |
+| --- | --- |
+| `play=1` | Starts every slider playing once the graph has opened. The graph is not changed, and playing is not an undo step. |
+| `present=1` | Opens in presentation mode: just the graph (see [Presenting](../settings/)). |
+
+`?example=lissajous&play=1&present=1` is a gallery example running full screen. Both options are for the calculator itself; an embedded graph ignores them. `play=0` and `play=false` mean off.
+
+## Using Locus offline
+
+The web version keeps a copy of itself in the browser after the first visit, so it opens and works with no connection, and your browser may offer to install it as an app. When a new version has been downloaded, a small **Reload** prompt appears; until you choose it, the tab you have open keeps running the version it started with. The copy is about 12 MB. The guide and the gallery pictures are not kept, and embeds and the desktop app do not use it (the desktop app is already offline). Pictures and imports that fetch from the web still need a connection.
+
 ## Version history
 
 Locus also keeps earlier versions of your graphs in the browser, so a graph you closed, cleared or replaced can come back. **Version history…** in the File menu (the folder icon) lists them, newest first, with each graph's title, time and first few rows. **Restore** brings one back; the graph you had is saved first, and Undo returns to it.
@@ -35,8 +50,11 @@ The File menu (the folder icon at the top right) has:
 
 The Export menu (the arrow icon next to it) has:
 
-- **Export image**: a PNG of the graph.
+- **Export image**: a PNG of the graph at the size it has on screen.
+- **Export 2x image** and **Export 4x image**: the same picture with twice or four times as many pixels in each direction, painted once at that size (3D at full multisampling). Very large sizes are reduced to fit what one image can hold (8192 pixels a side, 16 million in all), and Locus says so.
+- **Export animation…**: saves a slider's motion as a WebM video or a GIF. Pick the slider, frames per second (10 to 60), length (up to 30 seconds, 900 frames), width, and for a GIF whether it repeats. It plays from where the slider is, at the slider's own speed and mode, and waits for every frame to finish drawing at full quality, so a heavy graph exports slowly (about a third of a second a frame for a detailed 2D graph, a seventh for a 3D one at 640 pixels wide). WebM needs a browser that can encode video; GIF works everywhere but is larger and limited to 256 colors a frame.
 - **Export SVG**: a scalable vector drawing (2D only).
 - **Copy share link**: a link that opens this graph for anyone who has it (see above).
 - **Embed on a website…**: HTML that shows this graph on another page (see above).
+- **Export Desmos JSON**: the graph as Desmos graph state (the JSON `Calc.getState()` returns), for the parts both calculators have: expressions with their colors, line and point styles, labels and fill; sliders with their bounds, speed and mode; folders; notes; tables; the ticker; the view and graph settings; and the 3D camera. Left out, and listed when you export: pictures, matrix grids, show-when conditions, and the 3D lighting options. Nested folders are kept but Desmos does not nest them. Math that only Locus understands is written as typed and Desmos will flag it. This file has only been checked by reading it back into Locus, not against desmos.com, so try it with `Calc.setState(...)` in the console before relying on it.
 - **Copy LaTeX**: every expression, one per line, ready to paste into a document.

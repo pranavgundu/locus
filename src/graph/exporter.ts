@@ -6,9 +6,11 @@ import type { ImplicitLayer, PointLayer, Transform } from "./types";
 import { axisTicks, logAxes } from "./axes";
 import { useGraph } from "../state/store";
 import type { ImagePlacement } from "./images";
+import { setExportRatio } from "./scale";
 
 /** `paint` draws a frame synchronously: WebGL canvases are not preserved, so export reads them in the same task. */
-type Plot = { canvases: () => HTMLCanvasElement[]; built: () => Built2D | null; transform: () => Transform; paint: () => boolean | void; images?: () => ImagePlacement[]; labels?: () => ExportPointLabel[] };
+type Plot = { canvases: () => HTMLCanvasElement[]; built: () => Built2D | null; transform: () => Transform; paint: () => boolean | void; images?: () => ImagePlacement[]; labels?: () => ExportPointLabel[];
+  /** 3D: draw with full multisampling even while the view is being driven. */ rest?: (on: boolean) => void };
 let active: Plot | null = null;
 
 export function registerPlot(plot: Plot) {
@@ -22,6 +24,8 @@ function download(blob: Blob, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+/** Save a finished export under the graph's title. */
+export const exportBlob = (blob: Blob, ext: string) => download(blob, fileName(ext));
 const fileName = (ext: string) => `${useGraph.getState().title.trim().replace(/[^\w\- ]+/g, "").replace(/\s+/g, "-") || "graph"}.${ext}`;
 
 /** Decode the pictures of image rows for drawing into a canvas. A web image whose server
@@ -36,42 +40,99 @@ async function pictures(images: ImagePlacement[]) {
   return loaded.filter((x) => x !== null);
 }
 
-/** The canvases already hold the frame; stack them in order, with image rows between the grid
- *  and the graphs (or over the graphs, for foreground images). */
-export async function exportPNG(): Promise<string | null> {
-  const plot = active;
-  if (!plot) return null;
-  const canvases = plot.canvases();
-  if (!canvases.length) return null;
-  // A frame drawn while shaders compile or per-pixel curves refine is provisional:
-  // repaint across a few frames until it is final (bounded), then read it back.
+/** A larger PNG: `scale` device pixels per CSS pixel, or a target `width` in pixels. */
+export type ImageSize = { scale?: number; width?: number };
+
+/** Limits keep one export inside GPU texture and memory budgets (4 sides x 4 bytes each, plus multisampling in 3D). */
+export const MAX_EXPORT_SIDE = 8192, MAX_EXPORT_PIXELS = 16e6;
+
+/** Device pixels per CSS pixel for a requested size, clamped to the limits. `clamped` says it was reduced. */
+export function sizeRatio(css: { width: number; height: number }, size: ImageSize): { ratio: number; clamped: boolean } | null {
+  if (!(css.width > 0) || !(css.height > 0)) return null;
+  const want = size.scale ?? (size.width ? size.width / css.width : 0);
+  if (!(want > 0) || !Number.isFinite(want)) return null;
+  const cap = Math.min(MAX_EXPORT_SIDE / Math.max(css.width, css.height), Math.sqrt(MAX_EXPORT_PIXELS / (css.width * css.height)));
+  const ratio = Math.min(want, cap);
+  return { ratio, clamped: ratio < want };
+}
+
+/** A frame drawn while shaders compile or per-pixel curves refine is provisional:
+ *  repaint across a few frames until it is final (bounded), then read it back. */
+async function settleMore(plot: Plot, tries = 100): Promise<boolean> {
   const settle = () => new Promise<void>(resolve => { const t = setTimeout(resolve, 50); requestAnimationFrame(() => { clearTimeout(t); resolve(); }); });
-  let complete = plot.paint() !== false;
-  for (let tries = 0; !complete && tries < 100; tries++) {
+  let complete = false;
+  for (let i = 0; i < tries && !complete; i++) {
     await settle();
-    if (active !== plot) return null;
+    if (active !== plot) return false;
     complete = plot.paint() !== false;
   }
-  if (active !== plot) return null;
-  // Each paint draws the live view, which may have moved while waiting: read the
-  // transform, images and labels synchronously with the pixels so they match.
-  const transform = { ...plot.transform() };
-  const placed = (plot.images?.() ?? []).map(im => ({ ...im, row: { ...im.row } }));
-  const labels = (plot.labels?.() ?? []).map(label => ({ ...label, row: { ...label.row } }));
-  const frozen = canvases.map(source => {
-    const copy = document.createElement("canvas");
-    copy.width = source.width; copy.height = source.height;
-    copy.getContext("2d")!.drawImage(source, 0, 0);
-    return copy;
-  });
+  return active === plot;
+}
+
+type Snapshot = { canvas: HTMLCanvasElement; missing: number };
+
+/** Paint the plot (at `ratio` device pixels per CSS pixel, when given) and composite what it shows
+ *  into one canvas. The on-screen plot is repainted at its normal size afterwards. */
+async function snapshot(plot: Plot, ratio: number | null = null): Promise<Snapshot | null> {
+  const canvases = plot.canvases();
+  if (!canvases.length) return null;
+  if (ratio) { setExportRatio(ratio); plot.rest?.(true); }
+  let frozen: HTMLCanvasElement[], transform: Transform, placed: ImagePlacement[], labels: ExportPointLabel[];
+  try {
+    // The first paint is synchronous: a plot that is already final is read in the same task.
+    if (plot.paint() === false && !await settleMore(plot)) return null;
+    if (active !== plot) return null;
+    // Each paint draws the live view, which may have moved while waiting: read the
+    // transform, images and labels synchronously with the pixels so they match.
+    transform = { ...plot.transform() };
+    placed = (plot.images?.() ?? []).map(im => ({ ...im, row: { ...im.row } }));
+    labels = (plot.labels?.() ?? []).map(label => ({ ...label, row: { ...label.row } }));
+    frozen = canvases.map(source => {
+      const copy = document.createElement("canvas");
+      copy.width = source.width; copy.height = source.height;
+      copy.getContext("2d")!.drawImage(source, 0, 0);
+      return copy;
+    });
+  } finally {
+    if (ratio) { setExportRatio(null); plot.rest?.(false); if (active === plot) plot.paint(); }
+  }
   const images = await pictures(placed);
-  compositePNG(frozen, images, transform, labels);
-  const missing = placed.length - images.length;
-  return missing ? `${missing} image${missing === 1 ? "" : "s"} could not be included in the PNG export.` : null;
+  return { canvas: compositePNG(frozen, images, transform, labels), missing: placed.length - images.length };
+}
+
+/** Capture a run of settled frames at one resolution (`size`), for an animation. `body` calls
+ *  `capture` once per frame; the on-screen plot is repainted at its normal size afterwards. */
+export async function captureSequence(size: ImageSize, body: (capture: () => Promise<HTMLCanvasElement | null>, info: { width: number; height: number; clamped: boolean }) => Promise<void>): Promise<void> {
+  const plot = active;
+  const css = plot?.transform();
+  const fit = css && sizeRatio(css, size);
+  if (!plot || !css || !fit) return;
+  setExportRatio(fit.ratio); plot.rest?.(true);
+  try {
+    await body(async () => (active === plot ? (await snapshot(plot))?.canvas ?? null : null),
+      { width: Math.round(css.width * fit.ratio), height: Math.round(css.height * fit.ratio), clamped: fit.clamped });
+  } finally { setExportRatio(null); plot.rest?.(false); if (active === plot) plot.paint(); }
+}
+
+/** The canvases already hold the frame; stack them in order, with image rows between the grid
+ *  and the graphs (or over the graphs, for foreground images). A `size` paints once at that
+ *  resolution and restores the view. */
+export async function exportPNG(size: ImageSize = {}): Promise<string | null> {
+  const plot = active;
+  if (!plot) return null;
+  const fit = sizeRatio(plot.transform(), size);
+  const shot = await snapshot(plot, fit?.ratio ?? null);
+  if (!shot) return null;
+  const blob = await new Promise<Blob | null>(resolve => shot.canvas.toBlob(resolve, "image/png"));
+  if (blob) download(blob, fileName("png"));
+  const notes = [];
+  if (shot.missing) notes.push(`${shot.missing} image${shot.missing === 1 ? "" : "s"} could not be included in the PNG export.`);
+  if (fit?.clamped) notes.push(`The size was reduced to ${shot.canvas.width} x ${shot.canvas.height} pixels, the most one export can hold.`);
+  return notes.join(" ") || null;
 }
 
 /** WebGL canvases are not preserved: paint and read back in one task. */
-function compositePNG(canvases: HTMLCanvasElement[], images: Awaited<ReturnType<typeof pictures>>, t: Transform, labels: ExportPointLabel[]) {
+function compositePNG(canvases: HTMLCanvasElement[], images: Awaited<ReturnType<typeof pictures>>, t: Transform, labels: ExportPointLabel[]): HTMLCanvasElement {
   const [grid, ...rest] = canvases;
   const out = document.createElement("canvas");
   out.width = grid.width;
@@ -94,7 +155,7 @@ function compositePNG(canvases: HTMLCanvasElement[], images: Awaited<ReturnType<
   place(false);
   rest.forEach((c, i) => { ctx.drawImage(c, 0, 0); if (i === 0) place(true); });
   drawLabels(ctx, labels, t);
-  out.toBlob((b) => b && download(b, fileName("png")), "image/png");
+  return out;
 }
 
 /** Persistent point labels are HTML overlays on screen; the PNG export draws the same text,

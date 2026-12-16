@@ -34,4 +34,34 @@ With `N=normaldist(0,1)`, the probability `P(a<X<b)` is `N.cdf(b)-N.cdf(a)`. Sha
 
 `ttest(L)` shows a one-sample t-test with its confidence interval. Add `.p` for just the p-value, and `.null(5)` to test against a mean of 5: `ttest(L).null(5).p`. Also available: `ztest`, `zproptest`, `chisqtest` and `chisqgof`, for example `chisqgof([30,20,25,25]).p`.
 
+### Comparing two groups
+
+Give `ttest` two lists and it runs Welch's two-sample t-test, which does not assume the groups share a variance: `ttest([1,2,3,4,5],[2,4,6,8,10])` has a p-value of about 0.108, with `.score` (the t statistic), `.dof` (Welch's degrees of freedom, 5.88 here), `.estimate` (the difference of the means, -3) and the interval `.lower` to `.upper` for that difference. `.null(d)` tests against a difference of `d` instead of 0.
+
+When you only have summaries, give the count, mean and standard deviation of each group: `ttest(25,5,2,30,6,3).p` is about 0.147. The same summary form with three numbers, `ttest(n,mean,sd)`, tests one group.
+
+`ztest` is the same test when the population standard deviations are known: `ztest(L,s)` for one list, `ztest(A,sa,B,sb)` for two, and `ztest(n,mean,s)` or `ztest(na,ma,sa,nb,mb,sb)` from summaries.
+
+### Proportions and counts
+
+`zproptest(45,100)` tests 45 successes in 100 trials against a proportion of 0.5; `.null(0.4)` tests against 0.4 instead. Four numbers compare two groups: `zproptest(45,100,60,100).p` is about 0.034, and its `.estimate` is the difference of the proportions, -0.15.
+
+`chisqtest` tests independence in a table of counts. Give it one list per column of the table: `chisqtest([10,30],[20,25])` is the 2 by 2 table with columns 10, 30 and 20, 25, so `.score` is 3.51, `.dof` is 1 and `.p` is 0.061. `chisqgof([30,20,25,25],[25,25,25,25])` checks observed counts against expected ones (leave the second list out for equal expected counts).
+
+### What a test gives back
+
+Every test returns one value; read it with a dot. `.p` is the two-sided p-value for the t, z and proportion tests (the chi-square tests use the upper tail, which is the only one that means anything), `.pleft` and `.pright` are the one-sided ones, `.score` is the test statistic, `.stderr` its standard error, `.estimate` what was measured, `.dof` the degrees of freedom and `.n` the number of observations. `.lower` and `.upper` are the 95% confidence interval, and `.conf(0.9)` gives the interval at another level as a list: `ttest([1,2,3,4,5]).conf(0.99)` is about `[-0.256, 6.256]`. A test on its own row shows all of it.
+
+Remember that `ttest(L)` on its own tests against a mean of 0, which is rarely the question; add `.null(m)` for the mean you mean.
+
+### Randomness, shuffling and spread
+
+`random(n)` is `n` uniform numbers, `random(L)` one item of `L` and `random(L,n)` a sample of `n` items drawn with replacement. `shuffle(L)` is `L` in a random order, and a distribution gives samples with `.random(n)`, as in `normaldist(0,1).random(100)`. The numbers are not repeatable: the same row evaluated again (after a reload, say) gives different ones. For data that must stay put, build it from a formula; the gallery's histogram, sampling and Monte Carlo examples use a short hash, `mod(sin(12.9898k)*43758.5453,1)`, as a fixed stand-in for `random()` and feed it to `inversecdf` to get a sample from any distribution.
+
+`mad(L)` is the mean absolute deviation, the average distance from the mean: `mad([2,4,4,7,9])` is 2.24, where `stdev` of the same list is 2.77.
+
+### Predicting from a fit
+
+A regression row such as `y_1 ~ m x_1+b` leaves `m` and `b` as variables, so a prediction is the model with a number put in: `m*6+b`. The fit's residuals are in `e_1`. Fitting is explained in [Tables & regression](../tables/).
+
 <Examples section="stats" />

@@ -216,6 +216,36 @@ impl Field {
         self.editor.speech()
     }
 
+    /// Where the caret is in the structure, for a screen reader (`in numerator, start of fraction`).
+    #[wasm_bindgen(js_name = caretSpeech)]
+    pub fn caret_speech(&self) -> String {
+        self.editor.caret_speech()
+    }
+
+    /// The caret and the selection's fixed end as text (`path@offset`, the anchor after a NUL,
+    /// empty without a selection), to put back with [`Field::restore_caret`].
+    #[wasm_bindgen(js_name = caretState)]
+    pub fn caret_state(&self) -> String {
+        let at = |c: &Cursor| format!("{}@{}", html::format_path(&c.path), c.offset);
+        format!("{}\0{}", at(&self.editor.cursor), self.editor.anchor.as_ref().map(at).unwrap_or_default())
+    }
+
+    /// Put the caret (and selection) back from [`Field::caret_state`]; false if it no longer fits.
+    #[wasm_bindgen(js_name = restoreCaret)]
+    pub fn restore_caret(&mut self, state: &str) -> bool {
+        let parse = |text: &str| {
+            let (path, offset) = text.rsplit_once('@')?;
+            Some(Cursor { path: parse_path(path)?, offset: offset.parse().ok()? })
+        };
+        let Some((cursor, anchor)) = state.split_once('\0') else { return false };
+        let Some(cursor) = parse(cursor) else { return false };
+        if anchor.is_empty() {
+            return self.editor.set_cursor(cursor);
+        }
+        let Some(anchor) = parse(anchor) else { return false };
+        self.editor.set_cursor(anchor) && self.editor.extend_to(cursor)
+    }
+
     pub fn html(&self, show_caret: bool) -> String {
         html::render(&self.editor, show_caret)
     }

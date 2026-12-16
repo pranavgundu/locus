@@ -7,6 +7,8 @@ import { isIdentifier } from "../../engine/document";
 import { nextTableColumn, pasteTable } from "../../lib/table";
 import { css } from "../../graph/colors";
 import { expression, type TableRow } from "../../state/model";
+import { exportBlob } from "../../graph/exporter";
+import { tableToCsv, tableToTsv } from "../../io/csv";
 
 /** Past this many rows only the ones in view (plus a margin) are mounted; each cell is a math field,
  *  and 10,000 rows of them took ten seconds and 278,000 DOM nodes to open. */
@@ -163,6 +165,10 @@ export function TableBody({ row }: { row: TableRow }) {
           <button aria-label="Add regression" title={`Adds ${fitColumn.latex} ~ below the table; type the model after it`}
             className="rounded px-1 hover:bg-hover hover:text-text" onClick={addRegression}>Add regression</button>
         )}
+        <button aria-label="Copy table as TSV" title="Copy the table as tab-separated text, for a spreadsheet"
+          className="rounded px-1 hover:bg-hover hover:text-text" onClick={() => { void navigator.clipboard.writeText(tableToTsv(row)).catch(() => {}); }}>Copy</button>
+        <button aria-label="Download table as CSV" title="Download the table as a CSV file"
+          className="rounded px-1 hover:bg-hover hover:text-text" onClick={() => exportBlob(new Blob([tableToCsv(row)], { type: "text/csv" }), "csv")}>CSV</button>
         <Check checked={!!row.drag} onChange={(drag) => useGraph.getState().updateRow(row.id, { drag })}>Drag points</Check>
         <Check checked={!row.hidden} onChange={(shown) => useGraph.getState().updateRow(row.id, { hidden: !shown })}>Plot table</Check>
       </div>

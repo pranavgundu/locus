@@ -80,6 +80,18 @@ try {
   await button(portrait, 'Redo').tap();
   await waitForLatex('y=x^{2}');
 
+  // The system keyboard switch lets the OS keyboard (and input methods) come up beside the keypad.
+  const inputMode = () => portrait.locator('textarea:focus').getAttribute('inputmode');
+  await portrait.locator('.math-field').last().tap();
+  await button(keypad, 'System keyboard').tap();
+  await eventually(async () => assert.equal(await inputMode(), ''));
+  await portrait.locator('.math-field').first().tap();
+  await eventually(async () => assert.equal(await inputMode(), ''));
+  await button(keypad, 'System keyboard').tap();
+  await eventually(async () => assert.equal(await inputMode(), 'none'));
+  await portrait.locator('.math-field').last().tap();
+  await eventually(async () => assert.equal(await inputMode(), 'none'));
+
   await button(keypad, 'New expression').tap();
   await button(keypad, 'Functions').tap();
   await button(keypad, 'sin').tap();
@@ -141,6 +153,8 @@ try {
   const afterPinch = await graphState(portrait, 'view');
   assert.ok(afterPinch.xMax - afterPinch.xMin < beforePinch.xMax - beforePinch.xMin);
   await portrait.getByRole('radio', { name: '3D', exact: true }).tap();
+  // The 3D renderer is a lazily loaded chunk (src/graph/Lazy.tsx): its canvas can arrive after the mode switch.
+  await portrait.waitForSelector('[data-plot] canvas');
   const camera = await graphState(portrait, 'camera');
   await drag(cdp, [{ x: 80, y }], [{ x: 135, y: y + 20 }]);
   assert.notDeepEqual(await graphState(portrait, 'camera'), camera);

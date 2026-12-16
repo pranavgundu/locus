@@ -93,3 +93,10 @@ msqrt > .mf-radicand, mroot > .mf-radicand { padding-top: 0.1em; }
 /* The renderer marks selected nodes (`mf-sel`); the view paints one band behind them
  * (`mf-selection`, see paintSelection in index.ts), so it is the same height throughout. */
 .mf-selection { position: absolute; z-index: -1; pointer-events: none; background: var(--selection, rgb(120 150 255 / 0.35)); }
+
+/* A word that just fired as a structure in the middle of a longer word (`xint`): marked until
+ * the next key, while Backspace would still turn it back into letters. */
+.mf-conv { background: var(--converted, rgb(255 190 60 / 0.35)); border-radius: 0.12em; box-shadow: 0 0.08em 0 var(--converted-line, rgb(230 150 20 / 0.9)); }
+
+/* An input method's text while it is being composed, drawn at the caret. */
+.mf-composition { position: absolute; z-index: 1; padding: 0 1px; white-space: pre; background: var(--paper, Canvas); text-decoration: underline dotted; text-underline-offset: 0.15em; pointer-events: none; }

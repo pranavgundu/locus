@@ -2,6 +2,7 @@
 //! keeps the most recently prepared scene so camera moves only resample it.
 
 use std::collections::{HashMap, VecDeque};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -227,18 +228,81 @@ fn run(
     }
 }
 
+/// Graph files the OS asked the app to open (file association, "Open with", drag onto the icon)
+/// that the page has not collected yet. See `take_opened_graphs`.
+#[derive(Default)]
+struct OpenedGraphs(Mutex<Vec<PathBuf>>);
+
+/// Largest graph file read; matches MAX_BYTES in src/io/files.ts.
+const MAX_GRAPH_BYTES: u64 = 32 * 1024 * 1024;
+
+/// The `.locus.json` files among `args` (the command line on Windows and Linux, where the OS
+/// starts the app with the path as an argument).
+fn graph_paths(args: impl IntoIterator<Item = String>) -> Vec<PathBuf> {
+    args.into_iter()
+        .filter(|arg| arg.to_ascii_lowercase().ends_with(".locus.json"))
+        .map(PathBuf::from)
+        .collect()
+}
+
+/// The text of the graph files opened from outside the app, once. The page parses them with the
+/// same reader as File > Open; an unreadable or oversized file is an error string, not a panic.
+#[tauri::command]
+fn take_opened_graphs(state: tauri::State<'_, OpenedGraphs>) -> Vec<Result<String, String>> {
+    let paths = std::mem::take(&mut *state.0.lock().unwrap_or_else(|e| e.into_inner()));
+    paths.iter().map(|path| read_graph(path)).collect()
+}
+
+fn read_graph(path: &Path) -> Result<String, String> {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let meta = std::fs::metadata(path).map_err(|e| format!("{name}: {e}"))?;
+    if meta.len() > MAX_GRAPH_BYTES {
+        return Err(format!("{name}: too large to be a graph"));
+    }
+    std::fs::read_to_string(path).map_err(|e| format!("{name}: {e}"))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run_app() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .manage(EngineState::default())
-        .invoke_handler(tauri::generate_handler![engine, cancel_engine])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .manage(OpenedGraphs(Mutex::new(graph_paths(std::env::args().skip(1)))))
+        .invoke_handler(tauri::generate_handler![engine, cancel_engine, take_opened_graphs])
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application");
+    app.run(|handle, event| {
+        // macOS delivers opened files as an event (also while the app is already running); the
+        // page is told to collect them. UNTESTED: needs a bundled macOS app with the association.
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        if let tauri::RunEvent::Opened { urls } = &event {
+            use tauri::{Emitter, Manager};
+            let paths: Vec<PathBuf> = urls.iter().filter_map(|u| u.to_file_path().ok()).collect();
+            let paths = graph_paths(paths.iter().map(|p| p.to_string_lossy().into_owned()));
+            if !paths.is_empty() {
+                let state = handle.state::<OpenedGraphs>();
+                state.0.lock().unwrap_or_else(|e| e.into_inner()).extend(paths);
+                let _ = handle.emit("locus://opened", ());
+            }
+        }
+        let _ = (handle, event);
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_graph_files_are_taken_from_arguments() {
+        let args = ["a.locus.json", "B.LOCUS.JSON", "notes.json", "--flag", "c.txt"].map(String::from);
+        let paths = graph_paths(args);
+        assert_eq!(paths, vec![PathBuf::from("a.locus.json"), PathBuf::from("B.LOCUS.JSON")]);
+    }
+
+    #[test]
+    fn missing_graph_file_is_an_error_not_a_panic() {
+        assert!(read_graph(Path::new("/nonexistent/none.locus.json")).is_err());
+    }
 
     #[test]
     fn cancellation_is_observed_before_and_after_request_registration() {

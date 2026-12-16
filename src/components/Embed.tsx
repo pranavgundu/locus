@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ExpressionList } from "./expressions/List";
 import { TooltipProvider } from "./ui";
 import { Plot2D } from "../graph/Plane";
-import { Plot3D } from "../graph/Space";
+import { LazyPlot3D } from "../graph/Lazy";
 import { startSceneSync, useScene } from "../engine/scene";
 import { useGraph } from "../state/store";
 import { subscribeNotice } from "../lib/notice";
@@ -38,7 +38,7 @@ export function Embed({ options }: { options: EmbedMode }) {
       <div className="grid h-full" data-embed style={{ gridTemplateColumns: withList ? "minmax(220px, 38%) minmax(0, 1fr)" : "minmax(0, 1fr)" }}>
         {withList && <aside aria-label="Expressions" style={{ gridArea: "auto" }} className="min-h-0 min-w-0 overflow-hidden border-r border-rule bg-paper"><ExpressionList /></aside>}
         <main data-plot style={{ gridArea: "auto" }} className="relative min-h-0 min-w-0">
-          {mode === "2d" ? <Plot2D /> : <Plot3D />}
+          {mode === "2d" ? <Plot2D /> : <LazyPlot3D />}
           {(notice || failure) && <div role="alert" className="absolute left-2 top-2 z-10 max-w-[80%] rounded border border-rule bg-chrome px-3 py-1.5 text-[13px] italic text-accent">{notice ?? `The calculation engine stopped: ${failure}`}</div>}
           <a href={shareBase()} onClick={(e) => { void open(e); }} target="_blank" rel="noopener"
             className="absolute bottom-2 right-2 z-10 rounded border border-rule bg-chrome px-2 py-0.5 text-[12px] italic text-muted no-underline shadow-[0_1px_3px_rgb(0_0_0/0.08)] hover:bg-hover hover:text-text">

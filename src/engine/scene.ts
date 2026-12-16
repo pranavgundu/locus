@@ -112,6 +112,11 @@ export function cpuOnlyGraphIds(styles: Map<string, { lineStyle?: string; colorF
   return [...styles].filter(([, style]) => style.lineStyle !== "solid" || !!style.colorField).map(([id]) => id);
 }
 
+/** Graphs whose boundary lines are hidden: their fill needs no stroke, so the engine may take a strict relation or a jump field to the GPU. */
+export function hiddenLineGraphIds(styles: Map<string, { hideLines?: boolean }>) {
+  return [...styles].filter(([, style]) => !!style.hideLines).map(([id]) => id);
+}
+
 export type KeyPointQuery = { kind: "root" | "minimum" | "maximum" | "leftmost" | "rightmost" | "y_intercept" | "intersection" | "trace"; graph: string; other?: string; x: number; y?: number; window: number; window_y?: number };
 
 /** Restore the document plan used to confirm sampled key-point candidates.
@@ -276,7 +281,7 @@ async function run() {
       implicit_surface_resolution: preview ? Math.max(8, Math.round(full.implicit_surface_resolution * Math.cbrt(PREVIEW_DENSITY)))
         : settledPass ? full.implicit_surface_resolution : Math.max(8, Math.round(full.implicit_surface_resolution * lod.volume)),
       // The shader flag follows availability; graphs whose own style needs CPU geometry opt out individually.
-      prefer_implicit_shader: shadersAvailable, cpu_implicit_ids: cpuOnlyGraphIds(doc.styles),
+      prefer_implicit_shader: shadersAvailable, cpu_implicit_ids: cpuOnlyGraphIds(doc.styles), hidden_line_ids: hiddenLineGraphIds(doc.styles),
       // Log axes: the view and the geometry are in log₁₀ along them (graph/axes.ts).
       log_x: mode === "2d" && !!settings.xLog, log_y: mode === "2d" && !!settings.yLog };
     if (preview) {
@@ -293,7 +298,7 @@ async function run() {
       };
       finalPass = setTimeout(settle, parameterStillMs);
     }
-    const key = documentKey + "\n" + JSON.stringify([bounds, mode, density.samples, density.prefer_implicit_shader, density.cpu_implicit_ids, density.log_x, density.log_y,
+    const key = documentKey + "\n" + JSON.stringify([bounds, mode, density.samples, density.prefer_implicit_shader, density.cpu_implicit_ids, density.hidden_line_ids, density.log_x, density.log_y,
       [density.implicit_surface_resolution, Math.round(lod.grid * 1000)],
       typeof window === "undefined" ? [1600, 1000, 1] : [window.innerWidth, window.innerHeight, window.devicePixelRatio || 1]]);
     // One interim frame from world-aligned tiles: only missing tiles are sampled, then the whole is composed.
@@ -436,6 +441,12 @@ function clearSamplingTimers() {
   clearTimeout(settleTimer); clearTimeout(maximumTimer);
   settleTimer = maximumTimer = undefined;
 }
+/** An animation export wants every frame at full density, not the preview a moving slider gets. */
+let exactFrames = false;
+export const setExactFrames = (on: boolean) => { exactFrames = on; };
+/** True when no sample is running or queued: what the scene shows is final (refinement aside, which `busy` covers). */
+export const sceneIdle = () => !running && !dirty && !frame && !settleTimer && !finalPass && !useScene.getState().busy;
+
 /** Transform every frame, sample periodically THROUGHOUT a gesture, then once
  * at rest. Do not kill an in-flight worker on every wheel tick, or wait for an
  * arbitrarily long gesture to end before extending the visible curve. */
@@ -486,7 +497,7 @@ export function startSceneSync() {
       // the in-flight sample, then skip straight to the newest slider values;
       // cancelling every frame would prevent any animation result appearing.
       // Only parameter motion is previewed; any other edit gets full quality at once.
-      parameterMotion = parameterChanged;
+      parameterMotion = parameterChanged && !exactFrames;
       if (parameterChanged) {
         const now = performance.now();
         parameterStillMs = Math.min(PARAMETER_STILL_MAX_MS, Math.max(PARAMETER_STILL_MIN_MS, 3 * (now - parameterChangedAt)));
