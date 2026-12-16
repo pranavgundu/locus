@@ -31,6 +31,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "help", group: "General", label: "Show keyboard shortcuts", ...both("Mod+/"), whileTyping: true },
   { id: "undo", group: "General", label: "Undo", ...both("Mod+Z"), whileTyping: true, extra: ["Ctrl+Z"] },
   { id: "redo", group: "General", label: "Redo", mac: ["Mod+Shift+Z"], other: ["Ctrl+Y", "Ctrl+Shift+Z"], whileTyping: true, extra: ["Cmd+Y", "Ctrl+Y", "Ctrl+Shift+Z"] },
+  { id: "palette", group: "General", label: "Find a function", ...both("Mod+K"), whileTyping: true },
   { id: "save", group: "General", label: "Save graph", ...both("Mod+S"), whileTyping: true },
   { id: "open", group: "General", label: "Open graph", ...both("Mod+O"), whileTyping: true },
   { id: "export", group: "General", label: "Export image", ...both("Mod+Shift+E"), whileTyping: true },
@@ -83,7 +84,7 @@ export const SHORTCUTS: Shortcut[] = [
 
 /** Shortcuts the app-wide handler acts on; the rest are listed for help only. */
 export const HANDLED = new Set([
-  "help", "undo", "redo", "save", "open", "export", "clear", "settings", "guide", "keypad", "mode", "angle", "theme",
+  "help", "palette", "undo", "redo", "save", "open", "export", "clear", "settings", "guide", "keypad", "mode", "angle", "theme",
   "list", "add-expression", "add-note", "add-folder", "add-table", "add-image", "duplicate", "delete", "hide", "style",
   "move-up", "move-down", "collapse-all", "expand-all", "select-all", "remove-selected", "deselect",
   "zoom-in", "zoom-out", "zoom-home", "zoom-fit", "focus-graph",

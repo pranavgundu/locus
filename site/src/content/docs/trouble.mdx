@@ -4,7 +4,8 @@ description: Common surprises and what to do about them.
 ---
 import Examples from '../../components/Examples.astro';
 
-- **A row number turns into “!”:** the row has an error, explained in red underneath. Unclosed brackets and misspelled function names are the usual causes.
+- **A row number turns into “!”:** the row has an error, explained in red underneath. Unclosed brackets and misspelled function names are the usual causes. A name that looks like a typo gets a “Did you mean …?” under the row, and the row's error links back to this page.
+- **“Still drawing…” appears:** a graph is taking more than a second and a half. Zoom in, hide the heaviest row, or press **Stop** to keep the last finished picture.
 - **“add slider” appears:** the row uses a letter with no value yet. Click the letter to create a slider, or define it yourself.
 - **A function I defined isn't drawn:** definitions of functions of anything other than x, such as `R(theta)=…`, are defined but not drawn. Plot them in their own row, or use `polar(R(theta))=…` for a polar curve.
 - **A parametric curve is only partly drawn:** its parameter starts at 0 ≤ t ≤ 1. Widen the bounds in the field inside the row.

@@ -139,3 +139,12 @@ fn differential_equation_and_complex_image_requests() {
         "{response}"
     );
 }
+
+#[test]
+fn catalog_lists_functions_with_signatures() {
+    let out = execute_json(r#"{"operation":"catalog"}"#).unwrap();
+    let list: Vec<serde_json::Value> = serde_json::from_str(&out).unwrap();
+    let sin = list.iter().find(|f| f["name"] == "sin").unwrap();
+    assert_eq!(sin["signature"], "sin(x)");
+    assert!(list.len() > 150);
+}

@@ -28,6 +28,7 @@ mod methods;
 mod normalize;
 mod parser;
 mod recursion;
+mod signatures;
 #[cfg(test)]
 mod tests;
 mod values;
@@ -43,6 +44,7 @@ use builtins::{builtin, draws_random_numbers, factorial, reduce_borrowed_list};
 #[cfg(test)]
 use catalog::BUILTIN_NAMES;
 pub use catalog::is_builtin_function;
+pub use signatures::{FunctionInfo, function_catalog};
 pub(crate) use catalog::is_reserved_call;
 use collections::{compare_lists, eval_for, eval_list_piecewise, nested_matrix};
 pub use context::{AngleMode, Context, FunctionDef, RandomMode, SharedMap, Variables};

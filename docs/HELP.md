@@ -22,6 +22,8 @@ The Rust session model supports serialization, undo/redo, and slider state. The 
 
 The expression editor is `crates/mathfield`. Fractions, roots, scripts, Greek symbols, spaces, upright operator names, selection, clipboard, and editing history belong to that editor. It emits calculator LaTeX, which scene requests accept with `latex: true`. Typing shortcuts (`sqrt`, `pi`, `sum`, `int`, digits after a letter becoming a subscript) are listed in the user guide and defined in `src/lib/words.ts`.
 
+The function palette (Cmd/Ctrl+K), the suggestions under the editor and the signature hint read the engine's function list: the `catalog` operation returns `{name, signature, description}` for every callable name, from `crates/core/src/expression/signatures.rs`. A Rust test fails when a builtin has no entry there or an entry names nothing. Misspelled names in a row get a did-you-mean from `src/lib/suggest.ts` and `src/lib/explain.ts`; a graph that takes over 1.5 s shows a Stop notice (`src/engine/slow.ts`).
+
 ## Actions and clickable points
 
 A row containing `->` (`\to` in calculator LaTeX) is an action, for example `a->a+1`; several assignments are comma-separated and assigning a variable twice in one action is an error. Writing it as a definition names it: `I=a->a+2`. Running an action (the row's Run button, or a click) evaluates every right side against the current values, then writes each result back into the defining row as one undo step. The frontend lives in `src/engine/actions.ts` and the engine in `crates/core/src/action.rs`; named action rows are passed to the engine as `definitions`, so actions can call each other by name.
