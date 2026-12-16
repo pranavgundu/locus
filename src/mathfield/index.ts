@@ -43,6 +43,8 @@ type Handlers = {
   moveOutOf?: (dir: Direction, field: MathField) => void;
   /** Backspace or Delete had nothing left to delete in that direction. */
   deleteOutOf?: (dir: Direction, field: MathField) => void;
+  /** The caret or selection moved without the document changing (keys, a click or a tap). */
+  moved?: (field: MathField) => void;
 };
 
 export type Config = {
@@ -71,6 +73,8 @@ const WORD_KEYS: Record<string, string> = {
 const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 let nextId = 1;
+/** A touch that moves less than this many pixels is a tap, not a scroll. */
+const TAP_SLOP = 8;
 
 export class MathField {
   readonly id = nextId++;
@@ -80,7 +84,10 @@ export class MathField {
   private config: Config;
   private focused = false;
   private dragging = false;
+  /** A touch that has not yet moved far enough to be a scroll. */
+  private tap: { id: number; x: number; y: number; target: EventTarget | null } | null = null;
   private composing = false;
+  private preview = "";
   private readonly cleanup: (() => void)[] = [];
 
   constructor(readonly host: HTMLElement, config: Config = {}) {
@@ -175,6 +182,24 @@ export class MathField {
     return this.field.speech();
   }
 
+  /** Where the caret is in the structure, for a screen reader to say when it moves:
+   *  `in numerator, start of fraction`, `in denominator, end of fraction`, `start of expression`. */
+  describeCaret() {
+    return this.field.caretSpeech();
+  }
+
+  /** The caret and selection as text, to hand back to `restoreCaret` (undo keeps them). */
+  caretState() {
+    return this.field.caretState();
+  }
+
+  /** Put the caret and selection back; false if the document no longer has that place. */
+  restoreCaret(state: string) {
+    const ok = this.field.restoreCaret(state);
+    this.render();
+    return ok;
+  }
+
   // ---- keys and the caret ----
 
   /** Perform a key by name: `Left`, `Right`, `Up`, `Down`, `Backspace`, `Delete`, `Home`, `End`, `Tab`. */
@@ -183,6 +208,7 @@ export class MathField {
     if (key === "Tab") {
       if (!this.field.nextBlank() && !this.field.exitSlot()) this.config.handlers?.moveOutOf?.("right", this);
       this.render();
+      this.config.handlers?.moved?.(this);
       return this;
     }
     const before = this.field.latex();
@@ -203,6 +229,7 @@ export class MathField {
     }
     this.render();
     if (this.field.latex() !== before) handlers?.edit?.(this);
+    else handlers?.moved?.(this);
   }
 
   moveToLeftEnd() {
@@ -324,6 +351,39 @@ export class MathField {
     caret.className = "mf-caret";
     caret.style.cssText = `left:${x - origin.left}px;top:${top - origin.top}px;height:${bottom - top}px`;
     this.content.append(caret);
+    this.caretAt = { x: x - origin.left, top: top - origin.top, height: bottom - top };
+    this.scrollToCaret(x);
+    this.paintComposition();
+  }
+
+  /** Where the caret is, in `content` coordinates, for the composition preview. */
+  private caretAt: { x: number; top: number; height: number } | null = null;
+
+  /** The text of an input method's composition, drawn at the caret until it is committed. The
+   *  hidden text box follows the caret too, so the system's candidate window opens beside it. */
+  private paintComposition() {
+    this.content.querySelector(".mf-composition")?.remove();
+    const at = this.caretAt;
+    if (!at) return;
+    this.input.style.left = `${this.content.offsetLeft + at.x}px`;
+    this.input.style.top = `${this.content.offsetTop + at.top}px`;
+    if (!this.preview) return;
+    const span = document.createElement("span");
+    span.className = "mf-composition";
+    span.textContent = this.preview;
+    span.style.cssText = `left:${at.x}px;top:${at.top}px;min-height:${at.height}px`;
+    this.content.append(span);
+  }
+
+  /** A long expression scrolls inside its field (the field never wraps); keep the caret in view
+   *  after typing at the end of a row, a keypad insert or an arrow key. The page is not scrolled. */
+  private scrollToCaret(x: number) {
+    const host = this.host;
+    if (host.scrollWidth <= host.clientWidth) return;
+    const box = host.getBoundingClientRect();
+    const margin = Math.min(24, box.width / 4);
+    if (x > box.right - margin) host.scrollLeft += x - (box.right - margin);
+    else if (x < box.left + margin) host.scrollLeft -= box.left + margin - x;
   }
 
   private changed() {
@@ -352,8 +412,15 @@ export class MathField {
       this.render();
     });
     this.on(input, "compositionstart", () => { this.composing = true; });
+    // The text being composed is not in the document yet; show it at the caret meanwhile.
+    this.on(input, "compositionupdate", (e) => {
+      this.preview = e.data ?? "";
+      this.paintComposition();
+    });
     this.on(input, "compositionend", () => {
       this.composing = false;
+      this.preview = "";
+      this.paintComposition();
       this.flushInput();
     });
     this.on(input, "input", () => {
@@ -381,12 +448,23 @@ export class MathField {
     };
     this.on(input, "copy", (e) => copy(e, false));
     this.on(input, "cut", (e) => copy(e, true));
-    this.on(host, "mousedown", (e) => this.mouseDown(e));
-    const move = (e: MouseEvent) => this.mouseMove(e);
-    const up = () => { this.dragging = false; };
-    document.addEventListener("mousemove", move);
-    document.addEventListener("mouseup", up);
-    this.cleanup.push(() => { document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up); });
+    // Pointer events cover mouse, pen and touch. A mouse or pen presses to place the caret and
+    // drags to select. A touch might be a scroll of a long row, so it places the caret on release,
+    // and only if it did not move. The press's own default (text selection, moving focus) is
+    // cancelled on `mousedown`, which still fires for the page's own listeners.
+    this.on(host, "pointerdown", (e) => this.pointerDown(e));
+    this.on(host, "mousedown", (e) => { if (e.button === 0) e.preventDefault(); });
+    const move = (e: PointerEvent) => this.pointerMove(e);
+    const up = (e: PointerEvent) => this.pointerUp(e);
+    const cancel = () => { this.dragging = false; this.tap = null; };
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", cancel);
+    this.cleanup.push(() => {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", cancel);
+    });
   }
 
   private flushInput() {
@@ -414,6 +492,7 @@ export class MathField {
       if (e.shiftKey ? field.previousBlank() : field.nextBlank() || field.exitSlot()) {
         e.preventDefault();
         this.render();
+        this.config.handlers?.moved?.(this);
       }
       return;
     }
@@ -452,21 +531,40 @@ export class MathField {
     return { path: row.getAttribute("data-path") ?? "", offset };
   }
 
-  private mouseDown(e: MouseEvent) {
-    if (e.button !== 0) return;
-    e.preventDefault();
+  private placeCaret(e: { clientX: number; clientY: number; target: EventTarget | null; shiftKey: boolean }) {
     const at = this.position(e.clientX, e.clientY, e.target);
     if (at) this.field.setCursor(at.path, at.offset, e.shiftKey);
     else if (!e.shiftKey) this.field.moveToEnd();
-    this.dragging = true;
     this.focus();
     this.render();
+    this.config.handlers?.moved?.(this);
   }
 
-  private mouseMove(e: MouseEvent) {
-    if (!this.dragging) return;
+  private pointerDown(e: PointerEvent) {
+    if (e.pointerType === "touch") {
+      this.tap = { id: e.pointerId, x: e.clientX, y: e.clientY, target: e.target };
+      return;
+    }
+    if (e.button !== 0) return;
+    this.dragging = true;
+    this.placeCaret(e);
+  }
+
+  private pointerMove(e: PointerEvent) {
+    if (this.tap && e.pointerId === this.tap.id && Math.hypot(e.clientX - this.tap.x, e.clientY - this.tap.y) > TAP_SLOP) this.tap = null;
+    if (!this.dragging || e.pointerType === "touch") return;
     const at = this.position(e.clientX, e.clientY, e.target);
-    if (at && this.field.setCursor(at.path, at.offset, true)) this.render();
+    if (at && this.field.setCursor(at.path, at.offset, true)) {
+      this.render();
+      this.config.handlers?.moved?.(this);
+    }
+  }
+
+  private pointerUp(e: PointerEvent) {
+    this.dragging = false;
+    const tap = this.tap;
+    this.tap = null;
+    if (tap && e.pointerId === tap.id) this.placeCaret({ clientX: e.clientX, clientY: e.clientY, target: tap.target, shiftKey: false });
   }
 }
 

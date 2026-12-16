@@ -9,6 +9,23 @@ const touch = window.matchMedia("(any-pointer: coarse)");
 const isMobileLayout = () => layout.matches;
 export const usesTouchKeypad = () => isMobileLayout() && touch.matches;
 
+/** The touch keypad keeps the system keyboard away (`inputMode="none"`), which also shuts out
+ *  input methods and non-Latin layouts. This switch lets the keyboard come up beside the keypad. */
+const SYSTEM_KEYBOARD = "locus-system-keyboard";
+let systemKeyboard = false;
+try { systemKeyboard = localStorage.getItem(SYSTEM_KEYBOARD) === "1"; } catch { /* storage may be blocked */ }
+const keyboardListeners = new Set<() => void>();
+export const setSystemKeyboard = (on: boolean) => {
+  systemKeyboard = on;
+  try { localStorage.setItem(SYSTEM_KEYBOARD, on ? "1" : "0"); } catch { /* ignore */ }
+  keyboardListeners.forEach((fn) => fn());
+};
+export function useSystemKeyboard() {
+  return useSyncExternalStore((fn) => { keyboardListeners.add(fn); return () => { keyboardListeners.delete(fn); }; }, () => systemKeyboard);
+}
+/** The `inputMode` for an editor's text box: none on the touch keypad unless the system keyboard is on. */
+export const touchInputMode = () => (usesTouchKeypad() && !systemKeyboard ? "none" : "");
+
 export function useMobileLayout() {
   return useSyncExternalStore(subscribe, isMobileLayout);
 }
