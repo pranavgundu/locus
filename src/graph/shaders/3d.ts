@@ -18,9 +18,8 @@ void main() {
   if (any(greaterThan(abs(v_p), vec3(u_half * 1.0001)))) discard;
   vec3 n = normalize(v_n);
   float l = abs(dot(n, u_light));
-  // Ink on paper: on light paper shadowed faces are denser ink and lit faces let the
-  // paper through; on dark paper light reveals the ink and shadow falls to paper.
-  // A negative red channel marks a vertex the color field left unpainted.
+  // Ink on paper: on light paper shadowed faces are denser ink and lit faces let the paper through; on dark
+  // paper light reveals the ink and shadow falls to paper.
   vec3 base = v_col.r >= 0.0 ? v_col : u_color.rgb;
   float paperLuma = dot(u_paper, vec3(0.299, 0.587, 0.114));
   float dark = 1.0 - smoothstep(0.35, 0.65, paperLuma);
@@ -50,12 +49,8 @@ uniform float u_half, u_width, u_clip;
 out vec2 v_q;
 out vec3 v_c;
 void main() {
-  // Clip to the cube BEFORE perspective division: old geometry stays on screen
-  // while zooming, and off-box tails could otherwise cross the camera and explode.
-  // The slabs are widened by a hair and near-parallel components count as
-  // parallel; with exact bounds, float rounding on drivers that turn a / h
-  // into a * (1 / h) collapsed lines lying ON a face (the box, the floor grid)
-  // to single points. Guides already lie in the cube and skip clipping.
+  // Clip to the cube BEFORE perspective division: old geometry stays on screen while zooming, and off-box
+  // tails could otherwise cross the camera and explode.
   vec3 aa = a / u_half, bb = b / u_half, delta = bb - aa;
   float lo = 0.0, hi = 1.0;
   bool valid = true;

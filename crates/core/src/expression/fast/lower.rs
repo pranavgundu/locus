@@ -26,9 +26,7 @@ pub(super) struct Lowering<'a> {
     pub(super) tables: std::collections::HashMap<String, (std::sync::Arc<[f64]>, Bound)>,
     pub(super) table_items: usize,
     pub(super) overrides: Scope,
-    /// Names bound by frames outside the current scope: an inlined function body
-    /// is lowered in a fresh scope, but the interpreter still evaluates it with
-    /// the caller's locals visible, so constant folding must treat them as varying.
+    /// Names bound by frames outside the current scope: an inlined function body is lowered in a fresh scope.
     pub(super) outer: Vec<String>,
 }
 
@@ -70,11 +68,8 @@ impl Lowering<'_> {
         Some(folded)
     }
 
-    /// Evaluate a subexpression that cannot be lowered but cannot vary between
-    /// samples either (`total(L)`, `normaldist(0,1).pdf(2)`, `gamma(3)`) once
-    /// with the interpreter, and use its value as a constant. Only finite real
-    /// numbers and booleans fold; anything else keeps the whole expression on
-    /// the interpreter, as before.
+    /// Evaluate a subexpression that cannot be lowered but cannot vary between samples either (`total(L)`,
+    /// `normaldist(0,1).pdf(2)`, `gamma(3)`) once with the interpreter, and use its value as a constant.
     fn fold(&mut self, e: &Expr, scope: &Scope) -> Option<(Node, Kind)> {
         if !self.invariant(e, scope) {
             return None;
@@ -92,10 +87,8 @@ impl Lowering<'_> {
         }
     }
 
-    /// Whether `e` reads nothing that can change between samples: no input,
-    /// local, override or plot coordinate, directly or through the bodies of
-    /// the functions it calls, and no random draw (whose seed depends on the
-    /// call site within the whole expression).
+    /// Whether `e` reads nothing that can change between samples: no input, local, override or plot
+    /// coordinate, directly or through the bodies of the functions it calls.
     fn invariant(&self, e: &Expr, scope: &Scope) -> bool {
         use std::collections::HashSet;
         let mut names = HashSet::new();
@@ -217,9 +210,8 @@ impl Lowering<'_> {
                 (Node::Let(bindings, Box::new(body)), kind)
             }
             Expr::Call(name, args) => self.call(name, args, scope)?,
-            // `N.pdf(x)` where `N` is the same distribution for every sample: capture
-            // it once and call the interpreter's method on each value (`pdf` and
-            // `cdf` draw no random numbers, so the call site's seed never matters).
+            // `N.pdf(x)` where `N` is the same distribution for every sample: capture it once and call the
+            // interpreter's method on each value (`pdf` and `cdf` draw no random numbers.
             Expr::MethodCall(base, method, args)
                 if matches!(method.as_str(), "pdf" | "cdf")
                     && args.len() == 1
@@ -346,9 +338,8 @@ impl Lowering<'_> {
         if let Some(slot) = self.inputs.iter().position(|n| n == name) {
             return Some((Node::Slot(slot), Kind::Num));
         }
-        // Samplers write their own parameters (x, y, t, …) into the context as they go, so a
-        // plot name found there may be a leftover rather than a value. A user definition (a
-        // slider `t=1.2`) is a real constant, and an animated surface depends on reading it.
+        // Samplers write their own parameters (x, y, t, …) into the context as they go, so a plot name found
+        // there may be a leftover rather than a value.
         if PLOT_NAMES.contains(&name) && !self.context.definitions.contains_key(name) {
             return None;
         }
@@ -494,9 +485,8 @@ impl Lowering<'_> {
                 if a.fract() != 0.0 || b.fract() != 0.0 || a.abs() > 1e9 || b.abs() > 1e9 {
                     return None;
                 }
-                // The body must be a scalar in the bound name: no range of its own (a
-                // range there would make each element a list), and the name must not
-                // be a function or already be the lane.
+                // The body must be a scalar in the bound name: no range of its own (a range there would make
+                // each element a list), and the name must not be a function or already be the lane.
                 if name == LANE || self.context.functions.contains_key(name) {
                     return None;
                 }
@@ -600,11 +590,8 @@ impl Lowering<'_> {
         (kind == Kind::Num).then(|| (Node::Let(bindings, Box::new(body)), kind))
     }
 
-    /// `name(args)` where `name` is tail-recursive: a piecewise whose every call to itself is the
-    /// whole value of a branch (`g(n,a)={n=0:a, g(n-1,2a)}`). It runs as a loop over its parameters,
-    /// at most `MAX_ITERATIONS` passes, with no stack to run out of. Anything else that calls
-    /// itself (`fib(n-1)+fib(n-2)`, a call inside a condition, an argument or a list) is left to the
-    /// interpreter, which memoizes and bounds it.
+    /// `name(args)` where `name` is tail-recursive: a piecewise whose every call to itself is the whole value
+    /// of a branch (`g(n,a)={n=0:a, g(n-1,2a)}`).
     fn iterate_call(
         &mut self,
         name: &str,
@@ -939,11 +926,8 @@ impl Lowering<'_> {
     }
 }
 
-/// Rewrite `e` with its whole-number range `[a...b]` replaced by the variable
-/// `lane`, provided every other part acts on list elements one at a time: the
-/// arithmetic operators and the scalar functions, broadcast over the list.
-/// Anything that mixes elements (`sort`, `max`, a dot product, an index) returns
-/// `None`, as does more than one distinct range.
+/// Rewrite `e` with its whole-number range `[a...b]` replaced by the variable `lane`, provided every other
+/// part acts on list elements one at a time.
 fn lift_range(
     e: &Expr,
     lane: &str,
@@ -973,9 +957,8 @@ fn lift_range(
                 Box::new(lift_range(b, lane, range, needs)?),
             )
         }
-        // Division and powers are undefined for some elements, which the list
-        // functions skip but a term-by-term sum would not: allow only the cases
-        // that are defined everywhere.
+        // Division and powers are undefined for some elements, which the list functions skip but a term-by-
+        // term sum would not: allow only the cases that are defined everywhere.
         Expr::Binary(TokenKind::Slash, a, b) if matches!(b.as_ref(), Expr::Num(d) if *d != 0.0) => {
             Expr::Binary(
                 TokenKind::Slash,
@@ -1157,9 +1140,7 @@ pub(super) fn cmp(op: &TokenKind) -> Option<Cmp> {
     })
 }
 
-/// Collect every name `e` reads or calls, binders included (conservatively, a
-/// bound name is treated as read). Returns false when `e` draws random values
-/// or substitutes with `with`.
+/// Collect every name `e` reads or calls, binders included (conservatively, a bound name is treated as read).
 fn scan(
     e: &Expr,
     names: &mut std::collections::HashSet<String>,

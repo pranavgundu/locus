@@ -167,9 +167,7 @@ export function Plot3D() {
   };
   const guides = () => { setGuides(); schedule(); };
 
-  // While a row is being typed, a half-finished expression (`z=x+`) is an error
-  // for a moment. Keep showing that row's last good graph until the edit makes
-  // sense again or the editor loses focus, instead of blinking it out and back.
+  // While a row is being typed, a half-finished expression (`z=x+`) is an error for a moment.
   const held = useRef(new Map<string, RowGeometry>());
   /** Rows currently drawn from held geometry; only they depend on which row has focus. */
   const holding = useRef(0);

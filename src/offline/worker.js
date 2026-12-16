@@ -1,10 +1,4 @@
-// The service worker of the web app (not the desktop app, which is offline already). The build
-// (pwa.ts) puts two constants in front of this file: VERSION, which changes whenever any shipped
-// file does, and FILES, the paths to keep, relative to the worker's own address.
-//
-// Every version keeps its own cache. A new worker installs beside the running one and waits, so an
-// open tab never mixes files of two versions; the page asks it to take over (see src/lib/offline.ts)
-// and only then are older caches deleted.
+// The service worker of the web app (not the desktop app, which is offline already).
 const CACHE = `locus-${VERSION}`;
 const scope = self.registration.scope;
 const absolute = (path) => new URL(path, scope).href;

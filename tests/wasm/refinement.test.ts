@@ -61,9 +61,7 @@ test("oscillatory screenshot refines unresolved waves into complete on-curve geo
 }, 60000);
 
 test("a list of implicit curves zoomed far out is refined across the whole view", async () => {
-  // y²/2 − cos x = [..] is one row holding a group of implicit curves. Zoomed out, each curve
-  // is far thinner than a lattice cell, so the first pass finds nothing: the group has to be
-  // tiled like a single implicit curve, or the curves stop part way across the screen.
+  // y²/2 − cos x = [..] is one row holding a group of implicit curves.
   const bounds = { x_min: -335, x_max: 335, y_min: -140, y_max: 205 };
   const options = { samples: 600, discontinuity_threshold: 8, contour_resolution: 32 };
   const prepared = call({ operation: "prepare_scene", latex: true, document: { expressions: [{ id: "g", source: String.raw`\frac{y^{2}}{2}-\cos\left(x\right)=\left[-0.6,0.3,2\right]` }] } });

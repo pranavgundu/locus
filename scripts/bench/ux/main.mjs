@@ -1,36 +1,5 @@
-// User-experience benchmark: drives the real app in Chrome on the real GPU with
-// real input, and measures what the user sees and feels instead of engine time.
-//
-// Per scenario (one per graph family) x gesture (zoom, pinch, wheel, pan, fling,
-// hover, orbit, resize, list scroll, slider drag, playback, typing, undo):
-//   input -> presented frame   Chrome EventLatency (hardware timestamp to pixels)
-//   smoothness                 Chrome compositor frames presented / dropped, rAF pacing
-//   GPU                        GPU time per drawn frame (WebGL timer queries)
-//   main thread                busy %, script/layout/style ms, long frames and the scripts in them
-//   engine                     worker jobs, round trips, jobs killed by cancellation
-//   geometry                   frames with the view uncovered or >2x coarse, graph updates/s
-//   completion                 settle time, key -> paint, edit -> final graph, playback fps
-//   idle                       jobs and redraws per second after everything should be done
-//   screen (visual run)        screen settle, flicker, speed-index-style progress, and the
-//                              final picture compared with a fresh render of the same state
-//   memory                     JS heap growth across repeated gestures
-// Every row gets a verdict against BUDGETS (analyze.mjs) and, when it fails, a
-// diagnosis naming the bottleneck (GPU, main thread, engine, presentation).
-//
-//   bun run wasm && bun run bench:ux                     everything, production build, laptop profile
-//   bun run bench:ux -- --quick                          5 core gestures, 2 runs, no visual pass
-//   bun run bench:ux -- --only implicit --gestures zoom-out,pan --runs 5
-//   bun run bench:ux -- --expr '<latex>'                 add a scenario
-//   bun run bench:ux -- --query tiles                    open every page with ?perf&tiles (any flag the app reads)
-//   bun run bench:ux -- --profile all                    laptop, 4k and lowend (4x CPU, 1x DPR)
-//   bun run bench:ux -- --compare HEAD                   A/B against a git ref, interleaved runs, 95% CIs
-//   bun run bench:ux -- --compare http://host:port       ... or against another running build
-//   bun run bench:ux -- --baseline target/bench-ux/before.json
-//   bun run bench:ux -- --trace target/bench-ux/traces   detailed Chrome traces (ui.perfetto.dev)
-//   bun run bench:ux -- --dev | --headed | --chromium
-//
-// Results: --out (default target/bench-ux/latest.json). Compare on one machine,
-// plugged in, with nothing heavy running.
+// User-experience benchmark: drives the real app in Chrome on the real GPU with real input, and measures what
+// the user sees and feels instead of engine time.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
@@ -243,8 +212,6 @@ async function openScenario(target, profile, scenario) {
   const startup = await page.evaluate(t => window.__ux.waitSettled(t), 30000);
   const box = await page.locator('[data-plot]').boundingBox();
   // Navigation start -> the plot's pixels stop changing (includes shader compiles and fallbacks).
-  // A shader still compiling shows the CPU preview for a while; judge the picture only once it is done, so
-  // a missed repaint after the compile still shows up as stale but a slow compile does not.
   await page.waitForFunction(() => !window.__ux.compiling(), null, { timeout: 30000 }).catch(() => {});
   const { stableAt: startupVisual, shot: startShot } = await waitStable(page, analyzer, box, { interval: 100 });
   const startupStalePct = await staleScreen(page, box, startShot);
@@ -295,8 +262,7 @@ async function measure(s, gesture, { visualRun, detailedTrace }) {
   // Idle: after a grace period for debounced follow-up work (key points, labels).
   await sleep(400);
   // Progressive refinement of a frame too costly for one GPU frame keeps drawing for a while after the
-  // gesture. That tail is bounded work (covered by "screen settle"); idle means what never stops, so
-  // start the window once drawing has paused for 300 ms, giving up after 3 s (a loop then fails the row).
+  // gesture.
   await page.evaluate(() => new Promise(done => { const t0 = performance.now(); const poll = () => (performance.now() - (window.__ux.lastDraw ?? 0) > 300 || performance.now() - t0 > 3000 ? done() : setTimeout(poll, 50)); poll(); }));
   const idleStart = await page.evaluate(() => performance.now());
   await sleep(idleMs);
@@ -371,9 +337,7 @@ try {
     console.log(`\n=== ${profile.name}: ${profile.width}x${profile.height} @${profile.dpr}x, CPU x${profile.cpu}${targets.length > 1 ? `, ${targets.map(t => t.label).join(' vs ')}` : ''} ===`);
     for (const scenario of scenarios) {
       const mode = scenario.mode ?? '2d';
-      // Exactly one benchmark page is alive at a time. With two open, whichever
-      // was opened second measured far faster on identical code, so A/B runs
-      // open a fresh page per measurement instead of keeping one per build.
+      // Exactly one benchmark page is alive at a time.
       const ab = targets.length > 1;
       let live = null;
       const errors = new Map(targets.map(t => [t, []])), heaps = new Map(targets.map(t => [t, []]));
@@ -435,9 +399,7 @@ try {
       }
       await close();
       for (const t of targets) {
-        // One page across gestures (single build only); skip warm-up samples. A steady climb is a leak.
-        // Bounded caches (scenes, shaders, JIT code) fill during the first gestures; a leak
-        // keeps growing after that, so judge the slope over the later half only.
+        // One page across gestures (single build only); skip warm-up samples.
         const heap = heaps.get(t), growth = !ab && heap.length >= 8 ? slope(heap.slice(Math.floor(heap.length / 2))) : null;
         memory.push({ profile: profile.name, target: t.name, scenario: scenario.name, heapMB: round(heap.at(-1) / 1e6, 1), growthKBPerGesture: round(growth / 1e3) });
         if (process.env.HEAPSERIES) console.log('HEAP', heap.map(v => Math.round(v / 1e6)).join(' '));

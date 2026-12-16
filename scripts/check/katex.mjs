@@ -1,11 +1,5 @@
-// The math editor's typesetting against KaTeX, a LaTeX implementation, over a corpus of a
-// thousand-odd expressions (tests/harness/corpus.ts and tests/harness/extended.ts). Both are drawn on one page
-// (tests/harness/compare.html), photographed, and the ink of each side is measured
-// from the pixels, so the numbers are what a person sees and do not depend on the engine's DOM.
-//
-// A row is flagged when its width differs by more than 8% (and 0.12em) or its height above or
-// below the baseline by more than 0.16em. The check fails if more than FLAG_BUDGET rows are
-// flagged. Run: LOCUS_URL=http://localhost:1420 node scripts/check/katex.mjs [chromium|webkit|all] [category]
+// The math editor's typesetting against KaTeX, a LaTeX implementation, over a corpus of a thousand-odd
+// expressions (tests/harness/corpus.ts and tests/harness/extended.ts).
 import { chromium, webkit } from 'playwright';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -16,8 +10,7 @@ const which = process.argv[2] ?? 'chromium';
 const only = process.argv[3];
 const SIZE = 40, DPR = 2;
 // Known differences from KaTeX that stay: the radical sign (the font's own sizes reach lower than KaTeX's
-// stretched one), accents the editor does not draw (\vec), the font's integral, primes after subscripts.
-// About 55 rows per engine at the time of writing; the budget is a ceiling against regressions.
+// stretched one), accents the editor does not draw (\vec).
 const FLAG_BUDGET = Number(process.env.FLAG_BUDGET ?? 70);
 const engines = which === 'all' ? [['chromium', chromium], ['webkit', webkit]] : [[which, which === 'webkit' ? webkit : chromium]];
 const installed = engine => { try { return existsSync(engine.executablePath()); } catch { return false; } };

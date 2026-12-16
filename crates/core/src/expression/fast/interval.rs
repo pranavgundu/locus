@@ -860,9 +860,8 @@ pub struct BoundInfo {
     pub range: Bound,
     /// Largest trigonometric argument variation, in radians.
     pub phase: f64,
-    /// True only if the expression is provably defined (no NaN, pole, domain
-    /// violation or overflow) at EVERY point of the box. False means "unsure".
-    /// With `range` entirely inside a predicate, this proves the whole box inside it.
+    /// True only if the expression is provably defined (no NaN, pole, domain violation or overflow) at EVERY
+    /// point of the box.
     pub defined: bool,
 }
 
@@ -1390,11 +1389,8 @@ impl FastProgram {
         bound(&self.root, slots, &mut track).map(|range| (range.widen(), track.phase))
     }
 
-    /// Whether float32 evaluation (the GPU shader path) tracks this program over
-    /// the box: no node's bound has a finite magnitude above 1e38, and every
-    /// `%`/`mod` keeps `max|a| / min|b|` at most 2^22 (so `floor(a/b)*b` is
-    /// exact). Infinite bounds (poles) are not counted: they are infinite in
-    /// float32 as well. False for a non-finite box or a program without bounds.
+    /// Whether float32 evaluation (the GPU shader path) tracks this program over the box: no node's bound has
+    /// a finite magnitude above 1e38.
     pub fn shader_safe(&self, inputs: &[(f64, f64)]) -> bool {
         if inputs.len() != self.inputs || !inputs.iter().all(|(l, h)| l.is_finite() && h.is_finite()) {
             return false;
@@ -1428,16 +1424,7 @@ impl FastProgram {
         })
     }
 
-    /// `contour_bound_info`, tightened by a first-order (mean value) form
-    /// `f(c) + grad f(box) . (box - c)` computed with interval automatic
-    /// differentiation, intersected with the natural enclosure: never wider than
-    /// `contour_bound_info().range`, and on small boxes typically much narrower
-    /// where the natural form suffers from repeated variables (`x*(1-x)`, `x^2-x`).
-    /// The first-order form applies only where the expression is provably
-    /// continuously differentiable on the whole box (no min/max/abs-at-0/floor,
-    /// piecewise, domain edge); a comparison or `and`/`or` of such expressions is
-    /// handled through the difference of its sides. Otherwise the natural bound
-    /// is returned unchanged.
+    /// `contour_bound_info`, tightened by a first-order (mean value) form `f(c) + grad f(box) .
     pub fn contour_bound_tight(&self, inputs: &[(f64, f64)]) -> Option<BoundInfo> {
         let mut info = self.contour_bound_info(inputs)?;
         if info.range.is_empty() {
@@ -1454,14 +1441,8 @@ impl FastProgram {
         Some(info)
     }
 
-    /// Keeter-style cell-local simplification: drops `min`/`max` arguments that cannot
-    /// win and piecewise branches that cannot be taken anywhere in the box, collapsing
-    /// a choice that is decided to its sole survivor. Only choices whose operands are
-    /// provably defined over the box are decided, so the result agrees with `self`
-    /// at every point of the box, definedness included. Use it to recurse into a
-    /// quadtree/octree cell with a smaller program (sub-cells need only the subset of
-    /// the choices that remains open); it is not valid outside the box.
-    /// `None` if the program has no enclosure there (e.g. it contains an integral).
+    /// Keeter-style cell-local simplification: drops `min`/`max` arguments that cannot win and piecewise
+    /// branches that cannot be taken anywhere in the box.
     pub fn simplify_over(&self, inputs: &[(f64, f64)]) -> Option<Simplified> {
         if inputs.len() != self.inputs {
             return None;
@@ -1748,9 +1729,8 @@ mod tests {
         }
     }
 
-    /// Random trees on random boxes: every defined sample lies in the tightened bound,
-    /// the tightened bound is inside the natural one, and a "defined" box has no
-    /// undefined sample; a simplified program agrees with the original on the box.
+    /// Random trees on random boxes: every defined sample lies in the tightened bound, the tightened bound is
+    /// inside the natural one.
     #[test]
     fn tightened_bounds_are_sound_and_never_wider() {
         let context = Context::default();

@@ -1,6 +1,5 @@
-//! Loops (tail-recursive functions) and hidden-line fills on the GPU path: what the engine hands
-//! the shader, and what it keeps on the CPU. The shader's values against the interpreter's are
-//! compared in a real browser by `scripts/check/shaders.mjs`.
+//! Loops (tail-recursive functions) and hidden-line fills on the GPU path: what the engine hands the shader,
+//! and what it keeps on the CPU.
 use locus_core::{
     expression::{Context, FastProgram, FunctionDef, compile},
     graphing::*,
@@ -123,10 +122,7 @@ fn the_hidden_flag_has_a_default_and_round_trips() {
     assert_eq!(serde_json::to_value(options).unwrap()["hidden_line_ids"], serde_json::json!(["g"]));
 }
 
-/// Behind the choice of a loop over unrolling: one pass of the escape chain costs a fixed number of
-/// nodes, so writing out the example's 24 passes (each with its own counter and constants, which the
-/// builder keeps apart because numbers are uniforms) is far past the 256-node cap, while the loop
-/// pays for one body.
+/// Behind the choice of a loop over unrolling: one pass of the escape chain costs a fixed number of nodes.
 #[test]
 fn an_unrolled_escape_chain_outgrows_the_node_cap_where_the_loop_does_not() {
     let nodes = |functions: &[(&str, &[&str], &str)], source: &str| {

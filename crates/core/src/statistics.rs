@@ -86,8 +86,6 @@ pub struct SummaryStats {
 }
 
 /// Values tied for the highest count (none when every value is unique), ascending.
-/// `sorted` is `data` ordered by `total_cmp`; runs of equal bits are adjacent, and
-/// -0.0 and 0.0 count as one value, reported as whichever appears first in `data`.
 fn modes_of_sorted(data: &[f64], sorted: &[f64]) -> Vec<f64> {
     let key = |x: f64| if x == 0.0 { 0 } else { x.to_bits() };
     let (mut modes, mut max_count) = (Vec::new(), 0usize);
@@ -633,12 +631,7 @@ impl DiscreteDistribution {
     }
 }
 
-/// A discrete distribution validated and normalised once, for evaluating `pdf`
-/// and `cdf` at many points. Results are bit-identical to
-/// `DiscreteDistribution::pdf` / `cdf`: when the values are already ascending the
-/// matching items are a contiguous range found by binary search and summed in the
-/// same order (the cdf by a running prefix sum that adds in that same order);
-/// otherwise the original scan runs, over the precomputed weights.
+/// A discrete distribution validated and normalised once, for evaluating `pdf` and `cdf` at many points.
 #[derive(Debug, Clone)]
 pub struct DiscreteTable {
     values: Vec<f64>,

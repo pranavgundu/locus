@@ -106,9 +106,7 @@ pub(super) fn feature_cuts(
             return None;
         }
         let unseen = (fa.min(fm).min(fb) - range.lo).max(range.hi - fa.max(fm).max(fb));
-        // Open quadrature cannot see a peak just because it is present at
-        // a panel boundary. Look for enclosures much wider than the variation
-        // seen away from the endpoints and midpoint as well.
+        // Open quadrature cannot see a peak just because it is present at a panel boundary.
         let interior_span = (fl - fr).abs();
         let concentrated = (range.hi * 0.5 - range.lo * 0.5) - interior_span;
         let unseen = unseen.max(concentrated);
@@ -118,13 +116,7 @@ pub(super) fn feature_cuts(
     };
     let mut pending: Vec<_> = candidate(a, b).into_iter().collect();
     let mut points = Vec::new();
-    // Spend the cut budget where the interval enclosure permits the largest
-    // unseen contribution. Keep *all* splits on the way to a feature, even
-    // if the midpoint is zero: otherwise the outer panels can still silently
-    // miss the tails on either side of the first nonzero probe.
-    // Allow further subdivision on both sides when a feature falls right
-    // at a cut. The total work and number of generated quadrature panels
-    // are still bounded independently of the expression or interval size.
+    // Spend the cut budget where the interval enclosure permits the largest unseen contribution.
     while points.len() < 64 && !pending.is_empty() {
         pending.sort_by(|left, right| left.3.total_cmp(&right.3));
         let (a, mid, b, _) = pending.pop().unwrap();
@@ -179,9 +171,7 @@ pub(super) fn eval_integral(
         .map(|(a, b)| discover_integral_features(&args[0], variable, a, b, context, 1e-9))
         .unwrap_or_default();
     if let Some((a, b)) = finite_bounds {
-        // The midpoint is only a type probe for vector integrals. Scalar
-        // integrands may have an integrable singularity there, so let the
-        // adaptive open-panel quadrature handle an undefined probe.
+        // The midpoint is only a type probe for vector integrals.
         let probe =
             eval_integrand_at(&args[0], variable, a + (b - a) * 0.5, context, depth, state).ok();
         let vector_components = match probe.as_ref() {

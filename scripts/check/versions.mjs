@@ -1,7 +1,5 @@
-// Version history in the app: a graph that is cleared, replaced by an opened file or left in a
-// hidden tab can be brought back from Version history in any tab, restoring is one undo step,
-// and an untouched graph is not saved. Run with a Vite server via LOCUS_URL, or let this script
-// start its own on 5200.
+// Version history in the app: a graph that is cleared, replaced by an opened file or left in a hidden tab can
+// be brought back from Version history in any tab.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';

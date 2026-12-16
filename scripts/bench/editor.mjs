@@ -1,6 +1,5 @@
-// Per-keystroke cost of the math editor on large expressions (long lists, sums, piecewise
-// definitions): types one character at the end through the real field and waits for layout.
-// Needs a dev server: LOCUS_URL=http://127.0.0.1:5410 node scripts/bench/editor.mjs
+// Per-keystroke cost of the math editor on large expressions (long lists, sums, piecewise definitions): types
+// one character at the end through the real field and waits for layout.
 import { chromium } from "playwright";
 
 const URL = `${process.env.LOCUS_URL || "http://127.0.0.1:5199"}/tests/harness/input.html`;

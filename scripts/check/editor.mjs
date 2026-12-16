@@ -321,10 +321,7 @@ try {
   const nullP = value(expressions.indexOf("ttest([5.1,4.9,5.3,5.0,5.2]).null(5).p"))?.value;
   check("typed .null property is not turned into ν", typeof nullP === "number" && Math.abs(nullP - 0.2301996410804968) < 1e-9, nullP);
 
-  // The derivative row parses as (x^2)*y. Supply x/y as document variables
-  // (the `x=2`/`y=3` rows above are plot rows and never enter the evaluation
-  // context) so the numeric value at x=2, y=3 must be 12; parsing
-  // `x^{2\cdot y}` would give 192 instead.
+  // The derivative row parses as (x^2)*y.
   const number = (v) => ({ type: "number", value: v });
   const derivativeScene = call({
     operation: "scene",

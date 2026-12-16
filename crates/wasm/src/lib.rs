@@ -155,9 +155,8 @@ impl SceneSession {
     }
 }
 
-/// Benchmark hook: evaluate `source` (a scalar expression of `x`) over `lanes` samples
-/// `blocks` times through the block interpreter and return a checksum of the results
-/// (so the work cannot be elided). Errors if the expression has no fast program.
+/// Benchmark hook: evaluate `source` (a scalar expression of `x`) over `lanes` samples `blocks` times through
+/// the block interpreter and return a checksum of the results (so the work cannot be elided).
 #[wasm_bindgen]
 pub fn bench_block(source: &str, lanes: u32, blocks: u32) -> Result<f64, JsValue> {
     use locus_core::expression::{Context, FastProgram, compile};

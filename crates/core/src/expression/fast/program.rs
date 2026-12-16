@@ -170,9 +170,7 @@ impl FastProgram {
             17..=32 => on_stack!(32),
             33..=64 => on_stack!(64),
             _ => {
-                // Large programs reuse one buffer per thread instead of allocating per
-                // sample. Evaluation never re-enters `eval`, but a nested borrow falls
-                // back to a fresh buffer regardless.
+                // Large programs reuse one buffer per thread instead of allocating per sample.
                 thread_local! {
                     static SCRATCH: std::cell::RefCell<Vec<f64>> = const { std::cell::RefCell::new(Vec::new()) };
                 }
@@ -189,15 +187,7 @@ impl FastProgram {
         }
     }
 
-    /// Evaluates many samples at once. `inputs[i][l]` is input `i` of sample `l`
-    /// (structure of arrays); `out[l]` receives the value and `valid[l]` says whether it is
-    /// defined (an undefined sample has `out[l]` NaN). Every lane equals `eval` on that
-    /// sample bit for bit, including non-finite inputs, which are undefined.
-    ///
-    /// Straight-line programs run each operation over a block of samples, computing both
-    /// sides of a piecewise or logical operation and selecting; programs with sums,
-    /// products or integrals evaluate sample by sample. Returns `false`, filling every
-    /// lane undefined, if the slice lengths do not match the program and `out`.
+    /// Evaluates many samples at once.
     pub fn eval_block(&self, inputs: &[&[f64]], out: &mut [f64], valid: &mut [bool]) -> bool {
         let n = out.len();
         if inputs.len() != self.inputs || valid.len() != n || inputs.iter().any(|i| i.len() != n) {

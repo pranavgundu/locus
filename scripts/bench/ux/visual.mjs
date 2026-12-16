@@ -1,7 +1,4 @@
 // What the screen actually showed, independent of how the app works inside.
-// Composited frames come from CDP screencast, which sends a frame only when the
-// picture changes (up to the display rate). They are reduced to luminance grids over the plot and compared with
-// the final frame.
 import { decodeFrames } from './page.js';
 
 export async function startScreencast(cdp, viewportWidth) {

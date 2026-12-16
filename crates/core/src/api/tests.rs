@@ -52,10 +52,8 @@ fn browser_prepare_routes_continuous_domain_rows_through_scene_fallback() {
     );
 }
 
-/// A comprehension runs over its lists, not the viewport, so a document built with
-/// them (a network's weights, its layers as functions, points along a list) is
-/// prepared once and sampled in parallel, and draws what the whole-scene path draws.
-/// A continuous domain, `for 0<=t<=2pi`, still needs the viewport.
+/// A comprehension runs over its lists, not the viewport, so a document built with them (a network's weights,
+/// its layers as functions.
 #[test]
 fn comprehensions_over_lists_are_prepared() {
     let document = r#"{"expressions":[

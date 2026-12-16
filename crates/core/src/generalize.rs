@@ -131,9 +131,8 @@ pub fn evaluate(
         }
     }
     if matrix_mode {
-        // The parser reads `f(r,c) for r=R; c=C` as a matrix, so a matrix is
-        // evaluated like any expression: the same random draws and the same
-        // scoping as in a definition or a function body.
+        // The parser reads `f(r,c) for r=R; c=C` as a matrix, so a matrix is evaluated like any expression:
+        // the same random draws and the same scoping as in a definition or a function body.
         if bindings.len() != 2 || bindings.iter().any(Binding::is_continuous) {
             return Err("matrix generalization requires one row and one column list".into());
         }

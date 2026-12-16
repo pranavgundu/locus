@@ -149,10 +149,8 @@ fn element_binary(op: &TokenKind, a: Value, b: Value) -> Result<Value, String> {
     }
 }
 
-/// Desmos moves whole shapes with point arithmetic: adding a point or vector
-/// translates (`P+(1,2)`), a number scales about the origin (`2P`, `P/2`), and
-/// a matrix transforms points, vectors and shapes (`M*P`). `None` leaves the
-/// operation to the ordinary rules.
+/// Desmos moves whole shapes with point arithmetic: adding a point or vector translates (`P+(1,2)`), a number
+/// scales about the origin (`2P`, `P/2`).
 fn shape_arithmetic(op: &TokenKind, a: &Value, b: &Value) -> Option<Result<Value, String>> {
     use crate::geometry::Vec3;
     use crate::transform::Similarity;
@@ -418,9 +416,8 @@ pub(super) fn binary(op: &TokenKind, a: Value, b: Value) -> Result<Value, String
     {
         return Err("unsupported operation on points".into());
     }
-    // A 1×1 matrix is also a number wherever a matrix operation does not apply,
-    // as in Desmos: `O+5`, `2/O` and `O·M` (scaling) treat `O=[[k]]` as `k`, while
-    // `5O`, `O/2`, `O^2` and `OO` stay matrices.
+    // A 1×1 matrix is also a number wherever a matrix operation does not apply, as in Desmos: `O+5`, `2/O`
+    // and `O·M` (scaling) treat `O=[[k]]` as `k`, while `5O`, `O/2`, `O^2` and `OO` stay matrices.
     let single =
         |m: &crate::matrix::Matrix| (m.rows() == 1 && m.cols() == 1).then(|| m.data()[0][0]);
     if let (Value::Matrix(x), Value::Matrix(y)) = (&a, &b) {
@@ -636,9 +633,7 @@ fn scaled_cross(a: [f64; 3], b: [f64; 3]) -> (f64, f64, f64) {
     (determinant(1, 2), determinant(2, 0), determinant(0, 1))
 }
 
-/// `a^b` in the document's mode. In complex mode a negative base with a non-integer
-/// exponent is a complex number, so it takes the principal value as any complex base
-/// does: `(-1)^x` is `e^(iπx)`. Integer exponents stay real.
+/// `a^b` in the document's mode.
 pub(super) fn power_in_mode(a: Value, b: Value, complex_mode: bool) -> Result<Value, String> {
     let complex = |x: Value, y: &Value| match (x, y) {
         (Value::Number(x), Value::Number(y)) if x < 0.0 && y.is_finite() && y.fract() != 0.0 => {
@@ -697,9 +692,7 @@ pub(super) fn real_nth_root(x: f64, degree: f64) -> Result<Value, String> {
     }
 }
 
-/// `target^exponent` for a positive `target` that stands for a negative base. A
-/// rational exponent whose root is a whole number uses the recovered numerator and
-/// denominator exactly: `(-8)^(2/3)` is 4, not 3.9999999999999996.
+/// `target^exponent` for a positive `target` that stands for a negative base.
 pub(super) fn negative_base_magnitude(target: f64, exponent: f64) -> f64 {
     negative_base_magnitude_with(target, exponent, negative_base_rational(exponent))
 }

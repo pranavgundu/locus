@@ -49,9 +49,8 @@ pub struct PreparedScene {
     /// Color field source per row id, already translated from LaTeX.
     #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
     pub colors: std::collections::HashMap<String, String>,
-    /// Per graph id, a digest of everything its sampled geometry depends on besides
-    /// the viewport and options (see `fingerprints`). Equal digests across two
-    /// preparations mean the graph needs no resampling; absent means unknown.
+    /// Per graph id, a digest of everything its sampled geometry depends on besides the viewport and options
+    /// (see `fingerprints`).
     #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
     pub fingerprints: std::collections::HashMap<String, String>,
 }
@@ -104,12 +103,8 @@ impl PrepareState {
     }
 }
 
-/// `prepare`, reusing from the preparation `prev` left whatever the edit between the
-/// two documents cannot have changed. The scene is exactly what `prepare` returns,
-/// and the state is for the next call; documents the engine cannot reuse from
-/// (regressions, duplicate names, base cases, rewritten complex surfaces, changed
-/// modes or function names) are prepared in full and leave a state that reuses
-/// nothing.
+/// `prepare`, reusing from the preparation `prev` left whatever the edit between the two documents cannot
+/// have changed.
 pub fn prepare_incremental(
     prev: Option<&PrepareState>,
     document: &Document,
@@ -120,9 +115,8 @@ pub fn prepare_incremental(
     Ok((scene, PrepareState(state)))
 }
 
-/// `prepare_incremental` over the last preparation of this process, which is the
-/// plan a host that prepares the documents of one editing session holds. A failed
-/// preparation keeps the earlier state.
+/// `prepare_incremental` over the last preparation of this process, which is the plan a host that prepares
+/// the documents of one editing session holds.
 pub fn prepare_reusing(document: &Document, latex: bool) -> Result<PreparedScene, String> {
     static LAST: std::sync::Mutex<Option<PrepareState>> = std::sync::Mutex::new(None);
     let prev = LAST.lock().ok().and_then(|mut last| last.take());
@@ -166,9 +160,7 @@ fn prepare_with(
             }
         }
     }
-    // Named differentials of explicit dependent coordinates, e.g. dy/dx
-    // after y=x^3. Do not guess a branch when multiple y equations exist or
-    // when the relation is implicit/self-referential.
+    // Named differentials of explicit dependent coordinates, e.g. dy/dx after y=x^3.
     for (dependent, independent) in [("y", "x"), ("x", "y"), ("r", "theta")] {
         let definitions: Vec<_> = translated
             .expressions
@@ -197,9 +189,7 @@ fn prepare_with(
         .map_or((&translated, &no_surfaces), |(doc, surfaces)| (doc, surfaces));
     let (mut result, memo) = evaluated.evaluate_with_memo(surfaces, prev)?;
     *state = memo;
-    // A branch or empty aggregate may evaluate without visiting its free plot
-    // variable. It still denotes a curve, even when this parameter value makes
-    // every plotted value the same (for example sum(x^n,n,1,0) = 0).
+    // A branch or empty aggregate may evaluate without visiting its free plot variable.
     for (row, source) in result.rows.iter_mut().zip(&evaluated.expressions) {
         if matches!(row.value, Some(crate::expression::Value::Number(_))) {
             let body = crate::document::assignment(&source.source)
@@ -412,9 +402,8 @@ pub fn sample_selected(
     sample_selected_with_cancel(prepared, ids, viewport, options, &|| Ok(()))
 }
 
-/// A color field that reads a surface's own parameters (`hsv(360u, 1, v)`)
-/// cannot be evaluated from positions after sampling; the sampler evaluates it
-/// at each (u, v) instead. Returns the surface with that field attached.
+/// A color field that reads a surface's own parameters (`hsv(360u, 1, v)`) cannot be evaluated from positions
+/// after sampling; the sampler evaluates it at each (u, v) instead.
 fn parametric_color(
     expression: &GraphExpression,
     field: &str,
@@ -540,9 +529,8 @@ pub fn scene_with_cancel(
 ) -> Result<Scene, String> {
     check()?;
     let mut prepared = prepare(document, latex)?;
-    // The editor's continuous-domain notation (`(x(t), y(t)) for a<=t<=b`)
-    // is a graph declaration, not a scalar/list expression. Route those rows
-    // through the generalized graph parser with the actual viewport bounds.
+    // The editor's continuous-domain notation (`(x(t), y(t)) for a<=t<=b`) is a graph declaration, not a
+    // scalar/list expression.
     for source_row in &document.expressions {
         check()?;
         if source_row.disabled || document.hidden_graphs.contains(&source_row.id) {
@@ -640,18 +628,12 @@ fn missing_variables(row: &ExpressionRow, context: &crate::expression::Context) 
     missing
 }
 
-// ---------------------------------------------------------------------------
-// Incremental preparation: row fingerprints, plan deltas and the row cache.
-// ---------------------------------------------------------------------------
+// --------------------------------------------------------------------------- Incremental preparation: row
+// fingerprints, plan deltas and the row cache.
 
 type Digest = std::collections::hash_map::DefaultHasher;
 
-/// Calls `visit` with each identifier the lexer could read out of `text`. A word is
-/// a run of letters, digits and underscores; but the lexer reads a numeric literal
-/// first and then starts a new identifier, so `2a` is `2*a`, `0.5a` is `0.5*a`,
-/// `3x2` is `3*x2` and `2e3x` is `2e3*x`. The word is visited whole and, when it
-/// begins with digits, so is what follows them (and what follows an exponent). This
-/// only widens what is visited.
+/// Calls `visit` with each identifier the lexer could read out of `text`.
 pub(crate) fn words(text: &str, mut visit: impl FnMut(&str)) {
     let mut word = |word: &str| {
         visit(word);
@@ -733,13 +715,8 @@ fn name_info(context: &crate::expression::Context, name: &str) -> Option<NameInf
     })
 }
 
-/// A digest per graph id of everything its sampled geometry depends on apart from
-/// the viewport and sampling options: the graph itself, its color field, the
-/// context settings, and the value or definition of every context name reachable
-/// from the words of its source. Reachability is by words, so it over-approximates
-/// (a word that merely looks like a name counts): a changed digest is always safe,
-/// an unchanged one means the same inputs. Graphs that cannot be digested, and ids
-/// shared by several graphs, are left out and so are always resampled.
+/// A digest per graph id of everything its sampled geometry depends on apart from the viewport and sampling
+/// options: the graph itself, its color field, the context settings.
 pub fn fingerprints(
     graphs: &[GraphExpression],
     colors: &std::collections::HashMap<String, String>,
@@ -805,10 +782,7 @@ pub fn fingerprints(
     result
 }
 
-/// Whether two values are the same to the bit. `==` calls `0.0` and `-0.0` equal
-/// (which differ in `1/x`) and NaN unequal to itself; this takes equal values whose
-/// serializations match, so a sign of zero is never dropped from a delta and a NaN
-/// is merely sent again.
+/// Whether two values are the same to the bit.
 pub(crate) fn identical<T: PartialEq + Serialize>(a: &T, b: &T) -> bool {
     a == b
         && match (serde_json::to_string(a), serde_json::to_string(b)) {
@@ -847,9 +821,8 @@ fn apply_map<V: Clone>(
     }
 }
 
-/// What differs between two preparations of one document, so a host holding the
-/// older one can become the newer one without receiving all of it. Applying a delta
-/// yields exactly the plan it was computed from (`PreparedScene::apply_delta`).
+/// What differs between two preparations of one document, so a host holding the older one can become the
+/// newer one without receiving all of it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PreparedDelta {
     row_order: Vec<String>,
@@ -1021,9 +994,8 @@ struct CachedRow {
     error: Option<Option<String>>,
 }
 
-/// Sampled rows kept between scenes of one host, so a scene whose document changed
-/// in a few rows samples only those. An entry is reused only for the same
-/// fingerprint, viewport and options, so a hit is exactly what resampling returns.
+/// Sampled rows kept between scenes of one host, so a scene whose document changed in a few rows samples only
+/// those.
 #[derive(Default)]
 pub struct RowCache {
     configurations: Vec<(String, std::collections::HashMap<String, CachedRow>)>,

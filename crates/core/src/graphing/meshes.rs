@@ -22,11 +22,6 @@ pub(super) const CELL_INSIDE: u8 = 2;
 type Block = (usize, usize, usize, usize);
 
 /// Classify every cell of a `resolution` x `resolution` grid by recursive range queries.
-/// `decide(block, state, splits)` returns a verdict for the cells `ix0..ix1` x `iy0..iy1`
-/// and optionally a replacement `state` handed to the sub-blocks (so a query can pass a
-/// simplified program down); `splits` says whether an `Open` block will be queried again
-/// in halves. A verdict must be a proof: blocks it cannot decide are split down to
-/// `MIN_PRUNE_BLOCK` and then kept whole, so the dense path remains the fallback.
 pub(super) fn classify_cells<S>(
     resolution: usize,
     root: S,
@@ -74,8 +69,6 @@ pub(super) fn classify_cells<S>(
 }
 
 /// The cells of a grid that a range query could not rule out.
-/// `dead(ix0, ix1, iy0, iy1)` must return true only when it has proved that nothing is
-/// emitted in the cells `ix0..ix1` x `iy0..iy1`.
 pub(super) fn live_cells(
     resolution: usize,
     dead: &mut impl FnMut(usize, usize, usize, usize) -> bool,
@@ -88,11 +81,8 @@ pub(super) fn live_cells(
     .collect()
 }
 
-/// The range query for a compiled `(x, y)` field, for [`clipped_inequality_mesh_pruned`]
-/// with state `Option<FastProgram>`. `unrestricted` says the field has no restriction
-/// conditions: the bound sees only the expression, so a restricted field never gets
-/// the fully-inside proof. A block that decides some `min`/`max`/piecewise choices hands
-/// its sub-blocks the simplified program, which is smaller and bounds them more tightly.
+/// The range query for a compiled `(x, y)` field, for [`clipped_inequality_mesh_pruned`] with state
+/// `Option<FastProgram>`.
 pub(super) fn fast_cell_bound(
     root: Option<&FastProgram>,
     unrestricted: bool,
@@ -137,11 +127,7 @@ pub(super) struct CellBound {
     pub defined: bool,
 }
 
-/// [`clipped_inequality_mesh`] with a range query. `bound((x0, x1), (y0, y1))` returns
-/// `(lo, hi)` enclosing every value `value_at` can return on that rectangle, or `None`
-/// when it cannot say. A block whose enclosure proves no point satisfies the relation
-/// (or that the function is nowhere defined) emits no triangles on the dense path, so
-/// its corners are never evaluated and the mesh is unchanged.
+/// [`clipped_inequality_mesh`] with a range query.
 pub(super) fn clipped_inequality_mesh_bounded<F, B>(
     viewport: Viewport,
     resolution: usize,
@@ -158,14 +144,8 @@ where
     })
 }
 
-/// [`clipped_inequality_mesh_bounded`] whose query also reports definedness and can pass
-/// a per-block `state` (such as a program simplified over the block) to its sub-blocks:
-/// `bound(x_range, y_range, state, splits) -> (bound, state for sub-blocks)`.
-///
-/// A block that is provably defined with every value strictly inside the region is
-/// emitted without evaluating a corner: on the dense path each of its cells has four
-/// strictly inside corners, which makes it a full cell whose triangles depend only on
-/// the cell's position.
+/// [`clipped_inequality_mesh_bounded`] whose query also reports definedness and can pass a per-block `state`
+/// (such as a program simplified over the block) to its sub-blocks.
 pub(super) fn clipped_inequality_mesh_pruned<S, F, B>(
     viewport: Viewport,
     resolution: usize,
@@ -240,11 +220,7 @@ where
             });
         }
     }
-    // The fill's edge has to lie on the boundary the contour draws, which solves each
-    // crossing as a root. Linear interpolation of the corner values would put it far
-    // inside for flat functions: (x²+y²−1)³ is nearly zero across a whole cell next
-    // to its root. Each grid edge (and cell diagonal) is solved once, so neighbouring
-    // triangles share the exact same point and the fill has no cracks.
+    // The fill's edge has to lie on the boundary the contour draws, which solves each crossing as a root.
     let mut roots: std::collections::HashMap<(usize, usize), Point> = std::collections::HashMap::new();
     // A cell spans at most a few pixels (the refinement tiles size the grid to the screen),
     // so a hundredth of a cell puts the fill's edge well under a pixel from the root.
@@ -373,11 +349,8 @@ fn clip_signed_triangle(
     output
 }
 
-/// Where the signed value changes sign between `a` (value `va`) and `b`, to within
-/// `tolerance`, in at most four evaluations. Illinois false position keeps the bracket
-/// and converges quickly on smooth functions; the third step bisects, which also
-/// handles step functions such as a region's ±1. A point where the function is undefined counts as outside,
-/// so the fill stops at the edge of the domain.
+/// Where the signed value changes sign between `a` (value `va`) and `b`, to within `tolerance`, in at most
+/// four evaluations.
 fn edge_root(
     a: Point,
     va: f64,
@@ -400,9 +373,8 @@ fn edge_root(
     let (mut lo, mut hi) = (0.0f64, 1.0f64);
     let (mut flo, mut fhi) = (va, vb);
     let (mut wlo, mut whi, mut side) = (va, vb, 0i8);
-    // A few steps bring the bracket within a small part of the edge even where the
-    // function is flat; interpolation inside it then lands on the boundary. Every
-    // boundary edge pays for these, so they stay few.
+    // A few steps bring the bracket within a small part of the edge even where the function is flat;
+    // interpolation inside it then lands on the boundary.
     for iteration in 0..4 {
         if (hi - lo) * length <= tolerance {
             break;
@@ -472,9 +444,8 @@ mod tests {
 
     #[test]
     fn a_coarse_fill_reaches_the_boundary_of_a_flat_function() {
-        // (x²+y²−1)³ is nearly zero across whole cells next to its root, so a fill
-        // interpolated linearly from the corners stops far inside. The fill must meet the
-        // boundary the contour draws, whatever the grid.
+        // (x²+y²−1)³ is nearly zero across whole cells next to its root, so a fill interpolated linearly from
+        // the corners stops far inside.
         let truth = heart_area();
         for (resolution, half) in [(32, 5.0), (32, 2.6), (64, 5.0)] {
             let viewport = Viewport { x_min: -half, x_max: half, y_min: -half, y_max: half };

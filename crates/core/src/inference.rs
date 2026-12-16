@@ -70,9 +70,8 @@ impl InferenceResult {
         self.with_null_impl(null, false)
     }
 
-    /// Calculator compatibility: Desmos uses the observed (unpooled) standard
-    /// error for a nonzero two-proportion difference null. Keep the explicit
-    /// inference API's constrained-null score test available via `with_null`.
+    /// Calculator compatibility: Desmos uses the observed (unpooled) standard error for a nonzero two-
+    /// proportion difference null.
     pub fn with_calculator_null(&self, null: f64) -> StatsResult<Self> {
         self.with_null_impl(null, true)
     }

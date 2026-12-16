@@ -1,7 +1,4 @@
-// Hostile and damaged input to the places a graph enters the app: share links, graph files and
-// saved copies. Every case is seeded, so a failure replays exactly. The property under test is
-// small and strong: reading never throws or hangs, whatever it is given; it returns a graph
-// the rest of the app can open, or says no.
+// Hostile and damaged input to the places a graph enters the app: share links, graph files and saved copies.
 import { describe, expect, test } from "bun:test";
 import { EXAMPLES, exampleDocument } from "../../src/guide/examples";
 import { readSavedGraph } from "../../src/io/autosave";

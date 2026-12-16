@@ -535,9 +535,8 @@ pub(crate) fn eval_function_point(
     eval_function_point_with(expr, fast, x, context)
 }
 
-/// [`eval_function_point`] with the fast program already resolved by the
-/// caller (`expr.fast_for(&[("x", _)], true, _)`), so a sampling loop does the
-/// lookup once instead of per sample.
+/// [`eval_function_point`] with the fast program already resolved by the caller (`expr.fast_for(&[("x", _)],
+/// true, _)`), so a sampling loop does the lookup once instead of per sample.
 pub(super) fn eval_function_point_with(
     expr: &RestrictedExpression,
     fast: Option<&FastRestricted>,

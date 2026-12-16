@@ -104,9 +104,8 @@ pub(super) fn sample_x_values(
 /// allocates its register file up front, which only pays off over many lanes.
 pub(super) const MIN_BLOCK: usize = 64;
 
-/// `fast.eval(&[(name, x)])` for every `x` at once: the same values, with
-/// `None` where the scalar call returns an error (undefined or restricted).
-/// Restriction conditions are evaluated per lane exactly as the scalar path does.
+/// `fast.eval(&[(name, x)])` for every `x` at once: the same values, with `None` where the scalar call
+/// returns an error (undefined or restricted).
 pub(super) fn eval_fast_block(
     fast: &crate::graphing::restrictions::FastRestricted,
     xs: &[f64],
@@ -180,15 +179,12 @@ fn eval_fast_block_serial(
 }
 
 pub(super) fn function_evaluation_limit(samples: usize) -> usize {
-    // Resolve screen-space error instead of declaring tall subpixel turns
-    // complete. A modest extra allowance keeps ordinary oscillations bounded
-    // and complete without the old horizontal-width shortcut.
+    // Resolve screen-space error instead of declaring tall subpixel turns complete.
     12usize.saturating_mul(samples).saturating_add(2).max(1024)
 }
 
-/// An x-interval this narrow is below the sampler's resolution target (0.2px on
-/// a 2000px viewport): refining it further cannot change the picture, so running
-/// out of recursion depth there is resolution, not missing detail.
+/// An x-interval this narrow is below the sampler's resolution target (0.2px on a 2000px viewport): refining
+/// it further cannot change the picture.
 fn below_resolution(x0: f64, x1: f64, viewport: Viewport) -> bool {
     (x1 - x0).abs() <= (viewport.x_max - viewport.x_min) * 1e-4
 }
@@ -213,9 +209,8 @@ pub(super) fn adaptive_function_points(
     out
 }
 
-/// Refines `[x0, x1]` depth-first, left half before right half, appending the
-/// points of each settled interval to `out`. An explicit stack replaces the
-/// recursion so no per-node vectors are built and merged.
+/// Refines `[x0, x1]` depth-first, left half before right half, appending the points of each settled interval
+/// to `out`.
 #[allow(clippy::too_many_arguments)]
 fn adaptive_function_points_into(
     out: &mut Vec<Option<Point>>,
@@ -237,10 +232,8 @@ fn adaptive_function_points_into(
     let has_jumps = fast.is_some_and(|fast| fast.has_jumps);
     let mut stack = vec![(x0, p0, x1, p1, depth)];
     while let Some((x0, p0, x1, p1, depth)) = stack.pop() {
-        // Out of budget or depth: stay connected unless the step jumps a whole
-        // screen, which is a pole rather than a steep stretch of curve.
-        // A jump is located to the sampler's resolution, which is all a drawn gap
-        // can show; bisecting to float precision only spends evaluations.
+        // Out of budget or depth: stay connected unless the step jumps a whole screen, which is a pole rather
+        // than a steep stretch of curve.
         if has_jumps && (depth == 0 || below_resolution(x0, x1, viewport)) {
             if (p1.y - p0.y).abs() > height * 0.0001 {
                 out.push(None);
@@ -279,9 +272,7 @@ fn adaptive_function_points_into(
             out.extend(points);
             continue;
         };
-        // Do not spend the refinement budget on huge offscreen values. Keep a
-        // margin for strokes at the edge, and probe the midpoint before culling
-        // so an interval whose endpoints hide a visible turning point is refined.
+        // Do not spend the refinement budget on huge offscreen values.
         let points = [p0, pm, p1];
         let outside = points.iter().all(|p| p.y > viewport.y_max + height * 0.01)
             || points.iter().all(|p| p.y < viewport.y_min - height * 0.01)
@@ -310,12 +301,6 @@ fn adaptive_function_points_into(
         };
         let error = ((pm.x - chord_mid.x) / width).hypot((pm.y - chord_mid.y) / height);
         // Equal endpoint and midpoint values are not proof of a flat interval.
-        // A range enclosure that extends materially beyond all three samples can
-        // reveal a narrow peak hidden between them. Interval arithmetic also
-        // over-estimates smooth expressions that read `x` more than once, by an
-        // amount proportional to the interval width. Tell the two apart by
-        // tightening: halving the interval halves an over-estimate, while a real
-        // peak stays at full height in the half that contains it.
         let tolerance = height * 1e-4;
         let mut hidden_variation = || {
             let excess = |b: Option<crate::expression::Bound>, lo: f64, hi: f64| {
@@ -371,18 +356,14 @@ fn adaptive_function_points_into(
                 continue;
             }
         }
-        // Horizontal width alone is not a stopping criterion: a subpixel-wide
-        // interval can contain a visible quadratic minimum several pixels below
-        // all probes. Continue until the screen-error test passes. The shared
-        // evaluation budget still bounds genuinely unresolved oscillations.
+        // Horizontal width alone is not a stopping criterion: a subpixel-wide interval can contain a visible
+        // quadratic minimum several pixels below all probes.
         stack.push((xm, pm, x1, p1, depth - 1));
         stack.push((x0, p0, xm, pm, depth - 1));
     }
 }
 
-// Uniform samples can both be undefined while a narrow valid domain lies
-// between them. Use interval bounds to search only intervals that can contain
-// visible geometry, including piecewise branches and x/y restrictions.
+// Uniform samples can both be undefined while a narrow valid domain lies between them.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn recover_function_interval(
     expr: &RestrictedExpression,
@@ -503,11 +484,8 @@ pub(super) fn function_domain_edge(
                 x = mid;
                 point = next;
                 saw_visible |= point.y >= viewport.y_min && point.y <= viewport.y_max;
-                // Once a divergent tail is far narrower than a pixel, draw its
-                // remaining vertical extent at that x. Logarithmic poles can
-                // reach floating point limits while still on screen. Require
-                // sustained growth as x steps shrink; finite domain endpoints
-                // (sqrt, restrictions, etc.) must keep their actual endpoint.
+                // Once a divergent tail is far narrower than a pixel, draw its remaining vertical extent at
+                // that x. Logarithmic poles can reach floating point limits while still on screen.
                 if integral
                     && expr.restrictions.is_empty()
                     && (undefined_x - x).abs() < (viewport.x_max - viewport.x_min) * 1e-8

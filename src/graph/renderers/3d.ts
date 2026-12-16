@@ -557,10 +557,7 @@ export class Renderer3D {
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, it.count);
       }
     };
-    // In a complex plot the grid lies at z = 0. The usual cube grid is on the face
-    // away from the camera. Of the box, the three edges meeting at the
-    // corner nearest the camera are left out: they would cut across the middle of
-    // the picture, in front of everything, without adding any information.
+    // In a complex plot the grid lies at z = 0. The usual cube grid is on the face away from the camera.
     const near = eye.map((v) => (v >= 0 ? 1 : -1));
     const nearCorner = (p: number[]) => p.every((v, i) => v === near[i]);
     const grid = this.grids[this.gridAtZero || eye[2] >= 0 ? 0 : 1];

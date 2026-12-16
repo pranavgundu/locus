@@ -1,13 +1,4 @@
-//! Rendering: the document as MathML. The browser lays it out (fraction bars, radicals,
-//! stretchy brackets, big operators and script placement come from the font's MATH table,
-//! the way TeX sets them); this module only chooses elements and the spacing between atoms.
-//!
-//! Every row is an `mrow.mf-row` carrying `data-path`, its address in the tree (`"3.0/1.1"`:
-//! node 3 slot 0, then node 1 slot 1; empty for the root), so a click on the page maps back to
-//! a caret position. The row holding the caret carries `data-caret`, the offset; the view
-//! draws the caret itself, from measured boxes. A scripted node and its base share one
-//! element (`<msup>base sup</msup>`), marked `data-n` with the number of model nodes it
-//! stands for; spaces between atoms are `mspace.mf-sp`, which are not nodes.
+//! Rendering: the document as MathML.
 use crate::editor::{Editor, Selection};
 use crate::model::{BigKind, Cursor, Node, Row, Step};
 use crate::italic;
@@ -119,10 +110,8 @@ fn display_char(c: char) -> char {
 /// below), so the browser's own operator dictionary is switched off.
 const MO: &str = "lspace=\"0\" rspace=\"0\" stretchy=\"false\"";
 
-/// How tall a row's content stands, which decides how far the brackets around it may grow
-/// (TeX sizes them from the content's extent; the browser would otherwise size them from
-/// line metrics, and so draw them too big around plain text): 0 a line, 1 a little more (an
-/// exponent), 2 a structure the font sets at several lines (fraction, root, big operator).
+/// How tall a row's content stands, which decides how far the brackets around it may grow (TeX sizes them
+/// from the content's extent.
 fn height_class(row: &Row) -> u8 {
     row.iter()
         .enumerate()
@@ -259,8 +248,6 @@ impl Renderer<'_> {
     }
 
     /// Draw the node at `i` with the scripts and primes that attach to it, as one element.
-    /// Returns how many model nodes that covered. Primes (`f'`) are ordinary marks set right
-    /// after the letter, inside the base, so a subscript or exponent follows them.
     fn unit(&self, row: &Row, i: usize, path: &mut Vec<Step>, out: &mut String) -> usize {
         let is_prime = |k: usize| matches!(row.get(k), Some(Node::Char('\'')));
         if let Node::Script { sup, sub } = &row[i] {
@@ -458,12 +445,7 @@ impl Renderer<'_> {
             }
             Node::Script { .. } => {}
             Node::Delim { open, close, body } => {
-                // The fences stretch to the one row between them, and only to it, and only
-                // when it is tall.
-                // Around a line of text the ordinary glyph; around anything taller the browser
-                // stretches the fence to the body. Around a little more (an exponent) TeX's
-                // first larger size: the browser ignores a size limit, so the fence is stretched
-                // against a strut of exactly that height, in a row of its own.
+                // The fences stretch to the one row between them, and only to it, and only when it is tall.
                 let class = height_class(body);
                 let fence = |c: char, form: &str| {
                     let stretchy = if class == 0 { "false" } else { "true" };

@@ -1,6 +1,4 @@
-//! A structured math editor. The document model, LaTeX reader and writer, editing
-//! commands and MathML renderer are all here and free of any browser dependency, so the
-//! whole editor can be tested natively; a thin WebAssembly layer attaches it to a page.
+//! A structured math editor.
 pub mod editor;
 pub mod html;
 pub mod italic;

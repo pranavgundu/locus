@@ -1,6 +1,5 @@
 //! `nsolve`, `minimize`, `maximize`, `limit`, `iterate`, `odesolve` and `odepath` (see
-//! `expression/numeric.rs`): the answers, the cases that have none, and the guarantee that a user's
-//! own function of the same name still wins.
+//! `expression/numeric.rs`): the answers, the cases that have none.
 use locus_core::api::{execute_json, on_engine_stack};
 use locus_core::expression::{Context, FunctionDef, Value, evaluate};
 use serde_json::json;

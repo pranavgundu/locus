@@ -1714,9 +1714,8 @@ fn two_variable_comprehensions_change_the_first_variable_fastest() {
     );
 }
 
-/// Remembering a function's results within one evaluation must never change one:
-/// each of these reads something besides its arguments that differs between calls
-/// with the same arguments.
+/// Remembering a function's results within one evaluation must never change one: each of these reads
+/// something besides its arguments that differs between calls with the same arguments.
 #[test]
 fn repeated_function_calls_see_what_differs_between_them() {
     let document = |rows: &[(&str, &str)]| crate::document::Document {

@@ -1,6 +1,4 @@
-//! Tail-recursive functions run as loops on the compiled path. Each case is a different shape of
-//! iteration (escape time, a map, a fixed-point method, a data-dependent counter) and must agree
-//! with the interpreter, bit for bit, wherever both give a value.
+//! Tail-recursive functions run as loops on the compiled path.
 use locus_core::api::on_engine_stack;
 use locus_core::expression::{Context, FastProgram, FunctionDef, Value, compile, evaluate};
 

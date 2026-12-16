@@ -234,9 +234,8 @@ function splitRestrictions(latex: string): [string, string] {
     }
     if (start <= 0 || !relation.startsWith("\\left\\{", start)) break;
     const group = relation.slice(start), before = relation.slice(0, start).trimEnd();
-    // A group with a `:` is a piecewise value (`y=\left\{x>0:1,-1\right\}`), and so is
-    // one standing right after a relation sign (`y=\left\{x>0\right\}`): both are
-    // the right-hand side, not a restriction on it.
+    // A group with a `:` is a piecewise value (`y=\left\{x>0:1,-1\right\}`), and so is one standing right
+    // after a relation sign (`y=\left\{x>0\right\}`).
     if (group.includes(":") || /(?:[=<>]|\\le|\\ge)$/.test(before)) break;
     restrictions = group + restrictions;
     relation = before;
@@ -276,9 +275,7 @@ export function buildDocument(rows: Row[], options: { threeD?: boolean; decimalC
     if (row.regression && /\\sim|~/.test(latex)) {
       out.regressions[row.id] = { log_mode: !!row.regression.logMode, residual_variable: row.regression.residualVariable };
     }
-    // Bare distributions are graphed by the engine. Named definitions need a
-    // reference row, so the engine can distinguish a PMF (support points) from
-    // a continuous PDF rather than connecting sampled probability masses.
+    // Bare distributions are graphed by the engine.
     const named = namedDistribution(latex);
     if (named) {
       const id = `${row.id}#pdf`;

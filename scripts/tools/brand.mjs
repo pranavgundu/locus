@@ -1,19 +1,5 @@
-// Generates every Locus logo asset from one definition of the mark:
-//
-//   node scripts/tools/brand.mjs
-//
-// The mark is the rose r = sin 3θ: a locus is the path a point traces under a rule. It writes
-//   docs/brand/logo.svg            the mark on its tile, full bleed (and logo-dark.svg)
-//   docs/brand/mark.svg            the mark alone, without its tile (and mark-dark.svg)
-//   docs/banner.png                the README banner (2×), and banner-dark.png
-//   public/favicon.svg             the bare mark, following the browser's light or dark scheme
-//   public/favicon.ico, apple-touch-icon.png
-//   src-tauri/icons/source.svg     the desktop icon (macOS margins), and every size from it
-//                                  through `tauri icon`, copying only the files the repo keeps.
-//
-//   node scripts/tools/brand.mjs social   writes only public/social.png (the 1200×630 link-preview
-//                                  card) and public/icon-192.png, icon-512.png (the web app icons).
-// Needs Playwright Chromium.
+// Generates every Locus logo asset from one definition of the mark:  node scripts/tools/brand.mjs  The mark
+// is the rose r = sin 3θ: a locus is the path a point traces under a rule.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,8 +11,6 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const at = (...p) => join(root, ...p);
 
 // The app's standard theme (src/themes/standard.css): a plot on white, as in a paper figure.
-// The rose is the first curve color (matplotlib's tab10 blue); the tile is the page with its
-// grid. Dark is the same page in neutral grays, with the hues lifted to read on it.
 export const LIGHT = {
   ink: [[0, '#1f77b4'], [1, '#1f77b4']], tile: ['#ffffff', '#f3f3f3'],
   text: '#1f1f1f', muted: '#6b6b6b', faint: '#8a8a8a', edge: '#d6d6d6', page: '#ffffff', second: '#ff7f0e',
@@ -67,9 +51,8 @@ export function mark({ tile = true, inset = 0, small = false, round = 0.225, the
     const th = Math.PI / 6 + t * Math.PI, r = R * Math.sin(3 * th);
     return { x: C.x + r * Math.cos(th), y: C.y - r * Math.sin(th) };
   };
-  // Short opaque segments, each colored by where it lies rather than how far along the trace it
-  // is: the strands that cross, and the ends that meet, then share a color and the mark has no
-  // seams.
+  // Short opaque segments, each colored by where it lies rather than how far along the trace it is: the
+  // strands that cross, and the ends that meet, then share a color and the mark has no seams.
   const N = 600;
   const along = p => p.x + p.y;
   const spread = Array.from({ length: N + 1 }, (_, i) => along(point(i / N)));

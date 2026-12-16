@@ -1,11 +1,5 @@
-// Renders a thumbnail of every gallery example (src/guide/examples.ts) for the guide, in the
-// light and dark themes, as public/gallery/<id>-<theme>.webp. Rerun after changing an example:
-//
-//   node scripts/tools/thumbnails.mjs [id,id,...]
-//
-// Opens each example through the calculator's own `?example=` link on a Vite dev server
-// (LOCUS_URL reuses a running one), waits for the scene to settle, and captures the graph.
-// Needs Playwright Chromium and `cwebp` (brew install webp).
+// Renders a thumbnail of every gallery example (src/guide/examples.ts) for the guide, in the light and dark
+// themes, as public/gallery/<id>-<theme>.webp.
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

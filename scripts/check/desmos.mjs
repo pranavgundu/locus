@@ -1,6 +1,4 @@
 // Opt-in live numerical comparison against the public Desmos calculator.
-// Requires network + Playwright Chromium + a freshly built `bun run wasm`.
-// Does not upload user documents: only the synthetic examples below.
 import { chromium } from 'playwright';
 import { readFile, writeFile } from 'node:fs/promises';
 import init, { engine } from '../../src/wasm/locus_wasm.js';

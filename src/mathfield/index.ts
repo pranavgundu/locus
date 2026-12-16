@@ -448,10 +448,7 @@ export class MathField {
     };
     this.on(input, "copy", (e) => copy(e, false));
     this.on(input, "cut", (e) => copy(e, true));
-    // Pointer events cover mouse, pen and touch. A mouse or pen presses to place the caret and
-    // drags to select. A touch might be a scroll of a long row, so it places the caret on release,
-    // and only if it did not move. The press's own default (text selection, moving focus) is
-    // cancelled on `mousedown`, which still fires for the page's own listeners.
+    // Pointer events cover mouse, pen and touch.
     this.on(host, "pointerdown", (e) => this.pointerDown(e));
     this.on(host, "mousedown", (e) => { if (e.button === 0) e.preventDefault(); });
     const move = (e: PointerEvent) => this.pointerMove(e);

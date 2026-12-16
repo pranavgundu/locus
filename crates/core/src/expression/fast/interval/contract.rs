@@ -1,17 +1,4 @@
 //! Float32 range of a loop (`Node::Iterate`) from the interval of its state.
-//!
-//! The state after pass `k` lies in the hull of the states before it pushed through one pass, and
-//! a pass that goes round again has first failed every exit condition ahead of it. Those failed
-//! conditions are what keep a loop like `z -> z^2 + c` bounded: it only goes round while
-//! `a^2+b^2 <= 4`. They narrow the state box by a general forward/backward pass over the
-//! comparison (HC4: the forward interval of each side, then each operand's interval is
-//! intersected with what the other side allows, down through Add/Sub/Neg/Mul/Pow/Abs/Sqrt).
-//! No expression shape is recognised; a condition that is not provably defined over the box, or
-//! an operator with no inverse here, simply narrows nothing.
-//!
-//! The loop runs at most `limit` passes, so `limit` rounds of the hull enclose every state it can
-//! reach (there is no widening: the rounds are bounded and each is an enclosure). A state that
-//! grows past float32 in that many rounds makes the program unsafe, and it stays on the CPU.
 use super::{ALL, Bin, Bound, Cmp, EMPTY, F1, F2, F32_LIMIT, Node, Track, bound, quotient};
 
 struct Contractor<'a> {
@@ -150,9 +137,7 @@ impl Contractor<'_> {
         }
     }
 
-    /// Restrict the slots to where `cond` has the value `truth`. A condition that is not
-    /// provably defined over the box says nothing: an undefined condition is read as false, but
-    /// the points where it is undefined are not the points the narrowing could describe.
+    /// Restrict the slots to where `cond` has the value `truth`.
     fn restrict(&mut self, cond: &Node, truth: bool) {
         match cond {
             Node::Cmp(c, a, b) => self.pair(*c, a, b, truth),
@@ -227,10 +212,7 @@ struct Pass {
     unknown: bool,
 }
 
-/// Walk the body in the order the evaluator takes it. `raw` holds the state box every branch's nodes
-/// are checked against for float32 (the shader evaluates every branch, taken or not); `cur` holds
-/// the same box narrowed by the conditions that failed on the way here, used for what flows on, and
-/// is `None` where no state can arrive.
+/// Walk the body in the order the evaluator takes it.
 fn walk(node: &Node, raw: &mut [Bound], cur: Option<&[Bound]>, track: &mut Track, pass: &mut Pass) {
     match node {
         Node::Piece(branches) => {
@@ -263,9 +245,7 @@ fn walk(node: &Node, raw: &mut [Bound], cur: Option<&[Bound]>, track: &mut Track
                 let mut inner = cur.to_vec();
                 let mut scratch = Track::new();
                 let narrow = bound(arg, &mut inner, &mut scratch).unwrap_or(ALL);
-                // A state the analysis cannot enclose finitely, or cannot prove defined, is not
-                // carried: the shader's per-parameter validity and the CPU's NaN-for-undefined
-                // would be the only things left to agree, and a condition on one differs (`!=`).
+                // A state the analysis cannot enclose finitely, or cannot prove defined, is not carried.
                 if !scratch.defined || narrow.is_empty() || !narrow.lo.is_finite() || !narrow.hi.is_finite() {
                     pass.unknown = true;
                     return;

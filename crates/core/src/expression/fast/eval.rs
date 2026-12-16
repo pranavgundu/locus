@@ -168,10 +168,8 @@ pub(super) fn eval(node: &Node, slots: &mut [f64]) -> Option<f64> {
             body,
             limit,
         } => {
-            // An undefined argument is carried, not fatal: the function may never use it (a base
-            // case that returns before touching it), exactly as when the interpreter calls it.
-            // `+ 0.0` turns -0.0 into 0.0 and changes nothing else: the interpreter binds the
-            // arguments of a recursive call that way (`q(0,-0)` is atan2(0,+0), not atan2(0,-0)).
+            // An undefined argument is carried, not fatal: the function may never use it (a base case that
+            // returns before touching it), exactly as when the interpreter calls it.
             let mut values: Vec<f64> = init
                 .iter()
                 .map(|n| eval(n, slots).unwrap_or(f64::NAN) + 0.0)

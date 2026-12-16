@@ -1,10 +1,4 @@
 // The Content Security Policy for the production web app and the desktop app.
-//
-// `script-src` is the part that stops injected script from running: only the app's own files,
-// and WebAssembly compilation. Styles allow inline rules because the math editor and KaTeX set
-// them on elements. Images and connections allow any https address because a graph can hold a
-// picture by its web address and the Desmos importer reads desmos.com; blob: and data: cover
-// pictures the app makes itself (export, uploads).
 const directives = {
   "default-src": ["'self'"],
   "script-src": ["'self'", "'wasm-unsafe-eval'"],

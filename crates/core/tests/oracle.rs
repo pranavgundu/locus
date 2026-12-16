@@ -1,14 +1,5 @@
-//! The engine's scalar functions against a reference: `tests/data/oracle.tsv` holds, for each
-//! function and input, the true value rounded once to a double, computed by mpmath at 60 digits
-//! (`scripts/tools/oracle.py` writes it). Inputs are chosen to hurt: zero, subnormals, domain
-//! edges, overflow points, huge arguments such as sin(1e22).
-//!
-//! A row passes when the engine is within `ULPS` units in the last place of the reference, or
-//! agrees that the value is infinite or not a real number. Rows it misses are listed in
-//! `tests/data/oracle-known.txt`: a ratchet, as in `corpus.rs`. A new miss is a regression; a
-//! listed row that now passes must be removed (run with `UPDATE_ORACLE=1` to rewrite the file
-//! after reviewing the report this test prints). The point of listing a miss rather than loosening
-//! the tolerance is that each one stays visible until it is fixed or explained.
+//! The engine's scalar functions against a reference: `tests/data/oracle.tsv` holds, for each function and
+//! input, the true value rounded once to a double.
 use locus_core::api::on_engine_stack;
 use locus_core::expression::{AngleMode, Context, Value, evaluate};
 use std::collections::BTreeSet;

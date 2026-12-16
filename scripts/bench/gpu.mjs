@@ -1,9 +1,4 @@
 // What the GPU path does while a slider moves, and what the app says about graphs that stay on the CPU.
-// Needs a real GPU (Chrome, not the headless SwiftShader Chromium, which keeps expression shaders off),
-// and a running Vite server: LOCUS_URL=http://localhost:1420 node scripts/bench/gpu.mjs
-//
-// For each graph: 20 slider steps, counting driver shader compiles and links (should be 0: the slider's
-// value is a uniform), and the step time. Then the "CPU" tag on a row declined by the GPU, with its reason.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 

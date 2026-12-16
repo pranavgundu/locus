@@ -29,11 +29,7 @@ export async function resolveKeyPoints(args: {
   const subset = (ids: string[]) => new Map(ids.flatMap(id => graphs.has(id) ? [[id, graphs.get(id)!] as const] : []));
   const items = (ids: string[]) => ids.map(id => ({ id, kind: "expression", hidden: false }) as Item);
   const own = () => importantPoints(subset(mine), items(mine), bounds).points.slice(0, MAX_POINTS);
-  // Implicit candidates stay hidden until confirmed, so a run's first previews
-  // can be empty. Publishing that would wipe the confirmed points of the run it
-  // replaces (a settled view, a refined document) until confirmation arrives,
-  // and a hover landing in that gap gets no feature label. Hold empty lists back
-  // until the run has something to show, or has finished with nothing.
+  // Implicit candidates stay hidden until confirmed, so a run's first previews can be empty.
   let shown = false;
   const publish = (points: GraphPoint[], final = false) => {
     if (cancelled()) return;
@@ -87,10 +83,8 @@ export async function resolveKeyPoints(args: {
   }
   // Nothing to hold back for any longer: an empty result is the answer.
   if (!shown) publish(points, true);
-  // Find crossings for as many curve pairs as fit in one slice of main-thread
-  // time, then confirm them in one engine request: one round trip and one
-  // redraw per slice instead of per pair, which with many curves stretched a
-  // few milliseconds of work across a frame per curve.
+  // Find crossings for as many curve pairs as fit in one slice of main-thread time, then confirm them in one
+  // engine request.
   const others = args.others.slice(0, 48);
   for (let next = 0; next < others.length;) {
     if (points.length >= MAX_POINTS || cancelled()) break;

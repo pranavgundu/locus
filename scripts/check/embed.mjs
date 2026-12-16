@@ -1,7 +1,5 @@
-// Embedding: Export > Embed on a website… makes an <iframe> snippet; put on another page, the iframe
-// shows just the graph (drawn, not blank), can show the expression list, follows a theme, says so for
-// a broken link, saves nothing in the visitor's browser, and its "Open in Locus" link opens the graph
-// in the app. Run with a Vite server via LOCUS_URL, or let this script start its own on 5199.
+// Embedding: Export > Embed on a website… makes an <iframe> snippet; put on another page, the iframe shows
+// just the graph (drawn, not blank), can show the expression list.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';

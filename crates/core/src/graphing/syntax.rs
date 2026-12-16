@@ -242,9 +242,8 @@ pub(super) fn top_level_comparisons(source: &str) -> Vec<(char, usize)> {
     }
     out
 }
-/// Whether `source` is a relation (an equation, inequality, regression or logical
-/// combination) rather than a value. Comparisons in brackets, restrictions and
-/// bindings do not count.
+/// Whether `source` is a relation (an equation, inequality, regression or logical combination) rather than a
+/// value.
 pub(crate) fn is_relation(source: &str) -> bool {
     !top_level_comparisons(source).is_empty()
         || has_top_level_logic(source)
@@ -398,9 +397,7 @@ fn comparison_spans(source: &str) -> Vec<(char, usize, usize)> {
     }
     out
 }
-/// The items of a literal list `[a, b, c]`, or None for anything else, including
-/// ranges and comprehensions. Each item can then be evaluated on its own instead
-/// of evaluating the whole list to take one item from it.
+/// The items of a literal list `[a, b, c]`, or None for anything else, including ranges and comprehensions.
 pub(crate) fn literal_list_items(source: &str) -> Option<Vec<&str>> {
     let inner = source.trim().strip_prefix('[')?.strip_suffix(']')?;
     let mut depth = 0i32;

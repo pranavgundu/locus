@@ -6,21 +6,14 @@ impl CompiledExpression {
     /// operand's zero. Keep this out of inequalities, where signs matter.
     pub(crate) fn zero_set_residual(&self, context: &Context) -> Option<Self> {
         let reduced = residual(&self.ast, context);
-        // Keep an existing sign-changing residual's structure, including
-        // literal zero parameters. Dropping those would force a different
-        // GPU program when a parameter crosses zero.
+        // Keep an existing sign-changing residual's structure, including literal zero parameters.
         (!std::ptr::eq(reduced, strip_zero_offsets(&self.ast))).then(|| Self {
             ast: reduced.clone(),
         })
     }
 
-    /// Split a polynomial level set `P(x, y) = 0` into the zero sets whose union
-    /// it is, by removing the monomial common to every term: `x^2 y^2 - x y`
-    /// becomes `x`, `y` and `x y - 1`. Roots of different factors can sit closer
-    /// together than a sampling cell, where the product shows no sign change
-    /// (zoomed out, `x y (x y - 1)` is positive on both sides of each axis).
-    /// Only exact polynomials qualify, so every factor is defined wherever the
-    /// product is and the union is exactly the original zero set.
+    /// Split a polynomial level set `P(x, y) = 0` into the zero sets whose union it is, by removing the
+    /// monomial common to every term: `x^2 y^2 - x y` becomes `x`, `y` and `x y - 1`.
     pub(crate) fn zero_set_factors(&self, axes: [&str; 2]) -> Option<Vec<Self>> {
         let poly = polynomial(strip_zero_offsets(&self.ast))?;
         if poly.len() < 2 {
@@ -64,8 +57,6 @@ impl CompiledExpression {
     }
 
     /// A sum of nonnegative terms vanishes exactly where each term vanishes.
-    /// If those terms are powers of affine forms, two independent equations
-    /// prove a single isolated 2D solution even between lattice samples.
     pub(crate) fn isolated_zero_2d(&self, context: &Context) -> Option<(f64, f64)> {
         // Squares are nonnegative only over the reals: in complex mode the whole
         // residual must be provably real-valued, as the real path requires.

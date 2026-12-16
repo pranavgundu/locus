@@ -22,9 +22,8 @@ impl Rng {
     }
 }
 
-/// Rows of every kind that matters to reuse: sliders, chains of dependencies, functions
-/// and uses of them, curves, implicit products across a number and a name, lists,
-/// randomness, forward references, cycles, unknown names, colors and regressions.
+/// Rows of every kind that matters to reuse: sliders, chains of dependencies, functions and uses of them,
+/// curves, implicit products across a number and a name, lists.
 const TEMPLATES: &[&str] = &[
     "a=1",
     "a=2.5",
@@ -248,9 +247,8 @@ fn a_slider_tick_reuses_unrelated_rows() {
     assert_eq!(json(&scene), json(&prepare(&next, false).unwrap()));
 }
 
-/// A variable moving 0.0 -> -0.0 changes what `1/a` is (+inf vs -inf), so rows reading
-/// it must not be reused from the earlier preparation (`0.0 == -0.0` must not count
-/// as "unchanged"). Covers both the variable and the override maps.
+/// A variable moving 0.0 -> -0.0 changes what `1/a` is (+inf vs -inf), so rows reading it must not be reused
+/// from the earlier preparation (`0.0 == -0.0` must not count as "unchanged").
 #[test]
 fn signed_zero_variable_change_is_not_reused() {
     for use_override in [false, true] {

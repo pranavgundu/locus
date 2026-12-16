@@ -9,9 +9,7 @@ pub struct Similarity {
     /// How much lengths scale within the xy-plane, for circles and arcs; NaN
     /// when the map does not keep them round.
     scale: f64,
-    /// How much lengths scale in space, for spheres; NaN when the map does not
-    /// keep them round. Differs from `scale` only for a 2×2 matrix, which
-    /// scales x and y but leaves z alone.
+    /// How much lengths scale in space, for spheres; NaN when the map does not keep them round.
     spatial_scale: f64,
     flips: bool,
     planar: bool,
@@ -59,11 +57,7 @@ impl Similarity {
         Ok(Self::about(line.point, m, 1.0, true))
     }
 
-    /// The map `p -> M p` for a 2×2 or 3×3 matrix, as in Desmos where `M*P`
-    /// transforms a point or a shape. A 2×2 matrix acts on x and y and keeps
-    /// shapes in the plane. Circles, arcs and spheres stay round only when the
-    /// matrix is a similarity (a rotation or reflection times a uniform scale);
-    /// any other matrix would turn them into ellipses, which is an error.
+    /// The map `p -> M p` for a 2×2 or 3×3 matrix, as in Desmos where `M*P` transforms a point or a shape.
     pub fn linear(matrix: &crate::matrix::Matrix) -> Result<Self, String> {
         let d = matrix.data();
         let n = matrix.rows();
@@ -275,9 +269,8 @@ impl Similarity {
     }
 }
 
-/// The common length of the columns when they are mutually orthogonal and equally
-/// long (the map they span is a rotation or reflection times a uniform scale),
-/// otherwise NaN.
+/// The common length of the columns when they are mutually orthogonal and equally long (the map they span is
+/// a rotation or reflection times a uniform scale), otherwise NaN.
 fn uniform_scale(columns: &[[f64; 3]]) -> f64 {
     let dot = |u: [f64; 3], v: [f64; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
     let s2 = dot(columns[0], columns[0]);

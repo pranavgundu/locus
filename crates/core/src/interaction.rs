@@ -311,9 +311,7 @@ impl Color {
         }
         Self::rgb(r / 255., g / 255., b / 255., a)
     }
-    /// A color from converted channels. The perceptual spaces reach colors sRGB cannot
-    /// show; those are clipped to the nearest displayable channel values, as Desmos does,
-    /// instead of failing the way an out-of-range `rgb` does.
+    /// A color from converted channels.
     fn from_srgb((r, g, b): (f64, f64, f64), a: f64) -> Result<Self, String> {
         let clip = |v: f64| if v.is_nan() { v } else { v.clamp(0., 1.) };
         Self::rgb(clip(r), clip(g), clip(b), a)

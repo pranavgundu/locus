@@ -93,11 +93,7 @@ export class EnginePool {
           const slot = this.slots.find((slot) => slot.job === job);
           if (!slot) return;
           slot.job = null;
-          // Synchronous WASM cannot observe a JS message while it runs. Rather
-          // than killing it (which discards the worker's installed document and
-          // costs a fresh instance), let it finish and drop the reply; reap()
-          // terminates it only if newer work would otherwise wait too long.
-          // A job never sent (worker still starting) simply frees the slot.
+          // Synchronous WASM cannot observe a JS message while it runs.
           if (slot.posted) {
             slot.stale = job;
             slot.staleSince = now();
@@ -223,9 +219,8 @@ export class EnginePool {
     const idle = this.slots.filter((slot) => !slot.job && !slot.stale);
     while (idle.length && this.queue.length) {
       const job = this.queue.shift()!;
-      // Preserve FIFO while choosing a worker that already owns this document, or
-      // failing that one holding the plan a delta applies to. A new plan goes to a
-      // worker that holds some plan, which it can turn into the new one.
+      // Preserve FIFO while choosing a worker that already owns this document, or failing that one holding
+      // the plan a delta applies to.
       const message = job.message;
       let warm = -1;
       if (message.action === "sample") {
@@ -240,9 +235,7 @@ export class EnginePool {
         () => {
           if (slot.job !== job) return;
           const message = job.message;
-          // Only install a document on a worker when it has changed. Camera
-          // updates send just viewport bounds and assigned row IDs; a worker
-          // holding the previous plan gets only what changed since.
+          // Only install a document on a worker when it has changed.
           const withDelta = message.action === "sample" && !!message.delta && slot.key !== message.key && slot.key === message.delta.base;
           job.sentDelta = withDelta;
           const payload =

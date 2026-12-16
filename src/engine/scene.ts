@@ -209,11 +209,8 @@ function warmStartRows(rows: SceneRow[], previous: SceneResult | null, documentK
   if (!previous || previous.documentKey !== documentKey || previous.mode !== "2d") return new Map(rows.map(r => [r.id, r]));
   return new Map(rows.map(row => {
     const graph = row.graph, old = previous.rows.get(row.id)?.graph;
-    // When zooming way out, the first low-res implicit pass can be nearly empty
-    // and then the UI appears to delete the graph before tiled refinement fills
-    // it back in. If the document did not change, keep the richer old geometry
-    // as a visual warm start; refinement will replace its tiles with current
-    // viewport samples as they arrive.
+    // When zooming way out, the first low-res implicit pass can be nearly empty and then the UI appears to
+    // delete the graph before tiled refinement fills it back in.
     if (graph?.quality === "partial" && old && !old.implicit_shader && !graph.implicit_shader && geometryWeight(old) > geometryWeight(graph) * 4) {
       return [row.id, { ...row, graph: { ...graph, ...old, quality: "partial" as const } } satisfies SceneRow];
     }
@@ -285,10 +282,8 @@ async function run() {
     tileStore.noteDocument(doc.expressions.map(e => e.id));
     const full = sampling();
     const preview = parameterMotion && performance.now() - parameterChangedAt < parameterStillMs;
-    // A preview does PREVIEW_DENSITY of the work in every family: samples along a
-    // curve scale linearly, a parametric surface's n×n grid by the square root and
-    // an implicit surface's n³ grid by the cube root.
-    // A live 3D zoom additionally lowers density (lodScale), compensating for the tier cube being larger than the visible one.
+    // A preview does PREVIEW_DENSITY of the work in every family: samples along a curve scale linearly, a
+    // parametric surface's n×n grid by the square root and an implicit surface's n³ grid by the cube root.
     const lod = lodScale(settledPass, sh, h);
     const density = { ...full, samples: preview ? Math.round(full.samples * PREVIEW_DENSITY) : Math.round(full.samples * lod.samples),
       implicit_surface_resolution: preview ? Math.max(8, Math.round(full.implicit_surface_resolution * Math.cbrt(PREVIEW_DENSITY)))
@@ -508,10 +503,7 @@ export function startSceneSync() {
       || s.view.yMax - s.view.yMin !== last.view.yMax - last.view.yMin);
     last = s;
     if (docChanged) {
-      // A costly sum can take longer than one animation frame. Finish and show
-      // the in-flight sample, then skip straight to the newest slider values;
-      // cancelling every frame would prevent any animation result appearing.
-      // Only parameter motion is previewed; any other edit gets full quality at once.
+      // A costly sum can take longer than one animation frame.
       parameterMotion = parameterChanged && !exactFrames;
       if (parameterChanged) {
         const now = performance.now();
@@ -522,12 +514,7 @@ export function startSceneSync() {
       if (parameterChanged && running) { dirty = true; return; }
       return requestScene();
     }
-    // 3D zoom redraws the existing mesh in the new box at once. Resample all
-    // through the gesture, but never by aborting: a sample in flight lands (so
-    // zooming out fills the box progressively instead of leaving the old mesh
-    // shrinking in an empty cube until the gesture ends), and the loop then
-    // samples the newest zoom. Aborting on every wheel tick would mean nothing
-    // finishes while the wheel moves.
+    // 3D zoom redraws the existing mesh in the new box at once.
     if (cameraChanged) {
       cameraSettled = false;
       clearTimeout(zoomSettleTimer);
@@ -552,9 +539,8 @@ export function startSceneSync() {
       }, PAN_SETTLE_MS);
     }
     if (viewChanged) {
-      // A sample in flight covers a 25% margin around the view it started from;
-      // cancelling it on every pointer move means none finishes during a long pan.
-      // Let it land; the loop resamples the newest view if it no longer covers it.
+      // A sample in flight covers a 25% margin around the view it started from; cancelling it on every
+      // pointer move means none finishes during a long pan.
       if (running) return;
       const result = useScene.getState().result;
       // Unfinished work is prioritized for the old visible window. Redirect it

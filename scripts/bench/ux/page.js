@@ -39,9 +39,8 @@ export function instrument() {
       return original.apply(this, args);
     };
   }
-  // Programs still compiling in parallel (KHR_parallel_shader_compile): a page drawing
-  // a placeholder for them is not final. A program leaves the set once the page sees
-  // it complete or deletes it, so an app that never polls again never settles.
+  // Programs still compiling in parallel (KHR_parallel_shader_compile): a page drawing a placeholder for them
+  // is not final.
   const compiling = new Set(), COMPLETION_STATUS_KHR = 0x91B1;
   const getProgramParameter = gl2.getProgramParameter, deleteProgram = gl2.deleteProgram;
   gl2.getProgramParameter = function (program, pname) {

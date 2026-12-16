@@ -85,9 +85,7 @@ export function Plot2D() {
 
   const settings = useGraph((s) => s.settings);
   const selection = useGraph((s) => s.selection);
-  // Only rows that shape the overlay: point labels and images (folders hide images). Other rows
-  // (every slider tick rewrites one) keep their identity, so this stays shallow-equal and the
-  // component does not re-render.
+  // Only rows that shape the overlay: point labels and images (folders hide images).
   const plotRows = useGraph(useShallow((s) => s.rows.filter((r) => r.kind === "image" || r.kind === "folder" || (r.kind === "expression" && !!r.label?.trim()))));
   const result = useScene((s) => s.result);
 

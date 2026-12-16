@@ -67,9 +67,7 @@ impl<T: Copy> Paged<T> {
     }
 }
 
-/// `fast` at many points at once. `columns[a][l]` is input `a` of point `l`; lane `l` is
-/// `Some(value)` exactly when `FastRestricted::eval` of that point is `Ok(value)`: the
-/// expression defined there and every restriction group satisfied.
+/// `fast` at many points at once.
 pub(super) fn restricted_block(fast: &FastRestricted, columns: &[&[f64]]) -> Vec<Option<f64>> {
     let n = columns.first().map_or(0, |c| c.len());
     let mut value = vec![0.0; n];
@@ -105,12 +103,7 @@ pub(super) fn restricted_block(fast: &FastRestricted, columns: &[&[f64]]) -> Vec
     (0..n).map(|l| (defined[l] && value[l].is_finite()).then_some(value[l])).collect()
 }
 
-/// Mesh of z = f(x, y) as a height field. Like the 2D sampler it starts from a coarse uniform grid
-/// and refines adaptively: a cell is split (quadtree, up to `HEIGHT_FIELD_DEPTH` times) wherever
-/// the surface bends away from its bilinear interpolation, so oscillating surfaces such as
-/// sin(xy) stay smooth without paying for fine cells on flat regions. The tree is balanced to a
-/// 2:1 ratio and cells next to a finer neighbour include its edge midpoint, so the mesh has no
-/// cracks. Every vertex lies exactly on the surface and carries the normal (-f_x, -f_y, 1).
+/// Mesh of z = f(x, y) as a height field.
 pub(super) fn height_surface(
     field: &RestrictedExpression,
     viewport: Viewport,
@@ -119,9 +112,8 @@ pub(super) fn height_surface(
     // Five halvings below the base grid reach detail ~1/1800 of the cube, finer than a pixel.
     const DEPTH: u32 = 5;
     const MAX_LEAVES: usize = 60_000;
-    // The 3D view is a cube, so a fixed fraction of its side is a fixed size on screen: about half a
-    // pixel across a cube drawn 500 px wide. Cells flatter than that gain nothing visible by
-    // splitting (shading uses the exact normals below, not the facets).
+    // The 3D view is a cube, so a fixed fraction of its side is a fixed size on screen: about half a pixel
+    // across a cube drawn 500 px wide.
     let tolerance = 1e-3
         * (viewport.x_max - viewport.x_min)
             .abs()
@@ -134,8 +126,6 @@ pub(super) fn height_surface(
     let mut sampling_domain = domain;
     if let Some(fast) = fast.filter(|fast| !fast.restrictions.is_empty()) {
         // Trim only slabs that the restriction programs prove are empty.
-        // Bracketing independently along each axis keeps even a strip much
-        // narrower than the finest grid cell inside the new sampling box.
         let possible = |bounds: &[(f64, f64); 2]| {
             fast.restrictions.iter().all(|group| {
                 group.iter().any(|condition| {
@@ -226,9 +216,8 @@ pub(super) fn height_surface(
             (Vec3 { x, y, z }, normal)
         })
     };
-    // Vertices live in per-level lattices (level L holds points whose coordinates are multiples
-    // of 2^L), paged so only the touched part of each exists; a cell holds 0 until computed,
-    // else 1 + an index into `store`.
+    // Vertices live in per-level lattices (level L holds points whose coordinates are multiples of 2^L),
+    // paged so only the touched part of each exists.
     let mut grids: Vec<Paged<u32>> = (0..=DEPTH as usize)
         .map(|level| Paged::new((fine >> level) + 1, 0))
         .collect();
@@ -402,9 +391,7 @@ pub(super) fn height_surface(
         }
         leaves = next;
     }
-    // Balance to 2:1 so a side meets at most one finer neighbour. `sizes` is filled once and
-    // updated only for the cells split in a pass (each pass reads the sizes from its start).
-    // A cell absent from `sizes` belongs to a leaf of the full base size.
+    // Balance to 2:1 so a side meets at most one finer neighbour.
     let mut sizes = Paged::new(fine, unit as u8);
     for &(i, j, s) in &leaves {
         if s != unit {
@@ -574,9 +561,8 @@ fn implicit_surface_with(
         y: viewport.y_min + j as f64 * dy,
         z: z_range.0 + k as f64 * dz,
     };
-    // A cell whose interval enclosure excludes zero has the same sign at all its corners, so it
-    // can produce no crossing: drop it without evaluating anything. Where the enclosure is
-    // missing, unbounded or empty, or the field jumps, every cell stays active (the dense path).
+    // A cell whose interval enclosure excludes zero has the same sign at all its corners, so it can produce
+    // no crossing: drop it without evaluating anything.
     let mut active = vec![true; n * n * n];
     if let Some(fast) = fast.filter(|fast| prune && !fast.has_jumps) {
         active.fill(false);
@@ -729,9 +715,7 @@ fn implicit_surface_with(
                         let (point, normal) = *crossings.entry((ia, ib)).or_insert_with(|| {
                             let (mut pa, mut pb, mut fa, mut fb) = (corner(ia), corner(ib), va, vb);
                             let mut point = pa + (pb - pa) * (fa / (fa - fb));
-                            // Linear interpolation leaves a vertex off a curved surface. Narrow
-                            // the bracket with the Illinois variant of false position until the
-                            // vertex sits on it.
+                            // Linear interpolation leaves a vertex off a curved surface.
                             let mut moved = 0i8;
                             for _ in 0..60 {
                                 let Some(f) = evaluate(point) else {
@@ -997,9 +981,7 @@ fn sort_surface_polygon(points: &mut [(Vec3, Option<Vec3>)]) {
     });
 }
 
-/// The parts of a mesh inside a region. A triangle that crosses the region's
-/// edge is cut there: each crossing is found by bisection along the triangle's
-/// edge, and colors and normals are interpolated to it.
+/// The parts of a mesh inside a region.
 pub(super) fn clip_to_region(
     triangles: Vec<SurfaceTriangle3d>,
     mut inside: impl FnMut(Vec3) -> bool,

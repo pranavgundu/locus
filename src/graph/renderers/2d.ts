@@ -147,10 +147,7 @@ export class Renderer2D {
   hidden = new Set<string>();
   background: RGB = [1, 1, 1];
 
-  // ---- frame pacing ----
-  // At most one frame of GPU work in flight. When a frame costs more than a
-  // display interval, queued frames would otherwise pile up and input lag grows
-  // for the whole gesture; instead the next paint waits and draws the newest view.
+  // ---- frame pacing ---- At most one frame of GPU work in flight.
   private fence: WebGLSync | null = null;
   private fenceAt = 0;
   private fenceScale = 1;
@@ -163,10 +160,7 @@ export class Renderer2D {
   private interval = 1000 / 60;
   private lastFrameAt = 0;
 
-  // ---- dynamic resolution ----
-  // Per-pixel layers (implicit curves) cost GPU time proportional to pixels.
-  // While the view moves they are drawn into a smaller buffer sized to fit the
-  // frame budget, then once at full resolution when it is still.
+  // ---- dynamic resolution ---- Per-pixel layers (implicit curves) cost GPU time proportional to pixels.
   private scale = 0;
   private goodFrames = 0;
   private movedAt = -Infinity;
@@ -174,10 +168,8 @@ export class Renderer2D {
   private stillTimer = 0;
   private composite;
   private reproject;
-  // ---- reprojection of the last fully covered frame (see ../reproject.ts) ----
-  // One screen-size texture, reallocated only when the canvas size changes. It is filled by a
-  // GPU copy of the canvas after a draw that was exact, and only ever shown in the blank strips
-  // outside the uploaded geometry while a new scene is pending.
+  // ---- reprojection of the last fully covered frame (see ../reproject.ts) ---- One screen-size texture,
+  // reallocated only when the canvas size changes.
   private snap: { tex: WebGLTexture; w: number; h: number; view: ViewFrame | null; key: string } | null = null;
   private uploadedBounds: Bounds | null = null;
   private layersEpoch = 0;
@@ -190,11 +182,7 @@ export class Renderer2D {
     onShaderError: (error: Error) => void = console.error,
     onShaderPending: () => void = () => {},
   ) {
-    // The canvas is cleared to transparent and the page's paper shows through it. Blending
-    // with SRC_ALPHA / ONE_MINUS_SRC_ALPHA (alpha: ONE / ONE_MINUS_SRC_ALPHA) leaves
-    // premultiplied colour in the buffer, so the canvas must say so. Otherwise the browser
-    // multiplies by alpha a second time, and translucent fills turn grey on light paper and
-    // vanish on dark paper.
+    // The canvas is cleared to transparent and the page's paper shows through it.
     const gl = canvas.getContext("webgl2", {
       antialias: false,
       premultipliedAlpha: true,
@@ -227,9 +215,7 @@ export class Renderer2D {
     viewport?: { bounds: Bounds; sy: number },
   ) {
     const gl = this.gl;
-    // Buffers hold coordinates relative to the origin, and strokes prepared for
-    // this window and scale. While those stay the same, a layer object seen
-    // before (build2D reuses unchanged rows' layers) keeps its uploaded buffer.
+    // Buffers hold coordinates relative to the origin, and strokes prepared for this window and scale.
     const upload = `${origin.x},${origin.y},${ppu},${viewport ? `${viewport.bounds.x_min},${viewport.bounds.x_max},${viewport.bounds.y_min},${viewport.bounds.y_max},${viewport.sy}` : ""}`;
     const previous = new Map<object, Batch>();
     if (upload === this.uploadKey) for (const b of this.batches) previous.set(b.layer, b);
@@ -668,10 +654,7 @@ export class Renderer2D {
           used = detail;
           this.accumulated.content = "";
         } else {
-          // Still: render at full resolution once, keep it, and redraw it from the
-          // texture. When a full frame of these shaders costs more than the frame
-          // budget, show a reduced preview at once and refine in bands of rows that
-          // each fit the budget, so no single GPU frame blocks input or the page.
+          // Still: render at full resolution once, keep it, and redraw it from the texture.
           const acc = this.accumulated;
           const content = `${view}|${implicit.map(({ b }) => `${b.id}:${b.layer.pass ?? "stroke"}:${b.layer.polar ? 1 : 0}:${shaderKey(b.layer.shader)}:${b.layer.mask ? shaderKey(b.layer.mask) : 0}:${b.layer.color}:${b.layer.alpha}:${b.layer.width}`).join(";")}`;
           const full = this.offscreen("full", w, h);
@@ -778,9 +761,8 @@ export class Renderer2D {
       }
     }
     gl.bindVertexArray(null);
-    // Keep this frame for later when it is exact: nothing reprojected in it, nothing provisional,
-    // and the uploaded geometry covers the whole view. A frame that does not qualify leaves the
-    // stored one alone; one that does replaces it, which drops any older picture at once.
+    // Keep this frame for later when it is exact: nothing reprojected in it, nothing provisional, and the
+    // uploaded geometry covers the whole view.
     if (!reprojected && complete && !exactEverywhere && covers(frame, this.uploadedBounds)) {
       const key = `${view}|${this.layersEpoch}|${[...this.hidden].join(",")}`;
       if (!this.snap || this.snap.w !== w || this.snap.h !== h) {

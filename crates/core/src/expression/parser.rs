@@ -311,9 +311,8 @@ impl Parser {
                 self.take();
                 let bindings = self.for_bindings(depth + 1)?;
                 if matches!(self.peek(), TokenKind::Semicolon) {
-                    // `f(r,c) for r=R; c=C` builds a matrix, as in Desmos: one row per
-                    // `r`, one column per `c`. In brackets the same form is a table of
-                    // lists (see `list_or_comprehension`).
+                    // `f(r,c) for r=R; c=C` builds a matrix, as in Desmos: one row per `r`, one column per
+                    // `c`.
                     let mut groups = vec![bindings];
                     while self.eat(&TokenKind::Semicolon) {
                         groups.push(self.for_bindings(depth + 1)?);
@@ -654,10 +653,8 @@ impl Parser {
                 let val = self.expr(0, depth + 1)?;
                 branches.push((Some(first), val));
             } else if is_condition(&first) {
-                // A branch that is only a condition is 1 where it holds:
-                // `{0.9<x<1, 0}` is 1 between 0.9 and 1 and 0 elsewhere, and a lone
-                // `{x>0}` is 1 where x>0 and undefined elsewhere, so it can scale an
-                // expression: `2{x>0}`, `x^{2{x>0}}`.
+                // A branch that is only a condition is 1 where it holds: `{0.9<x<1, 0}` is 1 between 0.9 and
+                // 1 and 0 elsewhere, and a lone `{x>0}` is 1 where x>0 and undefined elsewhere.
                 branches.push((Some(first), Expr::Num(1.0)));
             } else {
                 branches.push((None, first));
@@ -683,9 +680,7 @@ fn is_condition(e: &Expr) -> bool {
     }
 }
 
-/// `[1,2,3,...,10]` may list more than two values before `...` when they are evenly
-/// spaced. Values that are not plain numbers are taken on trust; the range then
-/// follows its first two values.
+/// `[1,2,3,...,10]` may list more than two values before `...` when they are evenly spaced.
 fn arithmetic(items: &[Expr]) -> bool {
     fn literal(e: &Expr) -> Option<f64> {
         match e {
@@ -728,11 +723,7 @@ pub(super) fn parse(source: &str) -> Result<CompiledExpression, String> {
     Ok(CompiledExpression { ast })
 }
 
-/// Rewrites `name(…)` as `name*(…)` wherever `name` is not something that can be
-/// called. Desmos decides this per document: `t(P-Q)`, `x\frac{1}{2}` and
-/// `k(x+1)` are products unless a function with that name is defined.
-/// `callable` answers for names defined in the document; builtins, keywords
-/// and method names after `.` are always left alone.
+/// Rewrites `name(…)` as `name*(…)` wherever `name` is not something that can be called.
 pub fn implicit_products(source: &str, callable: &dyn Fn(&str) -> bool) -> String {
     let bytes = source.as_bytes();
     let mut inserts = Vec::new();
@@ -805,9 +796,7 @@ pub fn implicit_products(source: &str, callable: &dyn Fn(&str) -> bool) -> Strin
     out
 }
 
-/// `a ± b` is `a + [b, -b]` and `a ∓ b` is `a + [-b, b]`; with no `a`, just the list. Lists
-/// broadcast item by item, so the signs pair up the usual way (`a ± b ∓ c` is
-/// [a+b-c, a-b+c]) and a graph such as `y=±√x` draws one curve per sign.
+/// `a ± b` is `a + [b, -b]` and `a ∓ b` is `a + [-b, b]`; with no `a`, just the list.
 fn plus_minus(op: &TokenKind, lhs: Option<Expr>, rhs: Expr) -> Expr {
     let negated = Expr::Unary(TokenKind::Minus, Box::new(rhs.clone()));
     let items = if matches!(op, TokenKind::PlusMinus) { vec![rhs, negated] } else { vec![negated, rhs] };

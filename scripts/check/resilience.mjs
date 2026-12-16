@@ -1,6 +1,5 @@
-// What keeps the app usable when something goes wrong: a row that cannot be drawn leaves the
-// other rows working, and an offer to bring back the last graph appears in a fresh tab.
-// Run with a Vite server via LOCUS_URL, or let this script start its own on 5201.
+// What keeps the app usable when something goes wrong: a row that cannot be drawn leaves the other rows
+// working, and an offer to bring back the last graph appears in a fresh tab.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';

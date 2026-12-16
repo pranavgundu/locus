@@ -106,9 +106,7 @@ float estimateAt(vec2 pixel) {
 }
 void main() {
  vec2 p=gl_FragCoord.xy-u_res*0.5;
- // Most pixels are far from every curve. The coverage samples below sit within
- // 0.36px of the centre, so a centre estimate beyond the per-sample rejection
- // distance plus a pixel rejects all four with one evaluation instead of four.
+ // Most pixels are far from every curve.
  float centre=estimateAt(p);
  if(centre>(u_width*0.5+0.75)*4.0+1.0) discard;
  // Fixed 2x2 coverage sampling avoids a single center sample dropping thin

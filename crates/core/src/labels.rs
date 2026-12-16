@@ -271,13 +271,6 @@ pub struct PointText {
 }
 
 /// Resolve a Desmos-style dynamic label (`${expr}`) for every point of a row.
-///
-/// Each interpolation is evaluated once against the document context. On a
-/// point list, a list-valued interpolation pairs with the points by index, as
-/// in Desmos: points `(L, L^2)` labelled `${L}` show each point's own `L`.
-/// `x`, `y` and `n` name the point's coordinates and 1-based index; an
-/// interpolation that uses them is evaluated per point. `translate` turns an
-/// interpolation body into engine source (LaTeX from the editor).
 pub fn point_texts(
     template: &str,
     value: &Value,

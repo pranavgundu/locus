@@ -1,7 +1,5 @@
-// Feedback and discoverability, in the real app: the slow-graph notice with Stop (an artificially heavy
-// row), the Cmd/Ctrl+K function palette, suggestions and the signature line while typing, and the
-// did-you-mean under a misspelled name. Needs the wasm build with the `catalog` operation.
-// Run: LOCUS_URL=http://127.0.0.1:5430 node scripts/check/discover.mjs   (or let it start Vite on 5197)
+// Feedback and discoverability, in the real app: the slow-graph notice with Stop (an artificially heavy row),
+// the Cmd/Ctrl+K function palette.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';

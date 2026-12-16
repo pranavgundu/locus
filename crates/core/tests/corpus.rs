@@ -1,18 +1,5 @@
-//! A corpus of published equations (classical curves and functions from Wikipedia's
-//! curve lists, the UCI 3DXM gallery and hand-checked classics), pushed through the
-//! LaTeX reader and the graph sampler. `tests/data/curves.tsv` holds one
-//! `origin<TAB>latex` row per equation.
-//!
-//! Three things are checked for every row that the engine accepts:
-//!   * the sampler returns without panicking and every coordinate is finite;
-//!   * output size stays within the sampler's own budgets;
-//!   * each contour vertex of an `lhs = rhs` row satisfies the equation, and each
-//!     vertex of a `y = f(x)` row equals the interpreter's value of `f`.
-//!
-//! Rows the engine rejects, or whose output breaks those properties, are listed in
-//! `tests/data/known.txt`. That file is a ratchet: a new failure is a
-//! regression, and a listed row that now passes must be removed (run with
-//! `UPDATE_CORPUS=1` to rewrite it after reviewing the report this test prints).
+//! A corpus of published equations (classical curves and functions from Wikipedia's curve lists, the UCI 3DXM
+//! gallery and hand-checked classics), pushed through the LaTeX reader and the graph sampler.
 use locus_core::api::execute_json;
 use locus_core::expression::{Context, Value, evaluate};
 use serde_json::{Value as Json, json};

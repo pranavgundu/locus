@@ -257,8 +257,6 @@ where
     }
     cuts.sort_by(f64::total_cmp);
     // Feature discovery can return both sides of one feature a few ulps apart.
-    // A panel that narrow has no room for quadrature nodes and holds at most
-    // |f| times a few ulps of area, so its neighbours absorb it.
     let separable = |a: f64, b: f64| {
         !a.is_finite() || !b.is_finite() || b - a > 64. * f64::EPSILON * a.abs().max(b.abs())
     };
@@ -304,15 +302,7 @@ where
         converged: true,
     })
 }
-/// ∫₀^∞ g(u) du, where `origin` is the finite end in the caller's variable and
-/// sets the length scale.
-///
-/// Three kinds of tail need different treatment:
-/// - decaying tails map onto [0, 1) with u = t/(1-t) and integrate adaptively;
-/// - tails that keep changing sign (sin x/x) integrate half-wave by half-wave,
-///   and Wynn's ε-algorithm sums the alternating partial integrals;
-/// - tails that decay too slowly to be integrable (1/x, 1/(x ln x)) are reported
-///   as divergent instead of returning whatever the transform settles on.
+/// ∫₀^∞ g(u) du, where `origin` is the finite end in the caller's variable and sets the length scale.
 fn semi_infinite<G>(
     g: &mut G,
     origin: f64,
@@ -344,9 +334,8 @@ where
     Ok(result)
 }
 
-/// Far out, consecutive doubling blocks of an integrable tail shrink
-/// geometrically: ∫ over [X, 2X] of x^-p is 2^(1-p) times the block before. A
-/// tail like 1/x or 1/(x ln x) keeps adding nearly the same amount per block.
+/// Far out, consecutive doubling blocks of an integrable tail shrink geometrically: ∫ over [X, 2X] of x^-p is
+/// 2^(1-p) times the block before.
 fn tail_converges<G>(
     g: &mut G,
     scale: f64,
@@ -700,10 +689,7 @@ where
             options.max_evaluations,
             evaluations,
         )?);
-        // A genuine integrable singularity loses area as its adjacent panels
-        // shrink. A pole instead grows the same signed contribution at each
-        // refinement. Reject that refinement before the growing finite sum is
-        // mistaken for a converged integral.
+        // A genuine integrable singularity loses area as its adjacent panels shrink.
         let child_value = sum(children.iter().map(|p| p.value));
         let same_sign = children
             .iter()

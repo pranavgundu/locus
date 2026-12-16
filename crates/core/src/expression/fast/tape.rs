@@ -1,17 +1,5 @@
-//! Compiles a lowered `Node` tree into a register tape (`run.rs`), optimising on the way:
-//!
-//! * constant folding, by calling the same scalar functions the interpreters call;
-//! * common-subexpression elimination by hash-consing, scoped so that a value computed
-//!   inside a conditional region is never reused outside it, and invalidated whenever a
-//!   slot it reads is rewritten;
-//! * loop-invariant code motion out of `Series`/`Integral` bodies, decided from the set
-//!   of slots a loop writes (not by pattern);
-//! * dead-branch elimination for conditions that fold to constants;
-//! * copy propagation of `Let` bindings;
-//! * `PowConst`: a constant exponent's negative-base behaviour classified once.
-//!
-//! Operations are pure and undefined is NaN, so hoisting or sharing a computation never
-//! changes a result, only whether and where it is computed.
+//! Compiles a lowered `Node` tree into a register tape (`run.rs`), optimising on the way:  * constant
+//! folding, by calling the same scalar functions the interpreters call.
 
 use super::run::{
     IntegralOp, IterateAction, IterateOp, MAX_ITERATE_PARAMETERS, NAN, Op, SeriesOp, SkipWhen, bin, chain, cmp, dist, f1, f2, lookup, minmax,
@@ -271,9 +259,7 @@ impl Builder {
         r
     }
 
-    /// Where an operation with these dependencies is emitted: the innermost context it
-    /// cannot leave. It leaves a loop body when it is evaluated unconditionally there and
-    /// reads nothing the loop writes.
+    /// Where an operation with these dependencies is emitted: the innermost context it cannot leave.
     fn target(&self, deps: Deps) -> (usize, usize) {
         let mut ci = self.ctxs.len() - 1;
         while ci > 0
@@ -676,9 +662,7 @@ impl Builder {
         })
     }
 
-    /// Compiles a loop body into its own code. Loop-invariant operations are emitted into
-    /// the enclosing context instead (see `target`). Returns the body code, its result
-    /// register, what the result depends on, and the slots the loop writes.
+    /// Compiles a loop body into its own code.
     fn loop_body(&mut self, body: &Node, slot: usize) -> (Vec<Op>, u32, Deps, Deps) {
         let level = self.ctxs.len();
         let written = written_slots(body) | slot_bit(slot) | poison_bit(level);

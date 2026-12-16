@@ -409,11 +409,8 @@ impl Matrix {
             Err("Determinant overflow".into())
         }
     }
-    /// Scale rows then columns by exact powers of two so every row and column
-    /// has largest magnitude in `[1, 2)`. Returns `R A C` with the row and
-    /// column exponents `r`, `c` (entry `a_ij` is multiplied by `2^-(r_i+c_j)`).
-    /// A pivot at or below `n * EPSILON` is then a genuine numerical zero,
-    /// whatever the original row or column scaling.
+    /// Scale rows then columns by exact powers of two so every row and column has largest magnitude in `[1,
+    /// 2)`.
     fn equilibrated(&self) -> (Vec<Vec<f64>>, Vec<i32>, Vec<i32>) {
         fn exp_of(m: f64) -> i32 {
             if m <= 0.0 || !m.is_finite() {

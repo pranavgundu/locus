@@ -1,8 +1,5 @@
-// Example graphs for the guide (site/, `<Examples />`): the gallery's, grouped by `group`, and smaller
-// ones shown in the guide section named by `section`. The calculator opens any of them when
-// its address ends in `?example=<id>`. Each row's `latex` is exactly what
-// the editor holds; `show` is how the guide writes it (what you would type), when that
-// differs from the LaTeX enough to matter.
+// Example graphs for the guide (site/, `<Examples />`): the gallery's, grouped by `group`, and smaller ones
+// shown in the guide section named by `section`.
 import {
   DEFAULT_CAMERA, DEFAULT_SETTINGS, expression, newId,
   type Camera3D, type ExpressionRow, type GraphSettings, type Ink, type Row, type View2D,

@@ -1,6 +1,5 @@
-//! The regression templates, residual rows and per-row options exactly as the
-//! frontend sends them (LaTeX sources through the scene operation). The LaTeX
-//! strings mirror `regressionLatex` in `src/lib/table.ts`.
+//! The regression templates, residual rows and per-row options exactly as the frontend sends them (LaTeX
+//! sources through the scene operation).
 use locus_core::api::execute_json;
 use serde_json::{Value, json};
 

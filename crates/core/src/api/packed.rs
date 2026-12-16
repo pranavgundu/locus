@@ -1,21 +1,4 @@
 //! Scene geometry out of WASM as flat number buffers instead of JSON text.
-//!
-//! Sampled geometry is most of a scene's size: hundreds of thousands of `{x, y}`
-//! points or surface triangles. Printing it as JSON and parsing it back into JS
-//! objects in the worker cost about as much as sampling. Here each geometry run is
-//! copied into one `f64` buffer (surface meshes into one `f32` buffer, already in
-//! the renderer's layout) and replaced by an empty value in the JSON for the rest.
-//! A small layout says where each run lives. The worker rebuilds exactly the
-//! packed form `src/engine/backend/transfer.ts` produces, so the result the UI
-//! receives is identical to the JSON route's.
-//!
-//! Shared by the WASM worker (`crates/wasm`) and the Tauri host (`into_frame`).
-//!
-//! Precision: coordinates (curves, points, meshes, polygons) stay `f64`, since
-//! picking, key points and exports read them. Only render-only data is `f32`:
-//! surface meshes (the GPU buffer is `f32`, and `surface_triangles` is replaced by
-//! that mesh before anything else sees it) and per-vertex colors (stored `f32` by
-//! the engine already, so widening them to `f64` is exact).
 
 use crate::graphing::{GraphOutput, Point, VertexColors};
 use crate::scene::Scene;
@@ -192,10 +175,7 @@ fn take_graph(graph: &mut GraphOutput, out: &mut Writer) -> Result<RowLayout, St
             inequality_mesh: out.colors(&inequality_mesh)?,
         });
     }
-    // A mesh is laid out for the GPU here, as `surfaceMesh` would. One where every
-    // triangle carries exact normals ships them; one where none does ships positions
-    // only and the receiver averages face normals. A mix stays as JSON triangles.
-    // These are render-only, so `f32` loses nothing a consumer reads.
+    // A mesh is laid out for the GPU here, as `surfaceMesh` would.
     let tris = &graph.surface_triangles;
     let exact = tris.iter().filter(|t| t.normals.is_some()).count();
     if !tris.is_empty() && (exact == 0 || exact == tris.len()) {
@@ -262,10 +242,8 @@ pub fn pack(mut scene: Scene) -> Result<Packed, String> {
     })
 }
 
-/// Frame for one binary message: four little-endian `u32` (JSON bytes, layout bytes,
-/// `f64` count, `f32` count), the JSON, the layout, zero padding to a multiple of 8,
-/// the `f64`s, then the `f32`s. The `f64` run starts 8-byte aligned in the message,
-/// so a typed array can view it in place.
+/// Frame for one binary message: four little-endian `u32` (JSON bytes, layout bytes, `f64` count, `f32`
+/// count), the JSON, the layout, zero padding to a multiple of 8, the `f64`s, then the `f32`s.
 const HEADER: usize = 16;
 
 fn padding(len: usize) -> usize {

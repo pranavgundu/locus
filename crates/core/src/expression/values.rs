@@ -585,10 +585,8 @@ pub(super) fn list_position(index: f64, length: usize) -> Option<usize> {
     let index = index.floor();
     (index.is_finite() && index >= 1.0 && index <= length as f64).then(|| index as usize - 1)
 }
-/// `infinity` is a real value inside a calculation (`x<infinity`, `arctan(infinity)`),
-/// but a result that is still infinite is undefined, as `1/0` already is.
-/// Infinite numbers stay (∞ is a value); NaN and points or vectors with an
-/// infinite coordinate, which name no place, become undefined.
+/// `infinity` is a real value inside a calculation (`x<infinity`, `arctan(infinity)`), but a result that is
+/// still infinite is undefined, as `1/0` already is.
 pub(super) fn settle_infinite(value: Value) -> Value {
     match value {
         Value::Number(n) if n.is_nan() => Value::Undefined,

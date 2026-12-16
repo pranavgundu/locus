@@ -103,10 +103,8 @@ pub(super) fn builtin(
             }
         }
     }
-    // A list of lists reduces column by column, as several lists do (below):
-    // `total([[1,2],[3,4]])` is `[4,6]`, the same as `total([1,2],[3,4])`. Lists of
-    // matrices and deeper nesting reduce the same way, one level at a time; the result is
-    // as long as the shortest inner list.
+    // A list of lists reduces column by column, as several lists do (below): `total([[1,2],[3,4]])` is
+    // `[4,6]`, the same as `total([1,2],[3,4])`.
     if matches!(
         name,
         "mean" | "median" | "stdev" | "stddev" | "stdevp" | "var" | "variance" | "varp" | "mad"
@@ -136,9 +134,8 @@ pub(super) fn builtin(
             .collect::<Result<Vec<_>, _>>()
             .map(Value::List);
     }
-    // Given several arguments, a reducer pairs them up index by index when any is a list,
-    // as in Desmos: `mean([1,2],[3,10])` is `[2,6]` and `max([1,7],5)` is `[5,7]`. Scalars
-    // repeat and the result is as long as the shortest list.
+    // Given several arguments, a reducer pairs them up index by index when any is a list, as in Desmos:
+    // `mean([1,2],[3,10])` is `[2,6]` and `max([1,7],5)` is `[5,7]`.
     if matches!(
         name,
         "mean"

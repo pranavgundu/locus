@@ -1,12 +1,4 @@
-//! Engine baseline for the performance programme. Every case drives the public
-//! JSON API (`locus_core::api::execute_json`) with documents generated from
-//! templates, so each group measures a class of input rather than one equation.
-//!
-//! `cargo bench -p locus-core --bench engine [-- <filter>]`
-//! Recursion cases use two-argument functions: a one-argument definition such as
-//! `r(n)={n=0:1,n*r(n-1)}` is also plotted over real x and currently overflows the
-//! native stack in a scene (non-integer n never reaches the base case).
-//! Quick run: `-- --quick`. Value size is printed once at start.
+//! Engine baseline for the performance programme.
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use locus_core::api::execute_json;

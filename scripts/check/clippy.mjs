@@ -1,7 +1,4 @@
-// `node scripts/check/clippy.mjs [--print]`: runs clippy over the workspace (except the desktop
-// host, which needs system GTK libraries) and fails only if the warning count grew past the
-// baseline in scripts/check/clippy.json. Lower the baseline whenever warnings are fixed.
-// Errors (a lint set to deny, or code that does not compile) always fail.
+// `node scripts/check/clippy.mjs [--print]`: runs clippy over the workspace (except the desktop host.
 import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 

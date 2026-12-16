@@ -1,7 +1,5 @@
-// Logarithmic axes in the app: the settings checkboxes convert the view, curves come back in
-// log coordinates, the axes are labelled in powers of ten, readouts, typed bounds and dragged
-// points use real values, and undo returns to linear axes. Run with a Vite server via
-// LOCUS_URL, or let this script start its own on 5199.
+// Logarithmic axes in the app: the settings checkboxes convert the view, curves come back in log coordinates,
+// the axes are labelled in powers of ten, readouts.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';

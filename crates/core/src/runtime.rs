@@ -22,9 +22,8 @@ impl SceneSession {
     pub fn prepared(&self) -> &PreparedScene {
         &self.prepared
     }
-    /// Becomes the plan in `source`, returning what changed from the plan held until
-    /// now (a `PreparedDelta` as JSON) for hosts holding that plan, or an empty string
-    /// when the change is not smaller than the plan. On error the session is unchanged.
+    /// Becomes the plan in `source`, returning what changed from the plan held until now (a `PreparedDelta`
+    /// as JSON) for hosts holding that plan.
     pub fn replace_from_json(&mut self, source: &str) -> Result<String, String> {
         api::check_request_size(source)?;
         let next: PreparedScene =

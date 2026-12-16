@@ -172,9 +172,7 @@ impl Editor {
         Some(text)
     }
 
-    /// Replace the selection (if any) with pasted text. LaTeX (what a copy from this editor
-    /// holds) is read as LaTeX; anything else is plain ASCII or Desmos-style text and is
-    /// typed, so `x^2+sqrt(x)` or `sum_(k=1)^n` builds the same structures typing it would.
+    /// Replace the selection (if any) with pasted text.
     pub fn paste(&mut self, source: &str) {
         if Self::looks_like_latex(source) {
             self.write(source);
@@ -564,9 +562,8 @@ impl Editor {
         nodes
     }
 
-    /// After a letter: read the whole run of letters (and operator names already formed
-    /// from them) afresh, so `vector` followed by `field` becomes `vectorfield`, and a
-    /// structure word that ends the run (`sqrt`, `sum`) opens that structure.
+    /// After a letter: read the whole run of letters (and operator names already formed from them) afresh, so
+    /// `vector` followed by `field` becomes `vectorfield`.
     fn complete_word(&mut self) {
         let end = self.cursor.offset;
         let (start, letters) = {
@@ -952,9 +949,8 @@ impl Editor {
 
     // ---- words ----
 
-    /// How a node groups when moving by word: names and numbers (with their scripts) run
-    /// together, an operator run is one word, and an upright function name or a structure
-    /// (fraction, root, brackets) is a word of its own. Spaces are skipped.
+    /// How a node groups when moving by word: names and numbers (with their scripts) run together, an
+    /// operator run is one word.
     fn word_class(node: &Node) -> u8 {
         match node {
             Node::Space(_) => 0,
@@ -1222,9 +1218,8 @@ impl Editor {
         }
     }
 
-    /// Insert LaTeX, then put the caret in the first blank among what was inserted: a big
-    /// operator's lower limit if there is one, otherwise the leftmost blank. If the
-    /// inserted text has no blank the caret ends after it.
+    /// Insert LaTeX, then put the caret in the first blank among what was inserted: a big operator's lower
+    /// limit if there is one, otherwise the leftmost blank.
     pub fn write_into_blank(&mut self, source: &str) -> bool {
         self.delete_selection();
         let (base, start) = (self.cursor.path.clone(), self.cursor.offset);

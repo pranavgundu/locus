@@ -1,6 +1,5 @@
-//! The packed route (`api::packed`, used by the WASM worker and the desktop host)
-//! must carry exactly what the JSON route does: f64 fields bit for bit, the f32
-//! ones (surface meshes, per-vertex colors) rounded to f32.
+//! The packed route (`api::packed`, used by the WASM worker and the desktop host) must carry exactly what the
+//! JSON route does: f64 fields bit for bit.
 use locus_core::api::{self, Request, packed};
 use locus_core::scene;
 use serde_json::{Value, json};

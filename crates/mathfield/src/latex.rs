@@ -1,7 +1,4 @@
-//! LaTeX in and out. The writer emits one canonical spelling for every document; the
-//! reader accepts that spelling plus the common alternatives (`\dfrac`, `\left|`,
-//! `x^2`, `\operatorname{name}`, thin spaces) and never fails: what it does not
-//! understand is kept as literal characters.
+//! LaTeX in and out.
 use crate::model::{BigKind, Node, Row};
 use crate::names;
 

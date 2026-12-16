@@ -38,9 +38,8 @@ pub(super) struct EvaluationState {
     pub(super) memo_generation: u64,
     /// Every variable a function's body can read, through the functions it calls too.
     pub(super) free_variables: HashMap<String, std::sync::Arc<[String]>>,
-    /// Variable values that already passed the size, depth and validity checks,
-    /// keyed by the address of their `Arc`. The entry keeps the `Arc` alive, so
-    /// an address is never reused for a different value while it is listed.
+    /// Variable values that already passed the size, depth and validity checks, keyed by the address of their
+    /// `Arc`.
     validated_variables: HashMap<usize, std::sync::Arc<Value>>,
 }
 
@@ -57,12 +56,7 @@ pub(super) struct MemoEntry {
     pub(super) reused: bool,
 }
 
-/// Function call results that successive evaluations of one context share
-/// (`Context::share_call_results`). A result is found by the call's arguments and
-/// the identity of each variable it reads, so a variable rebound between
-/// evaluations, like a graph's `x`, keys its calls afresh while calls that read only
-/// what stayed put are answered at once. Everything else a result depends on is in
-/// `MemoGuard`, and the results are dropped when that differs.
+/// Function call results that successive evaluations of one context share (`Context::share_call_results`).
 #[derive(Default)]
 pub(crate) struct SharedMemo {
     guard: Option<MemoGuard>,
@@ -73,8 +67,6 @@ pub(crate) struct SharedMemo {
 }
 
 /// What, besides its arguments and variables, decides a function call's result.
-/// The tables are held, not just compared, so that one changed in place is copied
-/// first and so no longer matches.
 struct MemoGuard {
     functions: super::SharedMap<super::FunctionDef>,
     function_ids: super::SharedMap<String>,
@@ -115,9 +107,7 @@ impl SharedMemo {
         state.call_memo_items = self.items;
         state.free_variables = std::mem::take(&mut self.free_variables);
     }
-    /// Takes the results back. A result the evaluation after the one that made it
-    /// did not use is dropped: one that depends on what changes between
-    /// evaluations, like `N(x, w)` at a single `x`, would otherwise fill the memo.
+    /// Takes the results back.
     pub(super) fn keep(&mut self, state: &mut EvaluationState) {
         let generation = self.generation;
         let mut entries = std::mem::take(&mut state.call_memo);
@@ -150,9 +140,7 @@ impl EvaluationState {
         }
     }
 
-    /// Run the checks a variable read makes, once per stored value. Only
-    /// successes are remembered; failures recompute so the message names the
-    /// variable being read.
+    /// Run the checks a variable read makes, once per stored value.
     fn validate_variable(
         &mut self,
         name: &str,
@@ -185,9 +173,7 @@ fn shared_list_variable_exists(e: &Expr, c: &Context) -> bool {
     ) && matches!(c.variables.get(s), Some(Value::List(_)))
 }
 
-/// A list stored in a variable, read without copying it. `None` when `e` is not a
-/// plain read of a stored list, in which case `eval` handles it. Charges the
-/// same depth and work budget `eval` would for the read.
+/// A list stored in a variable, read without copying it.
 pub(super) fn shared_list_variable(
     e: &Expr,
     c: &Context,
@@ -216,10 +202,8 @@ pub(super) fn shared_list_variable(
     Some(budget.validate_variable(s, &value).map(|()| value))
 }
 
-/// What a registration changed, so a function frame can undo exactly that when
-/// it returns, in time proportional to its body. A recursive call shares its
-/// caller's compiled body, so it can overwrite the caller's sites; undoing
-/// restores them.
+/// What a registration changed, so a function frame can undo exactly that when it returns, in time
+/// proportional to its body.
 struct Sites<'a> {
     map: &'a mut HashMap<usize, u64>,
     added: Vec<(usize, Option<u64>)>,
@@ -507,10 +491,8 @@ pub(super) fn eval(
         }
         Expr::MethodCall(value, method, args) => eval_method_call(e, value, method, args, c, d, budget),
         Expr::Comprehension(bindings, body) => {
-            // As in Desmos, the first variable changes fastest: `10a+b for a=[1,2], b=[1,2,3]`
-            // is [11,21,12,22,13,23]. That needs the last binding outermost, which is only
-            // possible when no binding's list refers to another binding's variable; lists
-            // that do (`j=[1...i]`) keep their written nesting so each sees the ones before it.
+            // As in Desmos, the first variable changes fastest: `10a+b for a=[1,2], b=[1,2,3]` is
+            // [11,21,12,22,13,23].
             let names = bindings
                 .iter()
                 .map(|(name, _)| name.clone())
@@ -528,9 +510,8 @@ pub(super) fn eval(
                 eval_for(bindings, body, 0, c, d + 1, budget)
             }
         }
-        // `body with a=v` substitutes `v` for `a`, lists included: `Z[Z>3] with
-        // Z=[1...6]` filters the whole list and `total(L) with L=[1,2,3]` is 6.
-        // List-valued bindings broadcast through the body like any list does.
+        // `body with a=v` substitutes `v` for `a`, lists included: `Z[Z>3] with Z=[1...6]` filters the whole
+        // list and `total(L) with L=[1,2.
         Expr::With(body, bindings) => {
             let values = bindings
                 .iter()
@@ -778,8 +759,6 @@ pub(super) fn eval(
         }
         Expr::Call(name, args) if name == "is_defined" && args.len() == 1 => {
             // Symbolic derivatives retain the source expression's domain.
-            // Domain failures must mask the derivative rather than make the
-            // condition itself fail (as a comparison of Undefined does).
             match eval(&args[0], c, d + 1, budget) {
                 Ok(Value::Undefined) | Err(_) => Ok(Value::Bool(false)),
                 Ok(_) => Ok(Value::Bool(true)),
@@ -1119,9 +1098,7 @@ pub(super) fn eval(
     }
 }
 
-/// `value.property`: a property of the value, else a one-argument builtin of that
-/// name (`z.real`). A property a list does not have applies to each item, so
-/// `L.real` and `[p, q].radius` work like their scalar forms.
+/// `value.property`: a property of the value, else a one-argument builtin of that name (`z.real`).
 fn project_value(
     value: Value,
     property: &str,
@@ -1209,10 +1186,8 @@ struct Derivative {
     free: Vec<String>,
 }
 
-/// The derivative of `function_name` depends only on the definitions it reaches
-/// (functions are inlined through the chain rule), the angle mode and complex
-/// mode; never on variable values. The key holds all of them, so a hit is the
-/// derivative the general path would compute.
+/// The derivative of `function_name` depends only on the definitions it reaches (functions are inlined
+/// through the chain rule), the angle mode and complex mode; never on variable values.
 fn cached_derivative(
     function_name: &str,
     body: &super::CompiledExpression,

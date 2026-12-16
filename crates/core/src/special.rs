@@ -87,10 +87,7 @@ fn tail(x: f64) -> f64 {
     (-z * z - 0.5625).exp() * ((z - x) * (z + x) + r / q).exp() / x
 }
 
-/// Inverse hyperbolic tangent, accurate to the last bits right up to ±1. `f64::atanh` rounds
-/// `2x/(1-x)` before taking `ln_1p`, which throws away what tells one ulp below 1 from 1 itself:
-/// it is about 2% off at 0.9999999999999999. Away from the ends the first form is exact enough;
-/// near them `1-|x|` is computed without rounding, so the ratio keeps every bit.
+/// Inverse hyperbolic tangent, accurate to the last bits right up to ±1.
 pub fn atanh(x: f64) -> f64 {
     let a = x.abs();
     let half_log = if a < 0.5 { 0.5 * (2.0 * a / (1.0 - a)).ln_1p() } else { 0.5 * ((1.0 + a) / (1.0 - a)).ln() };

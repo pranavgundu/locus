@@ -1,6 +1,4 @@
 // Builds the engine with WebAssembly SIMD (simd128) into src/wasm-simd.
-// Same crate and glue as `bun run wasm`; only the .wasm differs (the loader swaps the bytes).
-// Separate target dir so the plain and SIMD builds never invalidate each other.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';

@@ -316,10 +316,8 @@ fn zoomed_out_parabola_keeps_its_vertex_and_smooth_visible_branches() {
             points.iter().any(|p| p.y < span * 0.0002),
             "missing vertex at span {span}"
         );
-        // Check the interpolation error of every visible chord, in pixels
-        // on a 2000px viewport, rather than just counting sampled points:
-        // the on-screen distance from the curve at the chord's midpoint to
-        // the chord (vertical error is invisible on a near-vertical chord).
+        // Check the interpolation error of every visible chord, in pixels on a 2000px viewport, rather than
+        // just counting sampled points.
         let px = |v: f64| v / (2.0 * span) * 2000.0;
         for segment in &graph.segments {
             for pair in segment.windows(2) {
@@ -1983,9 +1981,8 @@ fn three_d_coordinates_classify_as_surfaces_and_two_d_keeps_its_meaning() {
     assert!(matches!(kind("y<x^2", &flat), GraphKind::Inequality { .. }));
 }
 
-/// Desmos 3D extends a curve to a surface when its equation mentions z, and
-/// `+0z` is the documented way to write that. A coefficient written right
-/// against the name must not hide it.
+/// Desmos 3D extends a curve to a surface when its equation mentions z, and `+0z` is the documented way to
+/// write that.
 #[test]
 fn a_zero_z_term_extends_a_curve_to_a_surface() {
     let three_d = Context {

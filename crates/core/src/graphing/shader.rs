@@ -37,11 +37,6 @@ const JUMPS: &str = "it has jumps (floor, mod, piecewise, sign...)";
 const RANGE: &str = "its values may leave single-precision range in this view";
 
 /// The restriction groups of `expr` as proven fast programs.
-///
-/// Every condition must be a boolean program with no jumps whose interval bounds prove it
-/// defined and float32-safe over the view (the CPU reads an undefined condition as false,
-/// which an `Or` of shader samples would not reproduce). Equality restrictions (`a=b`, a
-/// measure-zero set the CPU draws as a boundary) stay on the CPU.
 fn restriction_programs(
     expr: &RestrictedExpression,
     viewport: Viewport,
@@ -148,15 +143,8 @@ fn boundary_of(
     }))
 }
 
-/// `y < f(x)` style inequalities: a fill predicate plus the zero set of the field
-/// (`lhs - rhs`) as its boundary. The field may be undefined over parts of the view
-/// (undefined is outside, on the CPU and here). Jumps, unsafe float32 ranges and
-/// restrictions that are not provably defined stay on the CPU.
-///
-/// With `lines_hidden` (the row's boundary is not drawn) no stroke is needed, so the two
-/// reasons a boundary could not be drawn no longer apply: a strict relation (a dashed stroke)
-/// and a field with jumps (a stroke cannot project onto a jump). The predicate itself is
-/// evaluated pixel by pixel, so it only has to be float32-safe over the view.
+/// `y < f(x)` style inequalities: a fill predicate plus the zero set of the field (`lhs - rhs`) as its
+/// boundary.
 pub(super) fn inequality_shader_for(
     expr: &RestrictedExpression,
     relation: InequalityRelation,
@@ -206,10 +194,8 @@ pub(super) fn inequality_shader_for(
     })
 }
 
-/// A boolean region predicate (`x>0 and y<1`): a fill predicate plus one boundary
-/// stroke per comparison, styled as `region_boundary_constraints` does for the
-/// CPU. Requires every comparison of the predicate to have a boundary (so nothing
-/// the CPU strokes is lost), and each comparison field to be eligible.
+/// A boolean region predicate (`x>0 and y<1`): a fill predicate plus one boundary stroke per comparison,
+/// styled as `region_boundary_constraints` does for the CPU.
 pub(super) fn region_shader_for(
     expr: &RestrictedExpression,
     source: &str,
@@ -257,10 +243,8 @@ pub(super) fn region_shader_for(
     })
 }
 
-/// Polar-implicit `F(r, theta) = 0` (as the CPU polar contour evaluates it, with
-/// `r = hypot(x, y)` and `theta` the principal angle in `[-pi, pi]`, in degrees
-/// for `AngleMode::Degrees`) as a Cartesian zero set. Restrictions, jumps and
-/// anything not proven float32-safe over the view and the angle range stay on the CPU.
+/// Polar-implicit `F(r, theta) = 0` (as the CPU polar contour evaluates it, with `r = hypot(x, y)` and
+/// `theta` the principal angle in `[-pi, pi]`, in degrees for `AngleMode.
 pub(super) fn polar_shader_for(
     expr: &RestrictedExpression,
     parameter: &str,

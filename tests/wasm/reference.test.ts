@@ -1,6 +1,5 @@
-// The function reference (site/src/content/docs/reference.mdx) cannot drift from the engine: it is
-// generated from the engine's function list (scripts/tools/reference.mjs), and every example on it
-// is run here.
+// The function reference (site/src/content/docs/reference.mdx) cannot drift from the engine: it is generated
+// from the engine's function list (scripts/tools/reference.mjs).
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 // @ts-expect-error a plain script

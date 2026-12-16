@@ -302,11 +302,8 @@ pub(super) fn call(name: &str, mut a: Vec<Value>) -> Result<Value, String> {
         _ => Err(format!("unknown function '{name}'")),
     }
 }
-/// The read-only list reducers (`total`, `mean`, `length`, ...) applied to one list
-/// that is only borrowed, so a list stored in a variable is not copied to be read.
-/// `None` when the call is not one of those, or the list holds anything but numbers
-/// (points, shapes and the rest take the general path); the results are those of
-/// `call`.
+/// The read-only list reducers (`total`, `mean`, `length`, ...) applied to one list that is only borrowed, so
+/// a list stored in a variable is not copied to be read.
 pub(in crate::expression) fn reduce_borrowed_list(
     name: &str,
     items: &[Value],

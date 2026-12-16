@@ -216,13 +216,7 @@ fn fractional_cut_enabled() -> bool {
     }
 }
 
-/// Guard analysis of a one-parameter recursive body. Returns the smallest numeric
-/// threshold the parameter is compared against, when every use of the parameter
-/// that can steer evaluation (a piece condition, `if`, `and`/`or`, or anything
-/// that loops or indexes) is either such a comparison against a literal or sits
-/// inside a recursive call's argument. Below that threshold every comparison has
-/// a fixed outcome, so the same branch is taken at every point of a decreasing
-/// walk. `None` means the body is not analysable.
+/// Guard analysis of a one-parameter recursive body.
 struct GuardAnalysis<'a> {
     name: &'a str,
     parameter: &'a str,
@@ -455,10 +449,8 @@ pub(super) fn eval_recursive_fractional(
     let mut pending = Vec::new();
     let mut current = *target;
     let mut base_found = false;
-    // Guard stabilisation: once the walk is below every threshold the body
-    // compares the parameter with, each step takes the same branch and reports
-    // the same missing dependency, so the remaining steps are skipped (their
-    // work budget is still charged).
+    // Guard stabilisation: once the walk is below every threshold the body compares the parameter with, each
+    // step takes the same branch and reports the same missing dependency.
     let cut_threshold = if fractional_cut_enabled() {
         guard_min_threshold(ast, name, &function.parameters[0], context)
     } else {
@@ -758,10 +750,8 @@ pub(super) fn eval_recursive_2d(
         *state = trial;
         Some(Ok(value))
     } else {
-        // The table holds only (n', k') with n' <= n and k' <= k. A recursion
-        // that steps outside it, such as an accumulator `h(n-1, k+1)`, is
-        // evaluated directly instead; a recursion with no base case fails
-        // there on depth.
+        // The table holds only (n', k') with n' <= n and k' <= k. A recursion that steps outside it, such as
+        // an accumulator `h(n-1, k+1)`, is evaluated directly instead.
         state.remaining = trial.remaining;
         state.recursive_cache = trial.recursive_cache;
         state.recursive_in_progress = trial.recursive_in_progress;

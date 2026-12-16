@@ -1,8 +1,6 @@
 import wasmUrl from "../../wasm/locus_wasm_bg.wasm?url";
 
 // The SIMD build (`bun run wasm:simd`) is optional: when it is absent the glob is empty.
-// Vite rewrites the glob call; runtimes without it (bun test) throw, and the plain
-// build is used.
 let simdBuilds: Record<string, string> = {};
 try {
   simdBuilds = import.meta.glob("../../wasm-simd/locus_wasm_bg.wasm", {

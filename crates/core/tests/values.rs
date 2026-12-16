@@ -1,6 +1,4 @@
-//! Golden JSON for every `Value` variant. The file pins the wire format so
-//! that changes to the in-memory layout of `Value` cannot alter it.
-//! Regenerate deliberately with `UPDATE_VALUE_GOLDEN=1`.
+//! Golden JSON for every `Value` variant.
 
 use locus_core::expression::{Context, Value, evaluate};
 

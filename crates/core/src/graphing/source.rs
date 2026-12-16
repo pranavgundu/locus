@@ -72,9 +72,7 @@ pub fn classify_source(
     context: &Context,
 ) -> Result<GraphExpression, String> {
     let source = crate::expression::normalize_symbols(source);
-    // `(a,b) for a=[…], b=[…]` is a list of points; its bindings' `=` must not
-    // be read as an equation. Continuous-domain `for` rows are handled by the
-    // scene's generalized graph pass and do not evaluate to points here.
+    // `(a,b) for a=[…], b=[…]` is a list of points; its bindings' `=` must not be read as an equation.
     if crate::generalize::has_bindings(&source)
         && let Some(kind) = evaluate(&source, context)
             .ok()
@@ -112,9 +110,8 @@ pub fn classify_source(
     Ok(graph)
 }
 
-/// An expression in `t` whose value is a list of points, such as
-/// `g(t) + [(0,0), (1,1)]` or a function returning several points, traces one
-/// curve per item over 0 ≤ t ≤ 1, as a single point in `t` traces one.
+/// An expression in `t` whose value is a list of points, such as `g(t) + [(0,0), (1,1)]` or a function
+/// returning several points, traces one curve per item over 0 ≤ t ≤ 1.
 fn point_list_curves(source: &str, context: &Context) -> Option<Vec<GraphKind>> {
     if context.variables.contains_key("t")
         || source.contains(['=', '<', '>', '~'])
@@ -191,9 +188,8 @@ fn complex_curve(source: &str, context: &Context) -> Option<GraphKind> {
     })
 }
 
-/// A parametric curve or surface with a list in a coordinate, `(cos t + [1,2], sin t)`,
-/// is one curve per item, as with explicit graphs. Lists in different coordinates
-/// pair up item by item and the shortest decides the count.
+/// A parametric curve or surface with a list in a coordinate, `(cos t + [1,2], sin t)`, is one curve per
+/// item, as with explicit graphs.
 fn broadcast_parametric(kind: &GraphKind, context: &Context) -> Option<Vec<GraphKind>> {
     let components: Vec<&String> = match kind {
         GraphKind::Parametric {
@@ -614,9 +610,7 @@ fn classify_single(id: &str, source: &str, context: &Context) -> Result<GraphExp
             {
                 return Ok(graph);
             }
-            // A relation that mentions `z` is a surface, a `z` in a restriction
-            // included. As in Desmos 3D, one in x and y alone stays a curve in
-            // the xy-plane until it is extended (`+0z`, or the Extend to 3D box).
+            // A relation that mentions `z` is a surface, a `z` in a restriction included.
             let spatial = !context.variables.contains_key("z")
                 && (source_has_identifier(lhs, "z")
                     || source_has_identifier(rhs, "z")
@@ -662,10 +656,7 @@ fn classify_single(id: &str, source: &str, context: &Context) -> Result<GraphExp
                     visible: true,
                 });
             }
-            // `θ = f(r)` gives the angle as a function of the radius. The polar
-            // implicit sampler only sees the principal angle, so it would draw
-            // one turn; trace the curve by radius instead, as the parametric
-            // curve (r cos f(r), r sin f(r)) over r >= 0.
+            // `θ = f(r)` gives the angle as a function of the radius.
             let is_angle = |side: &str| matches!(side.trim(), "theta" | "θ");
             let angle_of_radius = if is_angle(l) {
                 Some(rhs)
@@ -1089,9 +1080,8 @@ pub(super) fn generalized_points(value: &Value) -> Option<GraphKind> {
         .map(|points| GraphKind::Points3d { points })
 }
 
-/// Spherical and cylindrical coordinates in 3D, as in the Desmos 3D calculator: `rho=f(theta,phi)`
-/// with `theta` the azimuth and `phi` the angle from the +z axis, `r=f(theta,z)` and
-/// `z=f(r,theta)`. A coordinate the document defines as a variable keeps its value.
+/// Spherical and cylindrical coordinates in 3D, as in the Desmos 3D calculator: `rho=f(theta,phi)` with
+/// `theta` the azimuth and `phi` the angle from the +z axis, `r=f(theta,z)` and `z=f(r,theta)`.
 fn classify_3d_coordinates(
     id: &str,
     lhs: &str,

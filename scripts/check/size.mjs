@@ -1,8 +1,4 @@
 // Bundle size budget: `node scripts/check/size.mjs [dist] [--print]` (after `bun run build`).
-// Compares dist/assets with scripts/check/size.json and exits 1 when a file or a total is more than
-// its margin over the committed baseline, when a budgeted file is missing (renamed chunk: update
-// the budget) or when the number of files matching an entry changed. --print shows the current
-// numbers in the budget's format for updating it. Sizes are of the files on disk (gzip -9 for gzip).
 import { readdir, readFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 import { join, resolve } from 'node:path';

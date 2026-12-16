@@ -474,10 +474,8 @@ fn tape_speed() {
     }
 }
 
-// ---------------------------------------------------------------------------
-// The two-lane block interpreter (`simd.rs`, run here through its portable emulation)
-// against the scalar block interpreter.
-// ---------------------------------------------------------------------------
+// --------------------------------------------------------------------------- The two-lane block interpreter
+// (`simd.rs`, run here through its portable emulation) against the scalar block interpreter.
 
 use super::run::{Op, run_block_scalar};
 use super::simd::{Emu, run_block as run_block_simd};

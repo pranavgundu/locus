@@ -836,10 +836,7 @@ impl Translator<'_> {
         Ok(next)
     }
 
-    /// `\sin`, `\ln` and friends written without parentheses. As in Desmos,
-    /// the argument is the whole product that follows, so `\sin2x` is
-    /// sin(2x) and `\sin q^{2}` is sin(q²); it ends at `+`, `-`, a
-    /// comparison, a separator, a closing bracket or the next such function.
+    /// `\sin`, `\ln` and friends written without parentheses.
     fn prefix_function(
         &self,
         name: &str,

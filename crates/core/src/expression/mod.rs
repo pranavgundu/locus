@@ -1,6 +1,4 @@
 //! Expression syntax, values, evaluation, and compilation.
-//! Expressions pass through normalization and parsing once. The resulting AST can
-//! be interpreted, differentiated, or lowered into a resolved scalar program.
 
 use std::collections::HashMap;
 
@@ -103,8 +101,6 @@ thread_local! {
 }
 
 /// `compile`, memoized per thread (bounded, least recently used evicted first).
-/// Compilation is a pure function of the source, so a cached result is identical
-/// to a fresh one; only successes are kept.
 pub fn compile_shared(source: &str) -> Result<std::sync::Arc<CompiledExpression>, String> {
     if source.len() > COMPILE_CACHE_MAX_SOURCE {
         return compile_uncached(source).map(std::sync::Arc::new);
@@ -203,10 +199,8 @@ impl CompiledExpression {
         output
     }
 
-    /// The builtin and channel expressions of a top-level color call such as
-    /// `rgb(a, b, c)` or `hsv(h, s, v, alpha)`, so each channel can be evaluated
-    /// separately. `None` for anything else, or when a user function shadows
-    /// the builtin.
+    /// The builtin and channel expressions of a top-level color call such as `rgb(a, b, c)` or `hsv(h, s, v,
+    /// alpha)`, so each channel can be evaluated separately.
     pub fn color_channels(&self, context: &Context) -> Option<(String, Vec<CompiledExpression>)> {
         let Expr::Call(name, args) = &self.ast else {
             return None;

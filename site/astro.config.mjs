@@ -6,9 +6,7 @@ import { createReadStream, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 
-// Where the guide is served. The calculator sits one level up, at the site root, so the
-// guide reaches its pictures, icons and the app itself through `../`. CD sets this to the
-// GitHub Pages path (e.g. /locus/guide); the desktop app and local builds use /guide.
+// Where the guide is served.
 const base = process.env.LOCUS_SITE_BASE || '/guide';
 const appPublic = fileURLToPath(new URL('../public/', import.meta.url));
 

@@ -1,15 +1,4 @@
 //! The register tape: the executable form of a lowered program.
-//!
-//! Every register holds an `f64`, and NaN encodes "undefined" (the tree evaluator's
-//! `None`); no defined value is ever NaN, because the tree evaluator turns NaN into
-//! `None` after every operation. Operations are pure, so computing a value that the
-//! tree evaluator would have skipped is harmless, which is what lets the same tape run
-//! one sample at a time (skipping untaken branches) or a block of samples at once
-//! (computing all branches and selecting).
-//!
-//! Each operation is implemented once, in the scalar functions below, and shared by
-//! constant folding, the scalar interpreter and the block interpreter, so all three
-//! agree bit for bit with the tree evaluator in `eval.rs`.
 
 use super::{Bin, Cmp, F1, F2, Node};
 use crate::expression::builtins::round_decimal;
@@ -192,9 +181,7 @@ pub(super) struct IntegralOp {
     pub(super) slots: usize,
 }
 
-// ---------------------------------------------------------------------------
-// Scalar semantics. Inputs may be NaN (undefined); the result is NaN when undefined.
-// ---------------------------------------------------------------------------
+// --------------------------------------------------------------------------- Scalar semantics.
 
 #[inline(always)]
 pub(super) fn compare(c: Cmp, a: f64, b: f64) -> bool {
@@ -435,9 +422,7 @@ fn skip(when: SkipWhen, c: f64) -> bool {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Scalar interpreter.
-// ---------------------------------------------------------------------------
+// --------------------------------------------------------------------------- Scalar interpreter.
 
 pub(super) fn run(code: &[Op], r: &mut [f64]) {
     let mut pc = 0;
@@ -674,10 +659,8 @@ fn integral(i: &IntegralOp, r: &mut [f64]) -> f64 {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Block interpreter: `n <= BLOCK` samples per operation, registers laid out as
-// `r[reg * BLOCK + lane]`. Programs with loops never reach it.
-// ---------------------------------------------------------------------------
+// --------------------------------------------------------------------------- Block interpreter: `n <= BLOCK`
+// samples per operation, registers laid out as `r[reg * BLOCK + lane]`.
 
 #[inline(always)]
 fn lane(reg: u32) -> usize {
@@ -736,9 +719,7 @@ fn map1(r: &mut [f64], n: usize, d: u32, a: u32, f: impl Fn(f64) -> f64) {
     }
 }
 
-/// The block interpreter. With `simd128` the operations that have an exact two-lane
-/// form run through `simd::run_block`; everything else, and every other target, runs
-/// the scalar interpreter below. Both agree bit for bit.
+/// The block interpreter.
 #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
 pub(super) fn run_block(code: &[Op], r: &mut [f64], n: usize) {
     super::simd::run_block::<super::simd::Wasm>(code, r, n, run_block_scalar);

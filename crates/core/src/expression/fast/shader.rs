@@ -34,11 +34,6 @@ impl FastProgram {
         Self::from_root(root.clone(), self.slots, self.inputs, self.is_bool)
     }
     /// The zero set of a polar-implicit field in Cartesian x, y (shader inputs 0, 1).
-    /// `self` has inputs `names`; `r` is bound to `sqrt(x^2+y^2)` and `theta` and
-    /// `parameter` to the principal angle `atan2(y, x)` in `[-pi, pi]` (degrees when
-    /// `degrees`, via the same `atan2 * 180/pi` as `F2::Atan2Degrees`), exactly the
-    /// values the CPU polar contour substitutes. The principal angle jumps across
-    /// the negative x axis; the field inherits that cut.
     pub fn polar_zero_set_shader(
         &self,
         names: &[&str],
@@ -77,12 +72,8 @@ impl FastProgram {
         let root = lower(&program.root, &mut b, &mut slots)?;
         b.finish_centered(root).map_err(|e| e.to_string())
     }
-    /// The restriction groups of a field as one 0/1 program (`locus_eval`, not
-    /// centered): AND across groups, OR within a group, as `FastRestricted::eval`
-    /// and `FastRegion::contains` apply them. A point is inside iff the sample is
-    /// valid and its value is nonzero. The caller must prove every condition
-    /// defined over the viewport: an undefined condition is `false` on the CPU
-    /// but invalidates an `Or` here. Fails for no groups or an empty group.
+    /// The restriction groups of a field as one 0/1 program (`locus_eval`, not centered): AND across groups,
+    /// OR within a group, as `FastRestricted::eval` and `FastRegion::contains` apply them.
     pub fn restriction_shader(
         groups: &[Vec<&FastProgram>],
         node_limit: usize,
@@ -101,11 +92,6 @@ impl FastProgram {
         b.finish(mask).map_err(|e| e.to_string())
     }
     /// A fill predicate (`locus_eval`, not centered; inside iff valid and nonzero).
-    /// With `relation`, `self` is a numeric field `f` and the predicate is
-    /// `f <relation> 0` (and `f` finite, as the CPU treats an infinite final value
-    /// as undefined); otherwise `self` must be a boolean program. Optional
-    /// restriction groups are ANDed in (see `restriction_shader`). An undefined
-    /// predicate is invalid, which the CPU also treats as outside.
     pub fn fill_shader(
         &self,
         relation: Option<FillRelation>,
@@ -473,9 +459,8 @@ fn lower(n: &Node, b: &mut Builder, slots: &mut [Option<Id>]) -> Result<Id, Stri
                         Node::Next(args) => Action::Next(
                             args.iter().map(|a| lower(a, b, slots)).collect::<Result<Vec<_>, _>>()?,
                         ),
-                        // A call inlined at the tail binds its arguments strictly (one undefined
-                        // makes the whole value undefined); a nested piecewise has branches of
-                        // its own. Neither is reproduced here.
+                        // A call inlined at the tail binds its arguments strictly (one undefined makes the
+                        // whole value undefined); a nested piecewise has branches of its own.
                         Node::Let(..) | Node::Piece(_) => {
                             return Err("a loop branch that is itself a call or a piecewise stays on the CPU".to_string());
                         }

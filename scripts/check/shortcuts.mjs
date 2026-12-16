@@ -1,7 +1,5 @@
-// The app-wide keyboard shortcuts (src/lib/shortcuts.ts) and the editor's word keys, pressed for
-// real in the app, once with the Mac bindings and once with the Windows and Linux ones (the page is
-// told its platform). LOCUS_PLATFORM=Win32 (or MacIntel) runs just one. Run with a Vite server via
-// LOCUS_URL, or let this script start its own on 5198.
+// The app-wide keyboard shortcuts (src/lib/shortcuts.ts) and the editor's word keys, pressed for real in the
+// app.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';

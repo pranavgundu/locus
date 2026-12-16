@@ -340,9 +340,8 @@ fn regressions_and_statistical_plot_examples() {
     a.finish();
 }
 
-/// `f(r,c) for r=R; c=C` builds a matrix, and names bound by a function or a
-/// comprehension shadow the imaginary unit. Both appear in Desmos graphs that
-/// build neural networks out of matrices (`W=X(n,1)random() for r=[1...n]; c=[1]`).
+/// `f(r,c) for r=R; c=C` builds a matrix, and names bound by a function or a comprehension shadow the
+/// imaginary unit.
 #[test]
 fn matrix_comprehensions_and_parameters_named_i() {
     let mut a = Audit::default();
@@ -416,10 +415,8 @@ fn matrix_comprehensions_and_parameters_named_i() {
     a.finish();
 }
 
-/// Values observed in the Desmos calculator: indices round down and are undefined
-/// out of range, and a 1×1 matrix is a number wherever a matrix operation does not
-/// apply. Desmos graphs rely on both: a network's 1×1 output is added to a bias, and
-/// `10(x+1)+1` lands on 1.9999999999999996 when it indexes a matrix.
+/// Values observed in the Desmos calculator: indices round down and are undefined out of range, and a 1×1
+/// matrix is a number wherever a matrix operation does not apply.
 #[test]
 fn desmos_index_rounding_and_one_by_one_matrices() {
     let mut a = Audit::default();

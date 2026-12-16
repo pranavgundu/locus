@@ -174,9 +174,8 @@ export function build2D(result: SceneResult, rows: Row[], scale = 1): Built2D {
       line(paths);
     }
     if (g.field_segments?.length) {
-      // Arrows are their own thing, not curves: the row's "hide lines" and dash style do
-      // not apply, the width follows the line width slider, and an arrow is never a
-      // hover or trace target.
+      // Arrows are their own thing, not curves: the row's "hide lines" and dash style do not apply, the width
+      // follows the line width slider, and an arrow is never a hover or trace target.
       const max = Math.max(...g.field_segments.map((s) => s.magnitude), 1e-12);
       const segments = withMinimumReach(g.field_segments);
       const arrowWidth = w * ARROW_WIDTH_SHARE, arrowAlpha = 0.55 * a;
@@ -184,10 +183,7 @@ export function build2D(result: SceneResult, rows: Row[], scale = 1): Built2D {
         if (paths.length) layers.push({ id, kind: "line", paths, color, alpha, width: arrowWidth, dash: "solid" });
       };
       arrow(segments.map((s) => [s.start, s.end]), arrowAlpha);
-      // Arrowheads: a compact chevron of uniform size and shape on every
-      // arrow. Geometry is built in viewport-normalized space (≈ screen
-      // space) so the head isn't skewed by axis scale or stretched by
-      // arrow length; only very short shafts shrink the head.
+      // Arrowheads: a compact chevron of uniform size and shape on every arrow.
       const heads: Pt[][] = [];
       const spanX = b.x_max - b.x_min || 1, spanY = b.y_max - b.y_min || 1;
       const cells = Math.max(2, Math.round(Math.sqrt(segments.length)));

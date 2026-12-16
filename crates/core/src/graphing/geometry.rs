@@ -10,11 +10,7 @@ use crate::interaction::Color;
 /// Arrows per side for fields drawn in the 3D cube, where they overlap quickly.
 const SPACE_ARROW_GRID: usize = 14;
 
-/// Base mesh cells per side of a z = f(x, y) height field, before adaptive refinement. A multiple
-/// of twice `SPACE_ARROW_GRID`, so every gradient arrow (sited at cell centres of the arrow grid)
-/// starts exactly on a mesh vertex however coarse the mesh is relative to f, and so stays attached
-/// to the drawn surface. Curved regions refine from here, so the base only has to be fine enough
-/// for the probes to notice features (several samples per wiggle of anything visible in the cube).
+/// Base mesh cells per side of a z = f(x, y) height field, before adaptive refinement.
 pub(super) const HEIGHT_FIELD_GRID: usize = SPACE_ARROW_GRID * 4;
 
 /// Arrows per axis for true 3D fields (n³ arrows).
@@ -179,9 +175,8 @@ pub(super) fn field_arrows_in_space(
         .collect())
 }
 
-/// Arrows of a scalar field's gradient, drawn in space: each starts on the surface z = f(x, y) and
-/// points along the tangent of steepest ascent, so the slope of the arrow shows how fast f rises.
-/// The grid is coarse because arrows in a cube overlap quickly.
+/// Arrows of a scalar field's gradient, drawn in space: each starts on the surface z = f(x, y) and points
+/// along the tangent of steepest ascent, so the slope of the arrow shows how fast f rises.
 pub(super) fn gradient_arrows_3d(
     expression: &str,
     dx: String,
@@ -408,9 +403,7 @@ pub(super) fn convert_plot_geometry(plot: &PlotValue) -> Result<PlotGeometry, St
     }
 }
 
-/// A color expression evaluated at many positions. A top-level color call
-/// whose channels lower to fast programs evaluates them directly; anything
-/// else, and any position where a channel has no value, uses the interpreter.
+/// A color expression evaluated at many positions.
 pub(crate) struct ColorField {
     expression: CompiledExpression,
     fast: std::cell::OnceCell<Option<FastColor>>,
@@ -500,10 +493,8 @@ impl ColorField {
 }
 
 impl ColorField {
-    /// [`ColorField::evaluate`] at many positions at once: lane `l` binds `names[a]` to
-    /// `columns[a][l]` and gives exactly what `evaluate` would there. The channel programs run
-    /// as blocks; a lane where one has no value (or a field without channel programs) takes
-    /// the interpreter, lane by lane, as `evaluate` does.
+    /// [`ColorField::evaluate`] at many positions at once: lane `l` binds `names[a]` to `columns[a][l]` and
+    /// gives exactly what `evaluate` would there.
     pub(crate) fn evaluate_block(
         &self,
         names: &[&str],

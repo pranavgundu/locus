@@ -1,10 +1,4 @@
 //! The stack engine work runs on.
-//!
-//! Evaluation and parsing recurse once per level of nesting and per function
-//! call, so the depth limits in `expression/limits.rs` are set from the stack
-//! every host gives the engine: `STACK_BYTES`. The WebAssembly build links its
-//! stack at this size (`crates/wasm/build.rs`); native hosts run requests
-//! through [`on_engine_stack`], whose threads have it too.
 
 /// Bytes of stack for engine work, on every host.
 pub const STACK_BYTES: usize = 8 * 1024 * 1024;
@@ -34,9 +28,8 @@ pub fn on_engine_stack<T: Send>(work: impl FnOnce() -> T + Send) -> T {
     }
 }
 
-/// Like [`on_engine_stack`], on a small pool of its own: for short interactive requests
-/// (previews, hover) that must not queue behind long scene work occupying the engine pool.
-/// Results are the same; only the threads differ.
+/// Like [`on_engine_stack`], on a small pool of its own: for short interactive requests (previews, hover)
+/// that must not queue behind long scene work occupying the engine pool.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn on_interactive_stack<T: Send>(work: impl FnOnce() -> T + Send) -> T {
     use std::sync::OnceLock;

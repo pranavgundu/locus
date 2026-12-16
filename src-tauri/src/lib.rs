@@ -110,18 +110,15 @@ async fn engine(
             .running
             .remove(&id);
     }
-    // Every response is one binary frame (see `api::packed`): the JSON text, and for
-    // scenes the geometry runs as raw number buffers instead of JSON text. Binary
-    // IPC skips Tauri's JSON string escaping and the webview's parse of the geometry.
+    // Every response is one binary frame (see `api::packed`): the JSON text, and for scenes the geometry runs
+    // as raw number buffers instead of JSON text.
     result
         .map_err(|error| format!("Backend task failed: {error}"))?
         .map(tauri::ipc::Response::new)
 }
 
 /// Whether a request can run for long: scenes and graphs, but also whole-document evaluation,
-/// root/extremum/intersection search, numerical integration, ODEs, regression fits, symbolic
-/// work and animation, which can take seconds on hard inputs. Only requests known to be short
-/// use the interactive pool, so a new request kind defaults to the main engine pool.
+/// root/extremum/intersection search, numerical integration, ODEs.
 fn is_heavy(request: &Request) -> bool {
     !matches!(
         request,

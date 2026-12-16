@@ -452,9 +452,8 @@ fn distribution_densities_take_the_fast_path_with_the_interpreters_values() {
 #[test]
 fn never_folds_what_varies_between_samples() {
     let mut context = folding_context();
-    // Each must stay on the interpreter: a draw seeded by its call site, a list
-    // built from the input, a function body that reads the plot variable, a
-    // substitution, and a function reading the caller's local `k` (not the global).
+    // Each must stay on the interpreter: a draw seeded by its call site, a list built from the input, a
+    // function body that reads the plot variable, a substitution.
     for source in [
         "x+random()",
         "x+total(random(3))",
@@ -493,9 +492,8 @@ fn never_folds_what_varies_between_samples() {
     assert!(FastProgram::compile(&ast, &["x"], &[], &context).is_none());
 }
 
-/// `total`/`mean`/`prod` over a comprehension or a list broadcast, lowered onto a series only
-/// where no element can be undefined (a list function skips an undefined element, a series
-/// does not). `true` marks the ones the proof covers; the rest must stay on the interpreter.
+/// `total`/`mean`/`prod` over a comprehension or a list broadcast, lowered onto a series only where no
+/// element can be undefined (a list function skips an undefined element, a series does not).
 #[test]
 fn list_reductions_lower_only_where_every_term_is_defined() {
     let cases: &[(&str, bool)] = &[

@@ -366,9 +366,8 @@ impl Polygon {
                 let ic = ids[(i + 1) % ids.len()];
                 let (a, b, c) = (self.vertices[ia], self.vertices[ib], self.vertices[ic]);
                 let turn = (b - a).cross(c - b);
-                // A corner with no area (a repeated vertex, such as a closing
-                // copy of the first, or three collinear points) adds nothing:
-                // drop it without a triangle.
+                // A corner with no area (a repeated vertex, such as a closing copy of the first, or three
+                // collinear points) adds nothing: drop it without a triangle.
                 if turn.abs() <= 1e-12 * (b - a).norm() * (c - b).norm() {
                     ear = Some((i, None));
                     break;

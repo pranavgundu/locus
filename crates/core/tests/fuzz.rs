@@ -1,8 +1,5 @@
-//! Property tests: input the engine was never written for must not panic it, and the compiled
-//! fast path must agree with the interpreter on any expression, not only the hand-picked ones.
-//!
-//! Cases are drawn from a fixed seed, so a failure replays exactly; proptest also records the
-//! failing input under `proptest-regressions/` (commit it) and replays it on every run.
+//! Property tests: input the engine was never written for must not panic it, and the compiled fast path must
+//! agree with the interpreter on any expression, not only the hand-picked ones.
 use locus_core::api::{execute_json, on_engine_stack};
 use locus_core::expression::{AngleMode, Context, FastProgram, Value, compile, evaluate};
 use proptest::prelude::*;
@@ -167,9 +164,7 @@ proptest! {
     }
 }
 
-/// An undefined piecewise condition is false, in every path: the next branch is taken. (The compiled
-/// paths used to make the whole piecewise undefined; the interpreter, and the engine's own
-/// comments about fills, always read it as false.)
+/// An undefined piecewise condition is false, in every path: the next branch is taken.
 #[test]
 fn an_undefined_piecewise_condition_is_read_as_false_everywhere() {
     let mut context = Context::default();

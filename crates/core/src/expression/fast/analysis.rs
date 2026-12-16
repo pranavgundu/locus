@@ -407,14 +407,6 @@ fn required_slots(n: &Node) -> std::collections::HashSet<usize> {
 }
 
 /// Whether the program gives the complex-mode interpreter's value at every real input.
-///
-/// In complex mode, real arithmetic and every other function stay real for real
-/// arguments (or are undefined in both modes). Only `sqrt`, `ln` and `log10` of a negative
-/// real, and a negative real to a non-integer power (the principal value, `(-1)^x` =
-/// `e^(iπx)`), return a non-real value there where this program returns a real one or NaN.
-/// So the program matches wherever each of their per-sample arguments is provably
-/// nonnegative, or a power's exponent is a constant integer. Complex constants never
-/// lower, and constant subexpressions are folded by the interpreter itself.
 pub(super) fn real_valued_in_complex_mode(root: &Node, slots: usize) -> bool {
     fn constant_integer(n: &Node) -> bool {
         match n {

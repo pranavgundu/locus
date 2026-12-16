@@ -39,9 +39,8 @@ pub(super) fn sample(
                 Some((free, region)) => (free, Some(region)),
                 None => (&field, None),
             };
-            // An equality restriction (f=0 {g=0}) is a space curve: the intersection of
-            // two implicit surfaces. Point-sampling a surface against an equality region
-            // keeps almost nothing, so solve the two zero-sets together instead.
+            // An equality restriction (f=0 {g=0}) is a space curve: the intersection of two implicit
+            // surfaces.
             if let Some((eq_group, eq_source)) = field.equalities.first() {
                 let eq = compile_restricted(eq_source)?;
                 let eq = match eq.expression.zero_set_residual(&graph_context) {
@@ -248,9 +247,7 @@ pub(super) fn sample(
     Ok(out)
 }
 
-/// The 3D view sends its box as the x and y bounds and the z bounds in the options. Without
-/// z bounds z spans the same interval as x (the cube), so a surface fills the cube at every
-/// zoom instead of stopping at a fixed height.
+/// The 3D view sends its box as the x and y bounds and the z bounds in the options.
 fn cube_z_range(viewport: Viewport, o: SamplingOptions) -> Result<(f64, f64), String> {
     match (o.z_min, o.z_max) {
         (Some(lo), Some(hi)) => valid_interval(lo, hi),
@@ -272,9 +269,8 @@ fn inequality_solid(
     let resolution = o.implicit_surface_resolution;
     let mut triangles = match field.split_region() {
         None => implicit_surface(field, None, viewport, z_range, resolution, context)?,
-        // A restricted solid is the inequality's solid cut by the restriction: its
-        // boundary surface where the restriction holds, closed by a cap on each
-        // restriction boundary where the inequality holds.
+        // A restricted solid is the inequality's solid cut by the restriction: its boundary surface where the
+        // restriction holds, closed by a cap on each restriction boundary where the inequality holds.
         Some((free, region)) => {
             let surface = implicit_surface(&free, None, viewport, z_range, resolution, context)?;
             let mut solid = clip_to_region(surface, |p| holds(&region, p, context));

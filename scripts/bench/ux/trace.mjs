@@ -1,7 +1,5 @@
-// Chrome's own frame and input accounting, from a trace:
-//   EventLatency      hardware input timestamp -> frame presentation, per input event
-//   PipelineReporter  every compositor frame, marked presented / partially presented / dropped
-// Both are what Chrome uses for its own smoothness and responsiveness metrics.
+// Chrome's own frame and input accounting, from a trace: EventLatency      hardware input timestamp -> frame
+// presentation.
 const CORE = ['benchmark', 'blink.user_timing'];
 const DETAIL = ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame',
   'v8.execute', 'gpu', 'viz', 'cc', 'input', 'toplevel', 'disabled-by-default-devtools.screenshot'];

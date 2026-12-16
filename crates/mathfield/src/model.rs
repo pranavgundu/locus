@@ -1,6 +1,4 @@
-//! The document: a tree of rows. A row is a sequence of nodes; a node is a character,
-//! a named symbol or function, or a structure (fraction, root, script, delimiter pair,
-//! big operator) that owns one or more rows of its own, called its slots.
+//! The document: a tree of rows.
 
 /// A sequence of nodes read left to right.
 pub type Row = Vec<Node>;

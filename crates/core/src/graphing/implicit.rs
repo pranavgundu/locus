@@ -136,9 +136,8 @@ fn contour_segments(
         values.borrow_mut().insert(key, value);
         value
     };
-    // Fill the memo with many corners per call through the block evaluator
-    // (bit-identical to the scalar path). Only needs the compiled program, and
-    // only pays off for enough lanes; anything it skips is sampled on demand.
+    // Fill the memo with many corners per call through the block evaluator (bit-identical to the scalar
+    // path).
     let batchable = fast.filter(|f| f.inputs.iter().any(|name| name == "y") || !f.inferred_y);
     let prefetch = |keys: &[(u32, u32)]| {
         const MIN_LANES: usize = 256;
@@ -206,17 +205,12 @@ fn contour_segments(
         x: v.x_min + ci as f64 * dx,
         y: v.y_min + cj as f64 * dy,
     };
-    // Refine breadth-first, one level across the whole window at a time. When
-    // the cell budget runs out, the cells still pending are drawn at the level
-    // they reached, so a dense curve loses detail evenly instead of vanishing
-    // past the tiles that happened to be visited first.
+    // Refine breadth-first, one level across the whole window at a time.
     let mut level: Vec<(u32, u32, u32)> = tiles.to_vec();
     while !level.is_empty() {
         let mut next = Vec::with_capacity(level.len() * 2);
-        // Bound every cell once, then prefetch the corners and centres the
-        // loop below will ask for, applying the same skip rules in the same
-        // order. A misprediction only costs a wasted evaluation: the loop
-        // still samples through the memo and decides everything itself.
+        // Bound every cell once, then prefetch the corners and centres the loop below will ask for, applying
+        // the same skip rules in the same order.
         let ranges: Vec<_> = level.iter().map(|&(i, j, s)| cell_bound(i, j, s)).collect();
         if batchable.is_some() {
             let mut wanted: Vec<(u32, u32)> = Vec::new();
@@ -242,9 +236,7 @@ fn contour_segments(
             if range.is_some_and(|(b, _)| !b.may_be_zero()) {
                 continue;
             }
-            // A phase-variation guard is an anti-aliasing criterion, not a
-            // topology proof. Never join arbitrary roots across a cell that
-            // may contain several waves; tell the tile scheduler to subdivide.
+            // A phase-variation guard is an anti-aliasing criterion, not a topology proof.
             let oscillatory = range.is_some_and(|(_, phase)| phase > MAX_CONTOUR_PHASE);
             let exhausted =
                 visited.fetch_add(1, std::sync::atomic::Ordering::Relaxed) >= cell_limit;
@@ -277,9 +269,7 @@ fn contour_segments(
                 [Some(a), Some(b), Some(c), Some(d)] => Some([a, b, c, d]),
                 _ => None,
             };
-            // Use a common lattice for every crossing. Stopping crossing cells early
-            // creates T junctions against finer neighbors: their interpolated edge
-            // roots disagree, leaving detached dots and hooks along the contour.
+            // Use a common lattice for every crossing.
             if size == 1 {
                 if let Some(vs) = all {
                     let ps = corners.map(|(ci, cj)| Point {
@@ -486,10 +476,8 @@ fn contour_edge_root_with_depth(
         .map(f64::abs)
         .fold(f64::INFINITY, f64::min);
     let mut precision_limited = false;
-    // Illinois interpolation retains a bracket without forcing a nearly
-    // converged secant estimate back to 10% of its width on every step.
-    // Weighted values steer interpolation only; actual residuals below still
-    // decide signs, convergence, undefined-domain recovery, and pole rejection.
+    // Illinois interpolation retains a bracket without forcing a nearly converged secant estimate back to 10%
+    // of its width on every step.
     let (mut wlo, mut whi, mut side) = (flo, fhi, 0i8);
     for iteration in 0..32 {
         let estimate = wlo / (wlo - whi);
@@ -512,9 +500,7 @@ fn contour_edge_root_with_depth(
             if depth == 0 {
                 return None;
             }
-            // Both endpoints can be finite even when there is a hole between
-            // them. Search the two valid sides instead of losing a real root
-            // on the other side of that hole.
+            // Both endpoints can be finite even when there is a hole between them.
             return contour_edge_root_with_depth(
                 lo,
                 Some(flo),
@@ -545,9 +531,8 @@ fn contour_edge_root_with_depth(
             side = -1;
         }
     }
-    // A bracket end that is (numerically) zero is the root, however small
-    // `smaller` is relative to `initial`; rounding noise at a lattice corner
-    // must not be mistaken for a pole.
+    // A bracket end that is (numerically) zero is the root, however small `smaller` is relative to `initial`;
+    // rounding noise at a lattice corner must not be mistaken for a pole.
     if flo.is_finite() && fhi.is_finite() && flo.abs().min(fhi.abs()) <= 1e-12 {
         return Some(if flo.abs() < fhi.abs() { lo } else { hi });
     }
@@ -555,13 +540,10 @@ fn contour_edge_root_with_depth(
     if !flo.is_finite()
         || !fhi.is_finite()
         || flo.abs().min(fhi.abs()) > initial * if precision_limited { 4.0 } else { 0.01 }
-        // A bracket whose far corner is astronomically larger than its near one and
-        // that never improved on the near corner is closing on a pole or jump that
-        // sits (almost) on the lattice.
+        // A bracket whose far corner is astronomically larger than its near one and that never improved on
+        // the near corner is closing on a pole or jump that sits (almost) on the lattice.
         || (initial > smaller * 1e6 && flo.abs().min(fhi.abs()) >= smaller * 0.5)
-        // A root shrinks the residual on both sides of a narrowing bracket. When it
-        // grows well past the values the cell started with, the sign change belongs
-        // to a pole, even if the nearer side is no larger than a distant corner.
+        // A root shrinks the residual on both sides of a narrowing bracket.
         || flo.abs().max(fhi.abs()) > initial * 4.0
     {
         return None;
@@ -676,10 +658,8 @@ pub(super) fn stitch(segments: Vec<[Point; 2]>, tolerance: f64) -> Vec<Vec<Point
     lines
 }
 
-/// Range of a polar expression's value over the rectangle `x` x `y`, from interval
-/// bounds on its inputs `x, y, r, theta, parameter`. `None` when the angle is not a
-/// continuous function there (the rectangle holds the origin or crosses the branch cut),
-/// so callers fall back to evaluating every corner.
+/// Range of a polar expression's value over the rectangle `x` x `y`, from interval bounds on its inputs `x,
+/// y, r, theta, parameter`.
 pub(super) fn polar_cell_bound(
     program: &crate::expression::FastProgram,
     x: (f64, f64),
@@ -953,9 +933,8 @@ pub(super) fn boolean_contours(
     lines
 }
 
-/// `fast.eval(&[("x", x), ("y", y)]).ok()` for every point at once, bit for
-/// bit, or `None` when the program cannot run as a block. `out`/`ok` are
-/// scratch buffers.
+/// `fast.eval(&[("x", x), ("y", y)]).ok()` for every point at once, bit for bit, or `None` when the program
+/// cannot run as a block.
 pub(super) fn eval_grid_block(
     fast: &crate::graphing::restrictions::FastRestricted,
     xs: &[f64],
@@ -973,9 +952,8 @@ pub(super) fn eval_grid_block(
     Some(
         (0..xs.len())
             .map(|lane| {
-                // Restrictions mirror `FastRestricted::eval`: a final
-                // +-infinity is undefined, and every group needs a satisfied
-                // condition.
+                // Restrictions mirror `FastRestricted::eval`: a final +-infinity is undefined, and every
+                // group needs a satisfied condition.
                 (ok[lane] && out[lane].is_finite()).then_some(())?;
                 fast.restrictions
                     .iter()

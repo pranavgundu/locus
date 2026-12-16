@@ -1,20 +1,4 @@
-//! Numerical forms the expression language offers beyond arithmetic. Like `integral`, each takes
-//! an expression and the name of its variable, evaluates it at points of its own choosing, and
-//! gives a number (or, for `odepath`, a list of points):
-//!
-//! * `nsolve(f, x, a, b)` the smallest root of `f` in `[a, b]`; `nsolve(f, x, guess)` Newton's
-//!   method from a guess.
-//! * `minimize(f, x, a, b)` and `maximize(f, x, a, b)` the place in `[a, b]` where `f` is least
-//!   or greatest.
-//! * `limit(f, x, a)` the two-sided limit as `x` approaches `a` (a number or `∞`); `limit(f, x, a, 1)`
-//!   from the right and `limit(f, x, a, -1)` from the left.
-//! * `iterate(F, x0, n)` apply the function `F` to `x0`, `n` times; works on points too.
-//! * `odesolve(F, x0, y0, x1)` the value at `x1` of the solution of `y' = F(x, y)`, `y(x0) = y0`;
-//!   `odepath(F, x0, y0, x1, n)` that solution as `n` points.
-//!
-//! A user function with the same name always wins (see `is_form`), so existing graphs that define
-//! one of these names keep working. Everything here is deterministic and bounded: a fixed number of
-//! evaluations, charged to the same budget as any other expression.
+//! Numerical forms the expression language offers beyond arithmetic.
 use super::{Context, EvaluationState, Expr, Value, differentiation, eval};
 use crate::ode::{Equation, OdeRequest, solve};
 use std::collections::HashMap;
@@ -132,8 +116,6 @@ impl<'a> Probe<'a> {
 }
 
 /// The smallest root in `[a, b]`: the first sign change along a fine grid, refined by bisection.
-/// A sign change across a pole is not a root and is skipped; a root the function touches without
-/// crossing is not found.
 fn first_root(f: &mut Probe, a: f64, b: f64, state: &mut EvaluationState) -> Result<Option<f64>, String> {
     let (a, b) = if a <= b { (a, b) } else { (b, a) };
     if !(a.is_finite() && b.is_finite()) {
@@ -274,9 +256,8 @@ enum Side {
     Undefined,
 }
 
-/// The limit of `f` as `x` approaches `point`: from the right (`side` > 0), the left (< 0), or both
-/// (0), where the two must agree. Sampled at geometrically closing distances and extrapolated
-/// (Richardson), so it works where the function itself is undefined at the point.
+/// The limit of `f` as `x` approaches `point`: from the right (`side` > 0), the left (< 0), or both (0),
+/// where the two must agree.
 fn limit(f: &mut Probe, point: f64, side: f64, state: &mut EvaluationState) -> Result<Option<f64>, String> {
     if point.is_nan() {
         return Ok(None);

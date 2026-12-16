@@ -344,9 +344,7 @@ pub enum SamplingScale {
     Power,
 }
 
-/// A set of graph ids. `SamplingOptions` is `Copy` and passed by value everywhere, so
-/// the ids are interned: equal sets share one leaked slice, and the handful of distinct
-/// sets a session produces (one per set of CPU-only styles) stay tiny.
+/// A set of graph ids.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct CpuImplicitIds(Option<&'static [String]>);
 
@@ -543,9 +541,8 @@ pub enum ImplicitShader {
     /// Draw the zero set of `program` (centered evaluator, per-instance constants).
     Expression {
         program: locus_shader::Program,
-        /// Restrictions as a 0/1 program (`locus_eval(vec3 p)`, not centered, no
-        /// constants/phases): a fragment is kept only where the sample is valid
-        /// and `v != 0`; others are discarded.
+        /// Restrictions as a 0/1 program (`locus_eval(vec3 p)`, not centered, no constants/phases): a
+        /// fragment is kept only where the sample is valid and `v != 0`; others are discarded.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         mask: Option<locus_shader::Program>,
         /// The program is a polar field evaluated on a Cartesian grid: its
@@ -571,9 +568,8 @@ pub struct FillBoundary {
     /// Stroke style of this boundary; absent means the graph's `boundary_style`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<BoundaryStyle>,
-    /// The restriction groups ({x>0}) as a mask program, like
-    /// `ImplicitShader::Expression::mask`: the stroke is kept only where the
-    /// sample is valid and `v != 0`.
+    /// The restriction groups ({x>0}) as a mask program, like `ImplicitShader::Expression::mask`: the stroke
+    /// is kept only where the sample is valid and `v != 0`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mask: Option<locus_shader::Program>,
 }

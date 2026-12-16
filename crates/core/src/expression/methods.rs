@@ -272,10 +272,7 @@ fn method_call(
     }
 }
 
-/// A scalar `D.pdf(x)` / `D.cdf(x)` resolved once for a distribution that is the
-/// same at every sample. It evaluates exactly what `distribution_method` does for
-/// a single number (an undefined or failed result is NaN), without cloning the
-/// value, building an argument list or seeding a generator per call.
+/// A scalar `D.pdf(x)` / `D.cdf(x)` resolved once for a distribution that is the same at every sample.
 pub(super) type DistributionScalar = std::sync::Arc<dyn Fn(f64) -> f64 + Send + Sync>;
 
 pub(super) fn distribution_scalar(value: &Value, method: &str) -> Option<DistributionScalar> {

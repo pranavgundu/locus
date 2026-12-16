@@ -79,8 +79,6 @@ try {
    });
   }
   // Loops (tail-recursive functions): the GPU's `for` against the interpreter over a grid.
-  // Escape counts are chaotic at the set's edge, where float32 and float64 may part by a pass or
-  // two, so those points are counted rather than failed; elsewhere the two must agree.
   const loopReport=[];
   for(const [source,lo,hi,tolerance,edgeShare] of [
    ['g(24,0,0,x,y)',[-2.4,-1.2],[1,1.2],0,0.04],['g(60,0,0,x,y)',[-2.4,-1.2],[1,1.2],0,0.06],
@@ -179,9 +177,8 @@ try {
   if(standAlone.inputs!==3)failures.push({wasmExport:'wrong input count'});
   return {loops:loopReport,expressions:sources.length,comparisons,derivatives,parameterComparisons,parameterCompilations,failures:failures.slice(0,25),shaderErrors,perf,render:{device,softwareRendering,width:1024,height:768,synchronizedDrawMedianMs}};
  });
- // Restricted implicit graphs, inequality/region fills and polar implicit fields:
- // the GPU picture against the engine's own CPU geometry for the same source.
- // Every pixel where they disagree must lie within 1px of a CPU edge.
+ // Restricted implicit graphs, inequality/region fills and polar implicit fields: the GPU picture against the
+ // engine's own CPU geometry for the same source.
  const restricted=await page.evaluate(async()=>{
   const wasm=await import('/src/wasm/locus_wasm.js');await wasm.default();
   const engine=r=>JSON.parse(wasm.engine(JSON.stringify(r)));

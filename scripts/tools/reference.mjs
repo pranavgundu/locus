@@ -1,12 +1,5 @@
-// The function reference (site/src/content/docs/reference.mdx), generated from the engine's list of
-// built-in functions (BUILTIN_NAMES in crates/core/src/expression/catalog.rs) and the notes below.
-//
-//   node scripts/tools/reference.mjs          write the page
-//   node scripts/tools/reference.mjs --check  fail if the page is out of date
-//
-// A function added to the engine appears on the page, undescribed, the next time the page is
-// generated; tests/wasm/reference.test.ts fails until it is generated and each entry below names a
-// real function. An `example` with an `expect` is run through the engine by that test.
+// The function reference (site/src/content/docs/reference.mdx), generated from the engine's list of built-in
+// functions (BUILTIN_NAMES in crates/core/src/expression/catalog.rs) and the notes below.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 

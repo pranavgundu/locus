@@ -1,6 +1,4 @@
-//! The editor as a JavaScript class. The page keeps the DOM, the focus and the event
-//! listeners; everything about the document lives here. Commands return a code telling
-//! the page what happened, so it can raise its own events.
+//! The editor as a JavaScript class.
 use mathfield::html::{self, parse_path};
 use mathfield::{Cursor, Editor, Options};
 use wasm_bindgen::prelude::*;

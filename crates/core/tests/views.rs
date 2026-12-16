@@ -1,7 +1,5 @@
-//! Extreme and degenerate viewports: far from the origin, zoomed past what a float32 can resolve,
-//! absurdly large, empty or inverted. The engine must answer (with geometry or an error) without
-//! panicking, never return a non-finite coordinate, and keep the GPU path to views where float32
-//! coordinates still resolve a fraction of a pixel (`coordinates_resolve` in `graphing/shader.rs`).
+//! Extreme and degenerate viewports: far from the origin, zoomed past what a float32 can resolve, absurdly
+//! large, empty or inverted.
 use locus_core::api::{execute_json, on_engine_stack};
 use serde_json::{Value as Json, json};
 

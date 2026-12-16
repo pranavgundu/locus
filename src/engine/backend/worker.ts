@@ -55,9 +55,8 @@ scope.addEventListener("message", ({ data }) => {
       const transfer: Transferable[] = [];
       if (data.action === "prepare") {
         const serialized = engine(JSON.stringify(data.request));
-        // Expanding a small source into a huge list can exceed the JSON input
-        // budget when re-imported as a prepared plan. Preserve the original
-        // scene path for those documents instead of rejecting valid graphs.
+        // Expanding a small source into a huge list can exceed the JSON input budget when re-imported as a
+        // prepared plan.
         if (new TextEncoder().encode(serialized).byteLength > 3 * 1024 * 1024) {
           cached?.session.free();
           cached = null;

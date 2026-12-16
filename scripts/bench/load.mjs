@@ -1,9 +1,4 @@
 // `node scripts/bench/load.mjs [dist-dir] [runs]` - first-load cost of a production build (default dist/).
-// Serves the build from memory-less localhost (no network latency, no compression, so transfer is not
-// measured), opens it cold in Chromium N times (fresh context each, CPU throttled 4x like a mid phone
-// when LOCUS_THROTTLE=4) and prints medians: first contentful paint, `[data-plot]` present (the app
-// is drawn), bytes of script/wasm fetched before then, and main-thread script time (CDP ScriptDuration).
-// Not part of CI; see .github/workflows/bench.yml.
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';

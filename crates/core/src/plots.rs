@@ -275,9 +275,8 @@ pub fn residual_points(x: &[f64], y: &[f64], degree: usize) -> StatsResult<Vec<(
     Ok(x.iter().copied().zip(fit.residuals).collect())
 }
 
-/// Outline of the confidence band (mean response) or prediction band (a new observation) of the
-/// least-squares line, as a closed vertex list: the upper edge left to right, then the lower edge
-/// right to left, ready for `polygon`.
+/// Outline of the confidence band (mean response) or prediction band (a new observation) of the least-squares
+/// line, as a closed vertex list: the upper edge left to right.
 pub fn regression_band(
     x: &[f64],
     y: &[f64],

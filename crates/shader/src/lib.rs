@@ -1,6 +1,4 @@
-//! Parser-independent scalar expression compiler. No browser, graph, or WASM dependency.
-//! Generated GLSL ES 3.00 evaluates a value, three analytic partials, and validity.
-//! All operations check their domains before executing undefined shader operations.
+//! Parser-independent scalar expression compiler.
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
@@ -242,9 +240,7 @@ impl Builder {
         if args.len() != op.arity() || args.iter().any(|i| i.0 >= self.nodes.len()) {
             return Err(Error::InvalidArguments);
         }
-        // GLSL pow is undefined for negative bases. Constant rational exponents
-        // are specialized below; arbitrary variable exponents on a variable base
-        // require the host's richer real-power semantics, so decline explicitly.
+        // GLSL pow is undefined for negative bases.
         if op == Op::Pow
             && !matches!(self.nodes[args[1].0], Node::Constant(_))
             && !matches!(self.nodes[args[0].0], Node::Constant(x) if x > 0.0)
@@ -253,9 +249,7 @@ impl Builder {
         }
         self.intern(format!("{op:?}{args:?}"), Node::Apply(op, args.to_vec()))
     }
-    /// Open a loop whose parameters start at `init`. Returns one id per parameter for the body to
-    /// read; every node built until `end_loop` is part of the body. One loop at a time, and a
-    /// loop of at most `limit` passes (the pass count the CPU evaluator allows).
+    /// Open a loop whose parameters start at `init`.
     pub fn begin_loop(&mut self, init: &[Id], limit: usize) -> Result<Vec<Id>, Error> {
         if self.open.is_some()
             || limit == 0
@@ -603,10 +597,7 @@ fn uniform_constant(values: &mut Vec<f64>, value: f64) -> String {
     values.push(value);
     format!("ls_constants[{}][{}]", index / 4, index % 4)
 }
-// Keep the native operations for large arguments, where a float-only range
-// reduction would lose precision. For local arguments, evaluate the short
-// Taylor series after reduction to [-pi/4, pi/4] to avoid driver-specific
-// error in the built-ins near quadrants.
+// Keep the native operations for large arguments, where a float-only range reduction would lose precision.
 const TRIG_HELPER: &str = r#"
 vec2 ls_sincos(float x) {
  if(abs(x)>32.0 || isnan(x)) return vec2(sin(x),cos(x));

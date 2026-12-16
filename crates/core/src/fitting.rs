@@ -866,10 +866,7 @@ fn finish(
     }
 }
 
-/// Solves models that are linear in every parameter exactly. Linearity is
-/// tested numerically on the model itself, so `a x^2 + b x + c`,
-/// `a sin(x) + b` and `m x + n z + b` all qualify while `a x^b` does not. Any
-/// probe that is undefined or non-finite counts as nonlinear.
+/// Solves models that are linear in every parameter exactly.
 #[allow(clippy::type_complexity)]
 fn linear_fit(
     expression: &str,
@@ -1132,10 +1129,8 @@ impl Search<'_> {
             .collect()
     }
 
-    /// Replaces the parameters the model is affine in (`L` in a logistic, `A` and
-    /// `k` in a damped cosine) by their exact least-squares values given the
-    /// others. Without it a random start often sits on a flat step-function
-    /// plateau; the search then only has to place the nonlinear parameters.
+    /// Replaces the parameters the model is affine in (`L` in a logistic, `A` and `k` in a damped cosine) by
+    /// their exact least-squares values given the others.
     fn project(&self, start: &[f64]) -> Vec<f64> {
         let p = start.len();
         let eval = |values: &[f64]| {

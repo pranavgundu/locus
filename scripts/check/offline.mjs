@@ -1,7 +1,5 @@
 // The production build working offline: builds the app to a temporary folder, serves it, loads it so the
-// service worker installs, goes offline and reloads. Then the update flow: a second build waits behind the
-// running one (an open tab keeps its own files, even once the server no longer has them) until the tab
-// reloads into it, and an embed registers no worker. Chromium only.
+// service worker installs, goes offline and reloads.
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';

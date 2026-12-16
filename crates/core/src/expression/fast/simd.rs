@@ -1,19 +1,4 @@
 //! A two-lane `f64` block interpreter, bit-identical to the scalar one in `run.rs`.
-//!
-//! Only operations whose IEEE-754 result is fully determined by the instruction are
-//! vectorised: add, sub, mul, div, sqrt, abs, neg, floor, ceil, trunc,
-//! comparisons and the logical/select family (built from masks). Everything that calls
-//! libm (sin, exp, powf, ...) or has platform-specific rounding stays scalar per lane.
-//! Multiply-add is never fused. NaN means "undefined"; payloads are not significant
-//! because validity is decided with `is_nan`.
-//!
-//! The kernels are written once against the tiny [`V2`] trait. `Wasm` implements it with
-//! `simd128` intrinsics (compiled only with `-C target-feature=+simd128`), `Emu` with a
-//! portable `[f64; 2]` that is always compiled so the logic is tested on every target.
-//!
-//! Registers are `BLOCK` lanes apart and `BLOCK` is even, so an odd `n` is handled by
-//! computing one extra lane inside the same register: it is in bounds, operations are
-//! pure and nothing reads lanes at or beyond `n`.
 
 #![allow(dead_code)]
 
@@ -194,9 +179,8 @@ pub(super) fn run_block<V: V2>(
             Op::IsDefined { d, a } => {
                 un::<V>(r, n, *d, *a, |x| truth(x.eq(x)));
             }
-            // MinMax stays scalar: which zero `f64::max(0, -0)` returns depends on the target's
-            // lowering (wasm select, aarch64 fmaxnm, x86 maxsd), and the tree evaluator uses
-            // that same `f64::max`, so only the scalar path is bit-identical everywhere.
+            // MinMax stays scalar: which zero `f64::max(0, -0)` returns depends on the target's lowering
+            // (wasm select, aarch64 fmaxnm, x86 maxsd).
             Op::Mov { d, s } => {
                 let (di, si) = (*d as usize * BLOCK, *s as usize * BLOCK);
                 r.copy_within(si..si + n, di);
@@ -221,9 +205,7 @@ pub(super) fn run_block<V: V2>(
     }
 }
 
-// ---------------------------------------------------------------------------
-// Backends.
-// ---------------------------------------------------------------------------
+// --------------------------------------------------------------------------- Backends.
 
 /// Portable two-lane emulation, built from the same scalar operations.
 #[derive(Clone, Copy)]

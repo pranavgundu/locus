@@ -1,17 +1,4 @@
 //! Logarithmic axes.
-//!
-//! With a log axis the host works in *view coordinates*: along a log x axis the view
-//! coordinate is u = log₁₀ x, so the viewport, the renderer, panning and zooming all stay
-//! linear in u and only the tick labels show 10ᵘ. The sampler returns geometry in view
-//! coordinates too.
-//!
-//! Rows defined by an expression in x and y (`y = f(x)`, implicit curves, inequalities and
-//! regions) and parametric curves are rewritten into view coordinates and sampled there, so a curve is sampled
-//! evenly across the decades on screen: `y = f(x)` on log-log axes is drawn as
-//! `v = log₁₀ f(10ᵘ)`. Everything else (points, segments, polygons and polar
-//! curves) is sampled in ordinary coordinates over the matching window and its output is
-//! mapped through log₁₀. Straight edges are subdivided so a line bends as it should, and a
-//! path is cut where it reaches zero or below, which a log axis cannot show.
 
 use super::{GraphExpression, GraphKind, GraphOutput, Point, SamplingOptions, Viewport, empty_output, merge_output};
 use crate::graphing::types::{ItemStart, PlotGeometry, Rgb};
@@ -168,9 +155,8 @@ impl Axes {
         }
     }
 
-    /// The part of the straight edge `a`→`b` (as fractions 0..1 along it) where every log
-    /// coordinate is at least `floor`, a decade below the view: nearer zero the edge is off
-    /// screen anyway, and stopping there keeps it from running down to −∞.
+    /// The part of the straight edge `a`→`b` (as fractions 0..1 along it) where every log coordinate is at
+    /// least `floor`, a decade below the view.
     fn clip(self, a: Point, b: Point, floor: Point) -> Option<(f64, f64)> {
         let (mut t0, mut t1) = (0.0f64, 1.0f64);
         for (log, a, b, low) in [(self.x, a.x, b.x, floor.x), (self.y, a.y, b.y, floor.y)] {

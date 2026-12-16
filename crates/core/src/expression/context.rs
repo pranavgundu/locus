@@ -57,12 +57,8 @@ pub struct Context {
 }
 
 impl Context {
-    /// Lets evaluations of this context, and of its clones, reuse the results of
-    /// function calls whose inputs have not changed since an earlier one. A graph's
-    /// samples are such evaluations: only the plot variable differs between them, so
-    /// `N(x, w)` evaluated at each `x` builds the matrices it makes from the weights
-    /// `w` once rather than once per point. Results are found by what decides them
-    /// (`functions::call_key`), so reusing one never changes what is computed.
+    /// Lets evaluations of this context, and of its clones, reuse the results of function calls whose inputs
+    /// have not changed since an earlier one.
     pub fn share_call_results(&mut self) {
         self.call_results = CallResults(Some(Arc::new(std::sync::Mutex::new(Default::default()))));
     }
@@ -74,9 +70,7 @@ impl Context {
 pub struct CallResults(Option<Arc<std::sync::Mutex<super::evaluation::SharedMemo>>>);
 
 impl CallResults {
-    /// The shared results for one evaluation. None while another evaluation holds
-    /// them, as one nested inside it does (a sum or an integral evaluates its body
-    /// with a clone of this context): that one then starts afresh.
+    /// The shared results for one evaluation.
     pub(super) fn lock(&self) -> Option<std::sync::MutexGuard<'_, super::evaluation::SharedMemo>> {
         self.0.as_ref()?.try_lock().ok()
     }
@@ -88,13 +82,7 @@ impl std::fmt::Debug for CallResults {
     }
 }
 
-/// A context's variable bindings: a shared table plus a small overlay of the
-/// names bound or hidden since. Values are shared (`Arc`), and so is the table, so
-/// cloning a context (which the interpreter does for every user-function call, sum
-/// and comprehension, and the sampler for every graph) copies the overlay only:
-/// binding one loop variable or parameter per iteration costs one entry, not a copy
-/// of every name in the document. An overlay that outgrows `OVERLAY_LIMIT` is folded
-/// into the table, which is then copied once if another context still shares it.
+/// A context's variable bindings: a shared table plus a small overlay of the names bound or hidden since.
 #[derive(Clone, Default)]
 pub struct Variables {
     table: Arc<HashMap<String, Arc<Value>>>,
@@ -103,9 +91,8 @@ pub struct Variables {
     overlay: HashMap<String, Option<Arc<Value>>>,
 }
 
-/// The overlay is folded into the table past this many entries, or a quarter of the
-/// table, whichever is larger: a clone copies the overlay, so it is kept well below
-/// the cost of copying the table it stands in for.
+/// The overlay is folded into the table past this many entries, or a quarter of the table, whichever is
+/// larger: a clone copies the overlay.
 const OVERLAY_LIMIT: usize = 32;
 
 impl Variables {
@@ -338,9 +325,7 @@ impl<'de> Deserialize<'de> for Variables {
     }
 }
 
-/// A name-keyed map shared between context clones until one of them writes to
-/// it. Function and definition tables are read on every call but rarely change
-/// while evaluating, so a clone is a reference count rather than a deep copy.
+/// A name-keyed map shared between context clones until one of them writes to it.
 #[derive(Clone, PartialEq)]
 pub struct SharedMap<V>(std::sync::Arc<HashMap<String, V>>);
 

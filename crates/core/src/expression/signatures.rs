@@ -1,7 +1,4 @@
 //! One line of help per engine function: the shape of its call and what it does.
-//! The editor's function palette, suggestions and signature hint read this table
-//! through the `catalog` operation, so a function exists in the UI only if it is
-//! listed here; the tests fail when a builtin has no entry or an entry names nothing.
 
 use serde::Serialize;
 

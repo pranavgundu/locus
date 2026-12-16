@@ -182,8 +182,6 @@ void main() { gl_Position=vec4(gl_VertexID==0||gl_VertexID==2?-1.0:1.0,gl_Vertex
       entry.ready = true;
     }
     // A driver program is shared by all instances of this expression shape.
-    // Numeric values and f64 phase tapes belong to the instance being drawn, so
-    // each call returns its own view over the shared program and locations.
     return { ...entry.compiled, ...this.instance(source), maskConstants: this.maskConstants(spec.mask) };
   }
   dispose() {

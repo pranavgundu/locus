@@ -1,7 +1,5 @@
-// Share links: Export > Copy share link puts a link on the clipboard that carries the whole graph;
-// opening it in another page loads that graph, pasting a link into an open page loads it too, the
-// address is cleaned afterwards, and a broken link says so and changes nothing. Run with a Vite
-// server via LOCUS_URL, or let this script start its own on 5199.
+// Share links: Export > Copy share link puts a link on the clipboard that carries the whole graph; opening it
+// in another page loads that graph.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';

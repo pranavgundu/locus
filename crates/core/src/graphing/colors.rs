@@ -21,9 +21,7 @@ struct Painter {
 }
 
 impl Painter {
-    /// The colors at `points`, in order. Positions already seen reuse their color; the rest are
-    /// evaluated together as blocks. Failures, the evaluation cap and the cache behave as if each
-    /// position had been evaluated one after another in this order.
+    /// The colors at `points`, in order.
     fn colors(&mut self, points: impl Iterator<Item = [f64; 3]>) -> Vec<Rgb> {
         let mut slots: Vec<Result<Rgb, usize>> = Vec::with_capacity(points.size_hint().0);
         let mut jobs: Vec<[f64; 3]> = Vec::new();
@@ -103,9 +101,8 @@ impl Painter {
     }
 }
 
-/// Inlines definitions that could not evaluate on their own because they use the
-/// plot variables, as in `C=rgb(x,y,z)`. Returns the expanded source and the
-/// names that were inlined.
+/// Inlines definitions that could not evaluate on their own because they use the plot variables, as in
+/// `C=rgb(x,y,z)`.
 pub fn expand_definitions(source: &str, context: &Context) -> (String, Vec<String>) {
     let mut source = source.to_string();
     let mut used = Vec::new();
@@ -135,9 +132,8 @@ pub fn expand_definitions(source: &str, context: &Context) -> (String, Vec<Strin
     (source, used)
 }
 
-/// Colors every vertex of `output` by `source`, an expression such as `C(x,y,z)`
-/// or `rgb(255*abs(sin(x)), 40, 200)`. A failing vertex keeps the row's own
-/// color and the first failure is returned, so one bad point still shows the rest.
+/// Colors every vertex of `output` by `source`, an expression such as `C(x,y,z)` or `rgb(255*abs(sin(x)), 40,
+/// 200)`.
 pub fn apply_color_field(
     output: &mut GraphOutput,
     source: &str,

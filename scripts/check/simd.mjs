@@ -1,6 +1,5 @@
-// Evaluates a fixed corpus of expressions through the plain and SIMD engine builds and
-// requires identical f64 bit patterns (every NaN counts as "undefined").
-// Needs `bun run wasm` and `bun run wasm:simd` first.
+// Evaluates a fixed corpus of expressions through the plain and SIMD engine builds and requires identical f64
+// bit patterns (every NaN counts as "undefined").
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 

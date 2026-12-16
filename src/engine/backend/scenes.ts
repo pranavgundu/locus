@@ -89,9 +89,7 @@ export async function browserScene(
       graphs.map((g) => g.kind.type),
       pool.limit,
     );
-    // Give each worker a balanced set of rows, weighted by measured time where
-    // there is one. All definitions were evaluated together once, so cross-row
-    // functions, sliders and random seeds survive.
+    // Give each worker a balanced set of rows, weighted by measured time where there is one.
     const optionsKey = JSON.stringify(request.options ?? null);
     const items = graphs.map((g) => ({ key: `${g.id}|${g.kind.type}|${optionsKey}`, kind: g.kind.type }));
     const { weights, measured } = costs.weights(items);
@@ -100,9 +98,8 @@ export async function browserScene(
     // startup (the price of abandoning it); rows are never split.
     const startup = pool.startupCost;
     if (measured && startup !== null) bins = capChunks(bins, weights, Math.max(startup, 4));
-    // With a heavy graph present each row is its own job, so the heavy ones overlap and
-    // progress shows per row. Once costs are measured, consecutive cheap rows share a
-    // job up to the same cap instead of paying one message round trip each.
+    // With a heavy graph present each row is its own job, so the heavy ones overlap and progress shows per
+    // row.
     const perRow =
       concurrency > 1 &&
       graphs.some((g) =>

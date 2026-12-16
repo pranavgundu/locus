@@ -1,14 +1,4 @@
 //! Exact positions for the key points the UI finds on sampled curves.
-//!
-//! The UI spots intercepts, extrema and intersections on the drawn polyline,
-//! which is only as accurate as the sampling: fine at normal zoom, visibly off
-//! when zoomed far out. Each candidate is refined here against the function
-//! itself, with the graph's own context (definitions, sliders, angle mode):
-//! roots and intersections by bisection on a sign change, extrema as roots of
-//! the symbolic derivative, falling back to a golden-section search when the
-//! derivative is unavailable. Implicit curves use their equation on the axes,
-//! and a two-equation solve for intersections and turning points. Unconfirmed
-//! candidates return `None`; they must not be presented as exact points.
 
 use crate::expression::{Context, differentiate};
 use crate::graphing::{
@@ -219,9 +209,7 @@ fn extremum(
             let sign_change = if maximum { dl > 0.0 && dr < 0.0 } else { dl < 0.0 && dr > 0.0 };
             sign_change.then_some(root)
         });
-    // A derivative sign change already proves a turning point, even where the function is too
-    // flat (e.g. a quartic) for neighbouring values to differ in floating point. Only the
-    // function-value search needs the explicit check, since it can land in a flat region.
+    // A derivative sign change already proves a turning point, even where the function is too flat (e.g.
     let x = from_derivative
         .filter(|&x| f(x).is_some_and(better))
         .or_else(|| {
@@ -409,9 +397,7 @@ fn implicit_point(
         differentiate(&f.source, if horizontal { "y" } else { "x" }, 1, context).ok()?;
     let mut g = Field::new(&condition, &q.graph, context)?;
     let p = solve_pair(&mut f, &mut g, RefinedPoint { x: q.x, y }, q.window, wy)?;
-    // At singular points F and its derivative may both vanish without there
-    // being an extremum (e.g. the heart's x-axis crossings). Confirm the local
-    // curve on both sides instead of labelling every singularity a turn.
+    // At singular points F and its derivative may both vanish without there being an extremum (e.g.
     let (free, dependent, window, other_window) = if horizontal {
         (p.y, p.x, wy, q.window)
     } else {

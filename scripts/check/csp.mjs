@@ -1,6 +1,5 @@
-// The production build under its Content Security Policy: builds the app, serves it, and drives the
-// features that load code, workers, WebAssembly, images and downloads while recording every
-// policy violation. A violation means the policy blocks something the app needs.
+// The production build under its Content Security Policy: builds the app, serves it, and drives the features
+// that load code, workers, WebAssembly.
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';

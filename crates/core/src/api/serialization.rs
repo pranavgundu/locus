@@ -12,10 +12,8 @@ pub(super) fn json<T: Serialize>(value: T) -> Result<serde_json::Value, String> 
 }
 pub fn execute_json(request: &str) -> Result<String, String> {
     let request = parse_request(request)?;
-    // Evaluation recurses as deep as `expression/limits.rs` allows for an engine
-    // stack (`STACK_BYTES`), and a request's parallel work runs on rayon threads, whose
-    // default stack is smaller: a recursion that never ends, like `r(n)=n r(n-1)` plotted
-    // at a negative integer, reached the depth limit and overflowed such a thread.
+    // Evaluation recurses as deep as `expression/limits.rs` allows for an engine stack (`STACK_BYTES`), and a
+    // request's parallel work runs on rayon threads.
     super::on_engine_stack(|| {
         let mut bytes = Vec::new();
         request.execute_to(&mut serde_json::Serializer::new(&mut bytes))?;

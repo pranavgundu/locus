@@ -193,9 +193,8 @@ export function MathInput(props: Props) {
           pending.current = next;
           return;
         }
-        // Either a finished name or a subscript of the user's own; the
-        // finished-name case ends outside the subscript, the diverged case
-        // re-enters it so typing can continue there.
+        // Either a finished name or a subscript of the user's own; the finished-name case ends outside the
+        // subscript, the diverged case re-enters it so typing can continue there.
         const finished = tails.current.includes(folded);
         pending.current = finished ? folded : next;
         flushPending(!finished);
@@ -298,11 +297,8 @@ export function MathInput(props: Props) {
     if (!element) return;
     const config: MathConfig = {
       scriptsRequireOperand: true,
-      // The break set makes `+ - = < > * ~ ,` leave a sub/superscript instead
-      // of extending it, so `x^2*y` and `y_1~m` continue at top level. Brackets
-      // ignore the set, which is why the underscored names above are handled
-      // separately, and spaces insert instead of tabbing so `for 0` keeps its
-      // separator; Tab still steps out of an exponent on its own.
+      // The break set makes `+ - = < > * ~ ,` leave a sub/superscript instead of extending it, so `x^2*y` and
+      // `y_1~m` continue at top level.
       breakOutOfScripts: "+-=<>~,*",
       sumStartsWithNEquals: true,
       // Desmos: digits typed straight after a letter are its subscript (`x1` → x₁).

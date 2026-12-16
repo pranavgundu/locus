@@ -37,9 +37,7 @@ pub(super) fn differentiate(
             return Err("symbolic derivative exceeded its expression-size limit".into());
         }
     }
-    // Carry the source domain into the result. Algebraic differentiation can
-    // otherwise turn undefined inputs (for example ln(-1)) into ordinary
-    // numeric values after cancelling terms.
+    // Carry the source domain into the result.
     if order > 0 && ast_may_be_undefined(ast) {
         result = call(
             "restrict",
@@ -197,9 +195,7 @@ fn differentiate_once(
                 && *power >= 4.0
                 && *power % 4.0 == 0.0
             {
-                // sqrt(g^(4k)) = g^(2k) over the reals. This exact
-                // identity removes the artificial 0/0 in the generic
-                // chain rule at the removable zero.
+                // sqrt(g^(4k)) = g^(2k) over the reals.
                 let dbase = d(base, function_stack)?;
                 let half = *power / 2.0;
                 return Ok(simplify(mul(

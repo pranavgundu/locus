@@ -1,7 +1,5 @@
-//! Parameter statistics for a least-squares fit: standard errors from `s² (JᵀJ)⁻¹`, t statistics,
-//! two-sided p-values, confidence intervals and adjusted R². The Jacobian is the model's derivative
-//! with respect to its parameters at the solution; for a model linear in its parameters it is the
-//! design matrix, so the numbers match textbook linear regression.
+//! Parameter statistics for a least-squares fit: standard errors from `s² (JᵀJ)⁻¹`, t statistics, two-sided
+//! p-values, confidence intervals and adjusted R².
 use crate::statistics::{Distribution, inverse_cdf, survival_function};
 use serde::{Deserialize, Serialize};
 
@@ -62,8 +60,7 @@ fn invert(mut a: Vec<Vec<f64>>) -> Option<Vec<Vec<f64>>> {
 }
 
 /// `jacobian[k]` is the derivative of the predictions with respect to parameter `k`, one entry per
-/// observation. `None` when there are no spare degrees of freedom, the fit is exact (zero residual),
-/// or the parameters are not identifiable (singular `JᵀJ`).
+/// observation.
 pub fn parameter_statistics(
     names: &[String],
     values: &[f64],

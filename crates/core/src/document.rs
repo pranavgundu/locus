@@ -86,9 +86,7 @@ pub struct RegressionOptions {
     /// Fit `ln(model)` to `ln(y)` (exponential and power models).
     #[serde(default)]
     pub log_mode: bool,
-    /// Name of the published residual list. Stored on the row by the frontend so
-    /// it survives other rows being added, removed or reordered; rows without
-    /// one are given the first unused `e_k`.
+    /// Name of the published residual list.
     #[serde(default)]
     pub residual_variable: Option<String>,
     /// Parameters from the previous fit, used as the first start.
@@ -198,9 +196,8 @@ fn identifier(s: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// `polar(R(theta))=body` declares `R` a polar function: it defines
-/// `R(theta)=body` like any function, and its row graphs as `r=R(theta)`.
-/// Returns the `R(theta)` left-hand side and the body.
+/// `polar(R(theta))=body` declares `R` a polar function: it defines `R(theta)=body` like any function, and
+/// its row graphs as `r=R(theta)`.
 pub(crate) fn polar_declaration(s: &str) -> Option<(&str, &str)> {
     let rest = s
         .trim_start()
@@ -240,10 +237,8 @@ fn split_top_level(s: &str, separator: u8) -> Vec<&str> {
     parts
 }
 
-/// `h(x)=h(x-1)+1 with h(0)=0`: a `with` binding that gives the function being
-/// defined at fixed arguments is a base case, the same as a separate `h(0)=0`
-/// row. Returns the body without those bindings, and the base cases as
-/// (arguments, value).
+/// `h(x)=h(x-1)+1 with h(0)=0`: a `with` binding that gives the function being defined at fixed arguments is
+/// a base case, the same as a separate `h(0)=0` row.
 fn with_base_cases(name: &str, body: &str) -> (String, Vec<(Vec<String>, String)>) {
     let bytes = body.as_bytes();
     let word = |i: usize| bytes.get(i).is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_');
@@ -386,9 +381,7 @@ impl ComplexArgumentDefinition<'_> {
         format!("{name}({parameter})=({body}) with {re}=real({parameter}), {im}=imag({parameter})")
     }
 
-    /// Its graph in 3D, the height over each point a+bi of the plane. At x+yi the
-    /// real and imaginary parts are x and y themselves, so this is `body` with a=x,
-    /// b=y: the same surface as `z=f(x+yi)`, but evaluated in real arithmetic.
+    /// Its graph in 3D, the height over each point a+bi of the plane.
     fn height(&self) -> String {
         let bindings: Vec<_> = self.parts.into_iter().zip(["x", "y"])
             .filter(|(part, axis)| part != axis)
@@ -426,11 +419,8 @@ impl Document {
             })
     }
 
-    /// Rows written like a definition, `u(x,y)=1`, whose arguments are all plot
-    /// coordinates while another row defines `u` with other parameters, as in
-    /// `u(a,b)=real(f(a+bi))`. Such a row is an equation in the plane (or space), not a
-    /// second definition. When every candidate uses plot coordinates, as `f(x)=x^2` and
-    /// `f(x)=2` do, which one defines `f` is ambiguous and none is treated this way.
+    /// Rows written like a definition, `u(x,y)=1`, whose arguments are all plot coordinates while another row
+    /// defines `u` with other parameters, as in `u(a,b)=real(f(a+bi))`.
     fn coordinate_equations(&self) -> HashSet<usize> {
         let coordinates: &[&str] = if self.three_d { &["x", "y", "z"] } else { &["x", "y"] };
         let candidates: Vec<(usize, &str, bool)> = self
@@ -461,11 +451,8 @@ impl Document {
     }
 }
 impl Document {
-    /// A copy with every `f(a+bi)=…` row rewritten as a function of one complex
-    /// variable (see [`complex_argument_definition`]) and complex mode on, with the
-    /// indices of the rewritten rows, or `None` when no enabled row is written that
-    /// way. When the document defines `i` itself, `a+bi` is not a complex number and
-    /// nothing is rewritten.
+    /// A copy with every `f(a+bi)=…` row rewritten as a function of one complex variable (see
+    /// [`complex_argument_definition`]) and complex mode on.
     pub(crate) fn with_complex_arguments(&self) -> Option<(Document, HashMap<usize, String>)> {
         if self.defines_imaginary_unit() {
             return None;
@@ -628,11 +615,8 @@ impl Document {
         Ok((result, Some(memo)))
     }
 
-    /// Whether rows evaluate independently given their dependencies, which is what
-    /// reusing an earlier evaluation relies on. Not so with regression rows (fits run
-    /// in sequence over a running context), recursion base cases patched into
-    /// functions in row order, names defined twice (the first wins, so order
-    /// matters), or documents past the row limit (which are errors).
+    /// Whether rows evaluate independently given their dependencies, which is what reusing an earlier
+    /// evaluation relies on.
     fn reusable(&self) -> bool {
         if self.expressions.len() > 20_000 {
             return false;
@@ -689,11 +673,8 @@ impl Document {
         }
     }
 
-    /// For each row, the row of `previous` whose results it can take: the one with
-    /// its id, provided nothing the row reads has changed. A row has changed when its
-    /// source does, and so has every row naming something a changed row defines (or
-    /// defined, or an edited variable), transitively. Names are found by the words of
-    /// sources (`scene::words`), which can only over-approximate what a row reads.
+    /// For each row, the row of `previous` whose results it can take: the one with its id, provided nothing
+    /// the row reads has changed.
     fn clean_rows(&self, previous: &Document) -> Vec<Option<usize>> {
         let old: HashMap<&str, usize> = previous
             .expressions
@@ -921,9 +902,8 @@ impl Document {
         self.evaluate_rows_with(include_graphs, surfaces, None, None)
     }
 
-    /// `evaluate_rows`, taking the rows `reuse` marks clean from an earlier
-    /// evaluation instead of evaluating them, and leaving each row's result as it
-    /// stood before graphs were attached in `stage` when asked.
+    /// `evaluate_rows`, taking the rows `reuse` marks clean from an earlier evaluation instead of evaluating
+    /// them, and leaving each row's result as it stood before graphs were attached in `stage` when asked.
     fn evaluate_rows_with(
         &self,
         include_graphs: bool,
@@ -1240,10 +1220,7 @@ impl Document {
             None => self.graph_rows(context, &HashMap::new(), None),
         }
     }
-    /// `surfaces` are rows rewritten from `f(a+bi)=…`, with their 3D graphs. Like a
-    /// function of two variables, `f(a,b)=…`, such a function assigns each point a+bi
-    /// of the plane a height: in 3D it is the surface `z=f(x+yi)`, and in the plane
-    /// only a definition.
+    /// `surfaces` are rows rewritten from `f(a+bi)=…`, with their 3D graphs.
     fn graph_rows(
         &self,
         context: &Context,
@@ -1353,10 +1330,8 @@ impl Document {
                                     format!("y={name}(x)")
                                 }
                             }
-                            // A function that fails for every number takes something
-                            // else, as `F(L)=L[1]+L[2]` takes a list and `T(M)=tanh(M[r;c])
-                            // for …` a matrix. Desmos does not graph it, and sampling it
-                            // at every pixel would only fail thousands of times.
+                            // A function that fails for every number takes something else, as
+                            // `F(L)=L[1]+L[2]` takes a list and `T(M)=tanh(M[r;c]) for …` a matrix.
                             _ => continue,
                         }
                     }
@@ -1417,16 +1392,8 @@ enum Unnamed {
     PlaneSurface,
 }
 
-/// A bare expression that depends on plot variables other than `x` alone, such as
-/// `sin(x)+sin(y)`, `tan(t)` or `y^2`, is a function without a name. It graphs as the
-/// same function would after `f(…)=`: a function of one variable is a curve over `x`,
-/// or over `y` when that is its variable, and a function of two is the surface
-/// `z=f(x,y)` in 3D. Variables named `x` or `y` keep their axis; the others take the
-/// remaining axes in the order `z, t, u, v, r, theta, rho, phi`.
-///
-/// It is `None`, leaving the row as it is, for expressions in `x` alone, ones that
-/// name anything undefined (`sin(a)` asks for a slider), relations, bindings, values
-/// that are not real numbers, and functions of three or more variables.
+/// A bare expression that depends on plot variables other than `x` alone, such as `sin(x)+sin(y)`, `tan(t)`
+/// or `y^2`, is a function without a name.
 fn unnamed_function(source: &str, context: &Context) -> Option<Unnamed> {
     const ORDER: [&str; 10] = ["x", "y", "z", "t", "u", "v", "r", "theta", "rho", "phi"];
     if crate::generalize::has_bindings(source) || crate::graphing::is_relation(source) {
@@ -1788,9 +1755,8 @@ mod tests {
             "a number definition is still not drawn"
         );
     }
-    /// A one-argument function is drawn as `y=f(x)` when it takes numbers, as in
-    /// Desmos, even one undefined at every probe; one that takes a list or a matrix
-    /// is not (Desmos reports `F(L)=L[1]+L[2]` and `T(M)` as not graphable).
+    /// A one-argument function is drawn as `y=f(x)` when it takes numbers, as in Desmos, even one undefined
+    /// at every probe.
     #[test]
     fn functions_of_lists_and_matrices_are_not_drawn() {
         let document = Document {

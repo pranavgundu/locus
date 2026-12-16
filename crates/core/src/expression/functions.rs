@@ -38,9 +38,8 @@ fn exact_seed(value: &Value, out: &mut Vec<u64>) -> bool {
     true
 }
 
-/// Every name a call of `name` can read from its context: its body's free variables
-/// and those of the functions it calls, minus each function's own parameters. A
-/// called name that is not a function is a variable too (`k(x-1)` multiplies by `k`).
+/// Every name a call of `name` can read from its context: its body's free variables and those of the
+/// functions it calls, minus each function's own parameters.
 fn free_variables(name: &str, c: &Context, state: &mut EvaluationState) -> Option<std::sync::Arc<[String]>> {
     if let Some(names) = state.free_variables.get(name) {
         return Some(names.clone());
@@ -74,9 +73,8 @@ fn free_variables(name: &str, c: &Context, state: &mut EvaluationState) -> Optio
     Some(names)
 }
 
-/// A called function's parsed body and, once asked for, the recursive component it
-/// belongs to (`recursive_component`), neither of which changes while the function
-/// table does not.
+/// A called function's parsed body and, once asked for, the recursive component it belongs to
+/// (`recursive_component`), neither of which changes while the function table does not.
 pub(super) struct ResolvedFunction {
     pub(super) ast: std::rc::Rc<Expr>,
     component: std::cell::OnceCell<Vec<(String, super::FunctionDef, Expr)>>,
@@ -94,10 +92,7 @@ impl ResolvedFunction {
     }
 }
 
-/// The resolved function `name`, parsed and classified once per evaluation rather
-/// than on every call. Results are found by name, which identifies a function only
-/// within one function table, so they are dropped when the context's table is not the
-/// one they were made for (a table is copied before it is changed).
+/// The resolved function `name`, parsed and classified once per evaluation rather than on every call.
 fn resolve(
     name: &str,
     function: &super::FunctionDef,
@@ -131,13 +126,8 @@ fn is_list_reducer(name: &str) -> bool {
 /// A function's name and the fingerprint of everything its result depends on.
 type MemoKey = (String, Vec<u64>);
 
-/// What decides the result of calling the non-recursive function `name`: its
-/// arguments and the values its body can read in `base`, the context it runs in.
-/// Nothing else does, because a call's random draws come from its name and
-/// arguments alone (`eval_function_frame`). So a repeated call returns the value it
-/// returned before: a network's `A(p)` called for every training point with the
-/// same `p` is computed once per evaluation. Arguments are compared by value and
-/// variables by identity, which costs nothing for a large list that is shared.
+/// What decides the result of calling the non-recursive function `name`: its arguments and the values its
+/// body can read in `base`, the context it runs in.
 fn call_key(
     name: &str,
     values: &[Value],
@@ -401,10 +391,8 @@ pub(super) fn eval_call(
     }
     let resolved = resolve(name, function, c, state)?;
     let ast = resolved.ast.clone();
-    // A recursive function applied to a list maps over it item by item, like any
-    // other function: with r(n)=n r(n-1), r([1...5]) is [1,2,6,24,120].
-    // Evaluating the body on the whole list would recurse on every item at once
-    // and never reach a base case.
+    // A recursive function applied to a list maps over it item by item, like any other function: with r(n)=n
+    // r(n-1), r([1...5]) is [1,2,6,24,120].
     if values.iter().any(|v| matches!(v, Value::List(_)))
         && !resolved.component(c, name, function).is_empty()
     {
@@ -600,9 +588,7 @@ pub(super) fn eval_call(
     }
     let saved_depth = state.function_call_depth;
     if table_failure.is_some() {
-        // The direct fallback is for recursions that step off the integer table
-        // (`s(n/2)`). Give it a short leash so one with no base case, such as
-        // `r(n)=n*r(n-1)` at 0, fails fast instead of nesting 128 deep.
+        // The direct fallback is for recursions that step off the integer table (`s(n/2)`).
         state.function_call_depth = saved_depth.max(MAX_FUNCTION_CALL_DEPTH - FALLBACK_CALL_DEPTH);
     }
     state.function_call_depth += 1;

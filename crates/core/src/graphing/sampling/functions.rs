@@ -14,9 +14,7 @@ pub(super) fn sample(
     let mut out = empty_output(&g.id);
     match &g.kind {
         GraphKind::Function { expression } => {
-            // A proven straight line needs two vertices at any zoom or
-            // sampling density. Preserve the general sampler for domains,
-            // piecewise functions and nonlinear expressions.
+            // A proven straight line needs two vertices at any zoom or sampling density.
             let linear = compile_restricted(expression)?;
             let affine = if linear.restrictions.is_empty() {
                 FastProgram::compile(&linear.expression, &["x"], &["y"], &graph_context)

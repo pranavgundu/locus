@@ -1,8 +1,5 @@
-//! Shadowing and nested scopes: parameters, comprehension variables, `with`
-//! bindings and sums hide outer names only inside their own body, and a function
-//! called from inside any of them sees the globals plus the lexical loop and `with`
-//! variables, never another function's parameters. These cases are worked out by hand
-//! (a differential corpus for the evaluator's context handling).
+//! Shadowing and nested scopes: parameters, comprehension variables, `with` bindings and sums hide outer
+//! names only inside their own body.
 use locus_core::expression::{Context, FunctionDef, Value, evaluate};
 
 fn context() -> Context {
