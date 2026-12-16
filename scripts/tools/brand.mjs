@@ -10,6 +10,9 @@
 //   public/favicon.ico, apple-touch-icon.png
 //   src-tauri/icons/source.svg     the desktop icon (macOS margins), and every size from it
 //                                  through `tauri icon`, copying only the files the repo keeps.
+//
+//   node scripts/tools/brand.mjs social   writes only public/social.png (the 1200×630 link-preview
+//                                  card) and public/icon-192.png, icon-512.png (the web app icons).
 // Needs Playwright Chromium.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, copyFileSync } from 'node:fs';
@@ -189,6 +192,24 @@ try {
     await page.locator('img').evaluate(img => img.decode());
     return page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: size, height: size } });
   };
+
+  if (process.argv[2] === 'social') {
+    write(at('public/icon-192.png'), await raster(mark(), 192));
+    write(at('public/icon-512.png'), await raster(mark(), 512));
+    // The banner, scaled to the card's width, centred on the page's own grid.
+    const { html } = bannerHtml(LIGHT);
+    const card = await browser.newPage({ viewport: { width: 1200, height: 630 } });
+    await card.setContent(html.replace('</style>', `
+html, body { width: 1200px; height: 630px; background-color: #fff;
+  background-image: linear-gradient(#0001 1px, transparent 1px), linear-gradient(90deg, #0001 1px, transparent 1px); background-size: 40px 40px; }
+body { display: grid; place-items: center; }
+.b { zoom: ${1200 / 1280}; border-radius: 0; box-shadow: none; background: #fff; }
+</style>`));
+    await card.evaluate(() => document.fonts.ready);
+    await card.locator('.art').evaluate(img => img.decode());
+    write(at('public/social.png'), await card.screenshot());
+    process.exit(0);
+  }
 
   // The favicon is the mark alone, with no tile: the tab bar is its background.
   const small = mark({ small: true, tile: false });

@@ -144,6 +144,7 @@ const PATHS: Record<string, ReactNode> = {
   close: <path d="M6 6l12 12M18 6 6 18" />,
   eye: <><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" /><circle cx="12" cy="12" r="2.5" /></>,
   eyeOff: <><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" /><path d="M4 4l16 16" /></>,
+  present: <><rect x="3" y="4" width="18" height="12" rx="1.5" /><path d="M8 20h8M12 16v4" /></>,
   play: <path d="M8 5v14l11-7Z" />,
   pause: <path d="M8 5v14M16 5v14" />,
   back: <><path d="M20 7H9l-5 5 5 5h11Z" /><path d="m12 10 4 4M16 10l-4 4" /></>,
