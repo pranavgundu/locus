@@ -21,6 +21,7 @@
 //   bun run bench:ux -- --quick                          5 core gestures, 2 runs, no visual pass
 //   bun run bench:ux -- --only implicit --gestures zoom-out,pan --runs 5
 //   bun run bench:ux -- --expr '<latex>'                 add a scenario
+//   bun run bench:ux -- --query tiles                    open every page with ?perf&tiles (any flag the app reads)
 //   bun run bench:ux -- --profile all                    laptop, 4k and lowend (4x CPU, 1x DPR)
 //   bun run bench:ux -- --compare HEAD                   A/B against a git ref, interleaved runs, 95% CIs
 //   bun run bench:ux -- --compare http://host:port       ... or against another running build
@@ -49,7 +50,7 @@ const { values: opt } = parseArgs({ options: {
   headed: { type: 'boolean', default: false }, chromium: { type: 'boolean', default: false },
   profile: { type: 'string', default: 'laptop' }, size: { type: 'string' }, dpr: { type: 'string' }, cpu: { type: 'string' },
   runs: { type: 'string' }, quick: { type: 'boolean', default: false }, visual: { type: 'boolean', default: true },
-  only: { type: 'string' }, gestures: { type: 'string' }, expr: { type: 'string', multiple: true, default: [] },
+  only: { type: 'string' }, gestures: { type: 'string' }, query: { type: 'string', default: '' }, expr: { type: 'string', multiple: true, default: [] },
   idle: { type: 'string', default: '1000' }, timeout: { type: 'string', default: '10000' },
   compare: { type: 'string' }, baseline: { type: 'string' }, trace: { type: 'string' },
   out: { type: 'string', default: 'target/bench-ux/latest.json' },
@@ -237,7 +238,7 @@ async function openScenario(target, profile, scenario) {
   const cdp = await context.newCDPSession(page);
   await cdp.send('Performance.enable');
   if (profile.cpu > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: profile.cpu });
-  await page.goto(`${target.url}/?perf`);
+  await page.goto(`${target.url}/?perf${opt.query ? '&' + opt.query : ''}`);
   await page.waitForFunction(() => window.__locus && window.__ux, null, { timeout: 60000 });
   const startup = await page.evaluate(t => window.__ux.waitSettled(t), 30000);
   const box = await page.locator('[data-plot]').boundingBox();
@@ -333,7 +334,7 @@ async function measure(s, gesture, { visualRun, detailedTrace }) {
   const fresh = await s.context.newPage();
   try {
     await fresh.setViewportSize(vp);
-    await fresh.goto(`${s.target.url}/?perf`);
+    await fresh.goto(`${s.target.url}/?perf${opt.query ? '&' + opt.query : ''}`);
     await fresh.waitForFunction(() => window.__locus && window.__ux, null, { timeout: 60000 });
     if (await fresh.evaluate(t => window.__ux.waitSettled(t), settleTimeout) != null) {
       const { shot: loaded, stableAt } = await waitStable(fresh, analyzer, clip);
@@ -365,7 +366,7 @@ let meta = null;
 const order = run => run % 2 ? [...targets].reverse() : targets;
 try {
   // Warm HTTP and compiled-code caches so the first scenario's startup is comparable.
-  for (const t of targets) { const p = await browser.newPage(); await p.goto(`${t.url}/?perf`); await p.waitForFunction(() => window.__locus, null, { timeout: 60000 }); await sleep(800); await p.close(); }
+  for (const t of targets) { const p = await browser.newPage(); await p.goto(`${t.url}/?perf${opt.query ? '&' + opt.query : ''}`); await p.waitForFunction(() => window.__locus, null, { timeout: 60000 }); await sleep(800); await p.close(); }
   for (const profile of profiles) {
     console.log(`\n=== ${profile.name}: ${profile.width}x${profile.height} @${profile.dpr}x, CPU x${profile.cpu}${targets.length > 1 ? `, ${targets.map(t => t.label).join(' vs ')}` : ''} ===`);
     for (const scenario of scenarios) {

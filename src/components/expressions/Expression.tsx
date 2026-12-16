@@ -110,6 +110,10 @@ export function ExpressionBody({ row, error }: { row: ExpressionRow; error: stri
           </div>
         )}
         {inlineValue && <div className={cn("expression-inline-value mt-[7px] shrink-0 whitespace-nowrap text-[15px] text-muted", row.matrix && "ml-2")}>{inlineValue}</div>}
+        {scene?.shaderNote && (
+          <span data-cpu-note className="mt-[9px] shrink-0 cursor-help rounded border border-rule px-1 text-[10px] leading-4 text-muted"
+            title={`Drawn on the CPU because ${scene.shaderNote}.`} aria-label={`Drawn on the CPU because ${scene.shaderNote}.`}>CPU</span>
+        )}
       </div>
       {slider && !row.noSlider && <SliderControl row={row} name={slider.name} value={slider.value} />}
       {scene?.parameter && takesBounds(row.latex, scene.parameter) && <DomainControl row={row} parameter={scene.parameter} />}

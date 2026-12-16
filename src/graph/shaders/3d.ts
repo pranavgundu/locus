@@ -10,8 +10,8 @@ void main() { v_n = n; v_p = p; v_col = col; gl_Position = u_mvp * vec4(p / u_ha
 export const SURF_FS = `#version 300 es
 precision highp float;
 uniform vec4 u_color;
-uniform vec3 u_light, u_paper;
-uniform float u_half, u_lit;
+uniform vec3 u_light, u_paper, u_view;
+uniform float u_half, u_lit, u_rich;
 in vec3 v_n, v_p, v_col;
 out vec4 o;
 void main() {
@@ -27,7 +27,15 @@ void main() {
   float shade = mix(1.0 - l, l, dark);
   // Without lighting every face gets the same flat mix of ink and paper. A negative
   // u_lit is a flat fill, drawn in its plain color at its own opacity as in 2D.
-  vec3 c = mix(u_paper, base, u_lit > 0.5 ? 0.38 + 0.5 * shade : u_lit < -0.5 ? 1.0 : 0.7);
+  float ink = u_lit > 0.5 ? 0.38 + 0.5 * shade : u_lit < -0.5 ? 1.0 : 0.7;
+  if (u_rich > 0.5 && u_lit > 0.5) {
+    // Enhanced lighting: the surface thickens where it turns away from the viewer (on dark paper
+    // it falls away instead), and its far side lightens toward the paper.
+    float rim = pow(1.0 - abs(dot(n, u_view)), 1.8);
+    float far = clamp(0.5 - 0.5 * dot(v_p / u_half, u_view), 0.0, 1.0);
+    ink = clamp(ink + mix(0.55, -0.45, dark) * rim, 0.0, 1.0) * (1.0 - 0.4 * far);
+  }
+  vec3 c = mix(u_paper, base, ink);
   o = vec4(c, u_color.a);
 }`;
 

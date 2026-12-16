@@ -41,14 +41,14 @@ export function Plot3D() {
   const complexPlaneActive = useRef(false);
 
   /** One reused camera object, mutated per paint; consumers use it synchronously and never keep it. */
-  const camera = useRef({ azimuth: 0, elevation: 0, half: 1, width: 0, height: 0, dpr: 1, fov: 0, lit: true, translucent: false });
+  const camera = useRef({ azimuth: 0, elevation: 0, half: 1, width: 0, height: 0, dpr: 1, fov: 0, lit: true, rich: false, translucent: false });
   const cam = () => {
     const c = useGraph.getState().camera;
     const s = useGraph.getState().settings;
     const out = camera.current;
     out.azimuth = c.azimuth; out.elevation = c.elevation; out.half = cubeHalf(c.zoom);
     out.width = size.current.width; out.height = size.current.height; out.dpr = pixelRatio();
-    out.fov = fieldOfView(s.perspective ?? DEFAULT_PERSPECTIVE); out.lit = !s.noLighting; out.translucent = !!s.translucent;
+    out.fov = fieldOfView(s.perspective ?? DEFAULT_PERSPECTIVE); out.lit = !s.noLighting; out.rich = !!s.richLighting; out.translucent = !!s.translucent;
     return out;
   };
 
@@ -246,7 +246,7 @@ export function Plot3D() {
     if (a.grid !== b.grid || a.gridSpacing !== b.gridSpacing || a.xTickStep !== b.xTickStep || a.axisNumbers !== b.axisNumbers
       || a.noAxes3d !== b.noAxes3d) return guides();
     if (a.projector !== b.projector || a.perspective !== b.perspective || a.translucent !== b.translucent
-      || a.noLighting !== b.noLighting || a.noAxisNames !== b.noAxisNames) schedule();
+      || a.noLighting !== b.noLighting || a.richLighting !== b.richLighting || a.noAxisNames !== b.noAxisNames) schedule();
     if ((a.noRotation && !b.noRotation) || (a.lockViewport && !b.lockViewport)) stopSpin();
     if (s.camera === previous.camera) return;
     if (s.camera.zoom !== previous.camera.zoom) guides();

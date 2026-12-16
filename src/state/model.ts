@@ -262,6 +262,8 @@ export type GraphSettings = {
   translucent?: boolean;
   /** No light: surfaces are drawn in flat color. */
   noLighting?: boolean;
+  /** A denser edge where a surface turns away from the viewer, and a lighter far side, so shapes read as solids. */
+  richLighting?: boolean;
   /** Dragging does not turn the cube. */
   noRotation?: boolean;
   /** Wheel, pinch and the zoom buttons leave the cube's range alone. */

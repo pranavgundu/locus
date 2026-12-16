@@ -86,8 +86,11 @@ fn dashed_boundaries_stay_on_the_cpu() {
         GraphKind::Region { predicate: "x>0 and y<1".into(), boundary_style: BoundaryStyle::Dashed },
         GraphKind::Region { predicate: "x>=0 and y<=1".into(), boundary_style: BoundaryStyle::Dashed },
     ] {
-        let on = sample(kind.clone(), true, &[]);
+        let mut on = sample(kind.clone(), true, &[]);
         assert!(on.implicit_shader.is_none());
+        // The GPU was offered the graph and said why it did not take it.
+        let note = on.shader_note.take().expect("a declined graph carries its reason");
+        assert!(note.contains("dashed"), "{note}");
         assert_eq!(on, sample(kind, false, &[]));
     }
 }

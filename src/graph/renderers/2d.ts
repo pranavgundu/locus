@@ -626,6 +626,7 @@ export class Renderer2D {
         gl.bindVertexArray(b.vao);
         gl.uniform4f(shader.u.u_color, b.layer.color[0], b.layer.color[1], b.layer.color[2], b.layer.alpha);
         if (shader.constants.length) gl.uniform4fv(shader.u.ls_constants, shader.constants);
+        if (shader.maskConstants.length) gl.uniform4fv(shader.u.m_ls_constants, shader.maskConstants);
         if (b.layer.shader.phases.length)
           gl.uniform4fv(shader.u.ls_phases, shader.anchors.update([t.cx, t.cy, 0]));
         gl.uniform1f(shader.u.u_width, Math.max(1, b.layer.width * dpr * detail));

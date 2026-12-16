@@ -40,6 +40,7 @@
     "bench:implicit": "bun scripts/bench/implicit.ts",
     "bench:latency": "node scripts/bench/latency.mjs",
     "bench:zoom": "node scripts/bench/zoom.mjs",
+    "bench:gpu": "node scripts/bench/gpu.mjs",
     "bench:ux": "node scripts/bench/ux/main.mjs"
   },
   "dependencies": {

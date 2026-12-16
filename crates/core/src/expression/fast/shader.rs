@@ -94,6 +94,9 @@ impl FastProgram {
             .next()
             .ok_or("no restriction")?;
         let mut b = Builder::new(inputs, node_limit).map_err(|e| e.to_string())?;
+        // Numbers (a slider bound in `{x<a}`) travel as uniforms, so moving the slider does not
+        // change the program text and so does not recompile it.
+        b.parameterize_constants();
         let mask = lower_groups(&mut b, groups, inputs)?;
         b.finish(mask).map_err(|e| e.to_string())
     }
@@ -113,6 +116,8 @@ impl FastProgram {
             return Err("fill predicate needs a boolean program or a relation".into());
         }
         let mut b = Builder::new(self.inputs, node_limit).map_err(|e| e.to_string())?;
+        // As for a mask: a slider inside the predicate (`y<=a sin(x)`) is a uniform, not a recompile.
+        b.parameterize_constants();
         let mut slots = (0..self.inputs)
             .map(|i| b.input(i).map(Some))
             .collect::<Result<Vec<_>, _>>()

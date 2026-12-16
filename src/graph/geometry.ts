@@ -49,8 +49,10 @@ function buildRowGeometry(id: string, g: GraphOutput, style: NonNullable<ReturnT
   const surfaces: Surface[] = [], curves: Curve3[] = [], points: Points3[] = [];
   const color = (g.color ?? rgb(style.color)) as ReturnType<typeof rgb>;
   const mesh = g.surface_mesh;
-  // Opaque: translucent faces drawn in mesh order show back faces through the depth test as stripes.
-  if (mesh) surfaces.push({ id, mesh, color, alpha: 1 });
+  // A row's opacity applies to its surface. The renderer draws a surface with opacity under 1 after the
+  // solid ones, far to near, showing only its nearest layer (blending its own faces in mesh order
+  // would stripe it).
+  if (mesh) surfaces.push({ id, mesh, color, alpha: style.opacity ?? 1 });
   // Darkened ink so the lines read against the lit surface.
   const ink = color.map((v) => v * 0.45) as typeof color;
   if (mesh && style.contours) {

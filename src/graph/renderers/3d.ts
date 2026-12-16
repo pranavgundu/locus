@@ -75,7 +75,7 @@ const TRANSLUCENT_ALPHA = 0.45;
  * surfaces by a light that turns with the camera; `translucent` lets them be seen through. */
 export type Camera = {
   azimuth: number; elevation: number; half: number; width: number; height: number; dpr: number;
-  fov?: number; lit?: boolean; translucent?: boolean;
+  fov?: number; lit?: boolean; rich?: boolean; translucent?: boolean;
 };
 const DEFAULT_FOV = fieldOfView(0.5);
 /** Below this field of view the camera is far enough away to treat as orthographic. */
@@ -128,6 +128,28 @@ const INTERACTION_HOLD_MS = 150;
 type Target = { fbo: WebGLFramebuffer; color: WebGLRenderbuffer; depth: WebGLRenderbuffer; w: number; h: number };
 type Cached = { item: Item; half: number | undefined; color: RGB };
 
+/** Middle of the bounding box of a mesh's positions (x, y, z triples). */
+export function meshCenter(positions: ArrayLike<number>): [number, number, number] {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i + 2 < positions.length; i += 3) {
+    for (let k = 0; k < 3; k++) {
+      const v = positions[i + k];
+      if (v < lo[k]) lo[k] = v;
+      if (v > hi[k]) hi[k] = v;
+    }
+  }
+  return lo[0] > hi[0] ? [0, 0, 0] : [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
+}
+
+/** Where a world point falls in depth under `mvp` (positions are divided by `half` first, as the
+ *  vertex shader does): larger is farther from the viewer, whether the projection is perspective or not. */
+export function viewDepth(mvp: ArrayLike<number>, half: number, [x, y, z]: [number, number, number]) {
+  const [px, py, pz] = [x / half, y / half, z / half];
+  const w = px * mvp[3] + py * mvp[7] + pz * mvp[11] + mvp[15];
+  const clipZ = px * mvp[2] + py * mvp[6] + pz * mvp[10] + mvp[14];
+  return w > 1e-9 ? clipZ / w : clipZ;
+}
+
 type Item = {
   vao: WebGLVertexArrayObject;
   bufs: WebGLBuffer[];
@@ -142,6 +164,8 @@ type Item = {
   shape?: PointShape;
   outline?: boolean;
   flat?: boolean;
+  /** Middle of the mesh's bounding box, in world units: what translucent surfaces are ordered by. */
+  center?: [number, number, number];
 };
 
 /** The cube's 12 edges as pairs of corners (±1 per axis). */
@@ -368,7 +392,7 @@ export class Renderer3D {
         indexType = welded.indices instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
       }
       gl.bindVertexArray(null);
-      const item: Item = { vao, bufs, count, indexType, color: s.color, alpha: s.alpha, colored: !!colors, flat: !!s.flat };
+      const item: Item = { vao, bufs, count, indexType, color: s.color, alpha: s.alpha, colored: !!colors, flat: !!s.flat, center: meshCenter(positions) };
       this.uploaded.set(s.mesh, item);
       return item;
     });
@@ -555,6 +579,9 @@ export class Renderer3D {
       ly = Math.cos(cam.elevation + 0.6) * Math.sin(cam.azimuth - 0.5),
       lz = Math.sin(cam.elevation + 0.6);
     gl.uniform3f(this.surf.u.u_light, lx, ly, lz);
+    // The direction from the scene toward the viewer, for the enhanced lighting's edge and depth cues.
+    gl.uniform3f(this.surf.u.u_view, Math.cos(cam.elevation) * Math.cos(cam.azimuth), Math.cos(cam.elevation) * Math.sin(cam.azimuth), Math.sin(cam.elevation));
+    gl.uniform1f(this.surf.u.u_rich, cam.rich ? 1 : 0);
     gl.uniform3f(this.surf.u.u_paper, this.paper[0], this.paper[1], this.paper[2]);
     const draw = (it: Item, alpha: number) => {
       gl.bindVertexArray(it.vao);
@@ -565,8 +592,31 @@ export class Renderer3D {
       else gl.drawArrays(gl.TRIANGLES, 0, it.count);
     };
     gl.uniform1f(this.surf.u.u_lit, cam.lit === false ? 0 : 1);
-    if (cam.translucent) gl.depthMask(false);
-    for (const it of this.surfaces) if (!it.flat) draw(it, it.alpha * (cam.translucent ? TRANSLUCENT_ALPHA : 1));
+    // Surfaces that let something show through are drawn after the solid ones, far to near, so
+    // each blends over what is behind it whatever order the rows are in.
+    const see = (it: Item) => cam.translucent || it.alpha < 1;
+    for (const it of this.surfaces) if (!it.flat && !see(it)) draw(it, it.alpha);
+    const glass = this.surfaces.filter((it) => !it.flat && see(it));
+    const depth = (it: Item) => (it.center ? viewDepth(mvp, cam.half, it.center) : 0);
+    glass.sort((a, b) => depth(b) - depth(a));
+    gl.depthMask(false);
+    for (const it of glass) {
+      if (cam.translucent) {
+        // "Translucent surfaces": every layer of a surface shows, front and back.
+        draw(it, it.alpha * TRANSLUCENT_ALPHA);
+        continue;
+      }
+      // A surface with its own opacity shows only its nearest layer (blending its faces in mesh
+      // order would stripe it): write its depth alone first, then color where it matches.
+      gl.colorMask(false, false, false, false);
+      gl.depthMask(true);
+      draw(it, it.alpha);
+      gl.colorMask(true, true, true, true);
+      gl.depthMask(false);
+      gl.depthFunc(gl.LEQUAL);
+      draw(it, it.alpha);
+      gl.depthFunc(gl.LESS);
+    }
     // Flat fills come last, in plain color as in 2D, and leave the depth buffer alone so
     // the solid surfaces in front still hide them and the curves drawn next stay on top.
     gl.depthMask(false);

@@ -26,39 +26,49 @@ fn view_box(viewport: Viewport) -> [(f64, f64); 2] {
     ]
 }
 
+/// Why a graph is drawn on the CPU, as a clause that follows "drawn on the CPU because".
+pub(super) type Declined = String;
+fn decline<T>(value: Option<T>, reason: &str) -> Result<T, Declined> {
+    value.ok_or_else(|| reason.to_string())
+}
+const TOO_FAR: &str = "the view is too far from the origin, or too zoomed in, for single-precision GPU math";
+const NOT_COMPILABLE: &str = "it uses something the fast evaluator does not support";
+const JUMPS: &str = "it has jumps (floor, mod, piecewise, sign...)";
+const RANGE: &str = "its values may leave single-precision range in this view";
+
 /// The restriction groups of `expr` as proven fast programs.
 ///
-/// `None`: unproven, stay on the CPU. Every condition must be a boolean program
-/// with no jumps whose interval bounds prove it defined and float32-safe over the
-/// view (the CPU reads an undefined condition as false, which an `Or` of shader
-/// samples would not reproduce). Equality restrictions (`a=b`, a measure-zero set
-/// the CPU draws as a boundary) stay on the CPU.
+/// Every condition must be a boolean program with no jumps whose interval bounds prove it
+/// defined and float32-safe over the view (the CPU reads an undefined condition as false,
+/// which an `Or` of shader samples would not reproduce). Equality restrictions (`a=b`, a
+/// measure-zero set the CPU draws as a boundary) stay on the CPU.
 fn restriction_programs(
     expr: &RestrictedExpression,
     viewport: Viewport,
     context: &Context,
-) -> Option<Vec<Vec<FastProgram>>> {
+) -> Result<Vec<Vec<FastProgram>>, Declined> {
     if !expr.equalities.is_empty() {
-        return None;
+        return Err("a restriction is an equality, which is drawn as a boundary".into());
     }
     let bounds = view_box(viewport);
+    let proven = |condition: &crate::expression::CompiledExpression| -> Result<FastProgram, Declined> {
+        let program = decline(
+            FastProgram::compile(condition, &["x", "y"], &[], context),
+            "a restriction uses something the fast evaluator does not support",
+        )?;
+        let ok = program.is_bool()
+            && !program.has_jumps()
+            && program.shader_safe(&bounds)
+            && program.contour_bound_info(&bounds).is_some_and(|info| info.defined);
+        if ok {
+            Ok(program)
+        } else {
+            Err("a restriction ({...}) cannot be proven defined everywhere in view".into())
+        }
+    };
     expr.restrictions
         .iter()
-        .map(|group| {
-            group
-                .iter()
-                .map(|condition| {
-                    let program = FastProgram::compile(condition, &["x", "y"], &[], context)?;
-                    let proven = program.is_bool()
-                        && !program.has_jumps()
-                        && program.shader_safe(&bounds)
-                        && program
-                            .contour_bound_info(&bounds)
-                            .is_some_and(|info| info.defined);
-                    proven.then_some(program)
-                })
-                .collect::<Option<Vec<_>>>()
-        })
+        .map(|group| group.iter().map(&proven).collect::<Result<Vec<_>, _>>())
         .collect()
 }
 
@@ -66,14 +76,14 @@ fn as_groups(programs: &[Vec<FastProgram>]) -> Vec<Vec<&FastProgram>> {
     programs.iter().map(|g| g.iter().collect()).collect()
 }
 
-/// The restriction groups as one mask program; `None` inside `Some` when unrestricted.
-fn restriction_mask(restrictions: &[Vec<FastProgram>]) -> Option<Option<locus_shader::Program>> {
+/// The restriction groups as one mask program; `None` inside `Ok` when unrestricted.
+fn restriction_mask(restrictions: &[Vec<FastProgram>]) -> Result<Option<locus_shader::Program>, Declined> {
     if restrictions.is_empty() {
-        return Some(None);
+        return Ok(None);
     }
     FastProgram::restriction_shader(&as_groups(restrictions), 256)
-        .ok()
         .map(Some)
+        .map_err(|e| format!("its restriction does not fit the shader ({e})"))
 }
 
 /// GPU rendering is explicit: geometry consumers keep the f64 contour path.
@@ -81,49 +91,57 @@ pub(super) fn expression_shader_for(
     expr: &RestrictedExpression,
     viewport: Viewport,
     context: &Context,
-) -> Option<ImplicitShader> {
+) -> Result<ImplicitShader, Declined> {
     if !coordinates_resolve(viewport) {
-        return None;
+        return Err(TOO_FAR.into());
     }
     let restrictions = restriction_programs(expr, viewport, context)?;
     let mask = restriction_mask(&restrictions)?;
-    let fast = FastProgram::compile(&expr.expression, &["x", "y"], &[], context)?;
-    if fast.is_bool() || fast.has_jumps() {
-        return None;
+    let fast = decline(FastProgram::compile(&expr.expression, &["x", "y"], &[], context), NOT_COMPILABLE)?;
+    if fast.is_bool() {
+        return Err("it is a condition, not an equation".into());
+    }
+    if fast.has_jumps() {
+        return Err(JUMPS.into());
     }
     let bounds = view_box(viewport);
     if !fast.shader_safe(&bounds) {
-        return None;
+        return Err(RANGE.into());
     }
     if fast.bound(&bounds).is_some_and(|b| !b.may_be_zero()) {
-        return None;
+        return Err("it does not reach zero anywhere in this view".into());
     }
-    let program = fast.zero_set_shader(256).ok()?;
-    Some(ImplicitShader::Expression {
+    let program = fast.zero_set_shader(256).map_err(|e| format!("it does not fit the shader ({e})"))?;
+    Ok(ImplicitShader::Expression {
         program,
         mask,
         polar: false,
     })
 }
 
-/// The zero set of a numeric field as a boundary stroke. `None` only when the
-/// field is not shader-eligible; `Some(None)` when it provably never reaches zero
-/// in the view (nothing to stroke).
+/// The zero set of a numeric field as a boundary stroke. An error when the field is not
+/// shader-eligible; `Ok(None)` when it provably never reaches zero in the view (nothing to stroke).
 fn boundary_of(
     field: &FastProgram,
     viewport: Viewport,
     style: Option<super::BoundaryStyle>,
     mask: Option<&locus_shader::Program>,
-) -> Option<Option<FillBoundary>> {
+) -> Result<Option<FillBoundary>, Declined> {
     let bounds = view_box(viewport);
-    if field.is_bool() || field.has_jumps() || !field.shader_safe(&bounds) {
-        return None;
+    if field.is_bool() {
+        return Err("its boundary is a condition, not an equation".into());
+    }
+    if field.has_jumps() {
+        return Err(format!("its boundary field: {JUMPS}"));
+    }
+    if !field.shader_safe(&bounds) {
+        return Err(format!("its boundary field: {RANGE}"));
     }
     if field.bound(&bounds).is_some_and(|b| !b.may_be_zero()) {
-        return Some(None);
+        return Ok(None);
     }
-    let program = field.zero_set_shader(256).ok()?;
-    Some(Some(FillBoundary {
+    let program = field.zero_set_shader(256).map_err(|e| format!("its boundary does not fit the shader ({e})"))?;
+    Ok(Some(FillBoundary {
         program,
         style,
         mask: mask.cloned(),
@@ -139,18 +157,20 @@ pub(super) fn inequality_shader_for(
     relation: InequalityRelation,
     viewport: Viewport,
     context: &Context,
-) -> Option<ImplicitShader> {
+) -> Result<ImplicitShader, Declined> {
     // The stroke pass cannot dash an arbitrary zero set: strict relations
     // (dashed boundaries) stay on the CPU.
     if !matches!(
         relation,
         InequalityRelation::LessOrEqual | InequalityRelation::GreaterOrEqual
-    ) || !coordinates_resolve(viewport)
-    {
-        return None;
+    ) {
+        return Err("a strict inequality (< or >) has a dashed boundary, which the GPU cannot draw; use <= or >= for the fast path".into());
+    }
+    if !coordinates_resolve(viewport) {
+        return Err(TOO_FAR.into());
     }
     let restrictions = restriction_programs(expr, viewport, context)?;
-    let field = FastProgram::compile(&expr.expression, &["x", "y"], &[], context)?;
+    let field = decline(FastProgram::compile(&expr.expression, &["x", "y"], &[], context), NOT_COMPILABLE)?;
     let mask = restriction_mask(&restrictions)?;
     let boundary = boundary_of(&field, viewport, None, mask.as_ref())?;
     let relation = match relation {
@@ -161,8 +181,8 @@ pub(super) fn inequality_shader_for(
     };
     let predicate = field
         .fill_shader(Some(relation), &as_groups(&restrictions), 256)
-        .ok()?;
-    Some(ImplicitShader::Fill {
+        .map_err(|e| format!("its fill does not fit the shader ({e})"))?;
+    Ok(ImplicitShader::Fill {
         predicate,
         boundaries: boundary.into_iter().collect(),
     })
@@ -177,37 +197,43 @@ pub(super) fn region_shader_for(
     source: &str,
     viewport: Viewport,
     context: &Context,
-) -> Option<ImplicitShader> {
+) -> Result<ImplicitShader, Declined> {
     if !coordinates_resolve(viewport) {
-        return None;
+        return Err(TOO_FAR.into());
     }
     let restrictions = restriction_programs(expr, viewport, context)?;
-    let predicate_program = FastProgram::compile(&expr.expression, &["x", "y"], &[], context)?;
-    if !predicate_program.is_bool() || predicate_program.has_jumps() {
-        return None;
+    let predicate_program = decline(FastProgram::compile(&expr.expression, &["x", "y"], &[], context), NOT_COMPILABLE)?;
+    if !predicate_program.is_bool() {
+        return Err("it is not a condition".into());
+    }
+    if predicate_program.has_jumps() {
+        return Err(JUMPS.into());
     }
     if !predicate_program.shader_safe(&view_box(viewport)) {
-        return None;
+        return Err(RANGE.into());
     }
     let constraints = region_boundary_constraints(source);
     if constraints.is_empty() || constraints.len() != predicate_program.comparison_count() {
-        return None;
+        return Err("one of its comparisons has no boundary the GPU can stroke".into());
     }
     if constraints.iter().any(|(_, style)| *style != super::BoundaryStyle::Solid) {
-        return None;
+        return Err("it has a dashed boundary, which the GPU cannot draw".into());
     }
     let mask = restriction_mask(&restrictions)?;
     let mut boundaries = Vec::new();
     for (field, style) in constraints {
-        let field = FastProgram::compile(&compile(&field).ok()?, &["x", "y"], &[], context)?;
+        let field = decline(
+            compile(&field).ok().and_then(|c| FastProgram::compile(&c, &["x", "y"], &[], context)),
+            "one of its boundaries uses something the fast evaluator does not support",
+        )?;
         if let Some(boundary) = boundary_of(&field, viewport, Some(style), mask.as_ref())? {
             boundaries.push(boundary);
         }
     }
     let predicate = predicate_program
         .fill_shader(None, &as_groups(&restrictions), 256)
-        .ok()?;
-    Some(ImplicitShader::Fill {
+        .map_err(|e| format!("its fill does not fit the shader ({e})"))?;
+    Ok(ImplicitShader::Fill {
         predicate,
         boundaries,
     })
@@ -222,17 +248,23 @@ pub(super) fn polar_shader_for(
     parameter: &str,
     viewport: Viewport,
     context: &Context,
-) -> Option<ImplicitShader> {
-    if !coordinates_resolve(viewport) || !expr.restrictions.is_empty() {
-        return None;
+) -> Result<ImplicitShader, Declined> {
+    if !coordinates_resolve(viewport) {
+        return Err(TOO_FAR.into());
+    }
+    if !expr.restrictions.is_empty() {
+        return Err("a polar graph with a restriction ({...}) is drawn on the CPU".into());
     }
     let mut names = vec!["x", "y", "r", "theta"];
     if !names.contains(&parameter) {
         names.push(parameter);
     }
-    let fast = FastProgram::compile(&expr.expression, &names, &[], context)?;
-    if fast.is_bool() || fast.has_jumps() {
-        return None;
+    let fast = decline(FastProgram::compile(&expr.expression, &names, &[], context), NOT_COMPILABLE)?;
+    if fast.is_bool() {
+        return Err("it is a condition, not an equation".into());
+    }
+    if fast.has_jumps() {
+        return Err(JUMPS.into());
     }
     let degrees = context.angle_mode == AngleMode::Degrees;
     let pi = if degrees { 180.0 } else { std::f64::consts::PI };
@@ -253,12 +285,12 @@ pub(super) fn polar_shader_for(
         })
         .collect();
     if !fast.shader_safe(&boxes) {
-        return None;
+        return Err(RANGE.into());
     }
     let program = fast
         .polar_zero_set_shader(&names, parameter, degrees, 256)
-        .ok()?;
-    Some(ImplicitShader::Expression {
+        .map_err(|e| format!("it does not fit the shader ({e})"))?;
+    Ok(ImplicitShader::Expression {
         program,
         mask: None,
         polar: true,
@@ -270,6 +302,22 @@ mod tests {
     use super::*;
     use crate::graphing::compile_restricted;
 
+    // The older tests below ask only whether the GPU took a graph; these keep that shape.
+    fn inequality_shader_for(
+        expr: &RestrictedExpression,
+        relation: InequalityRelation,
+        viewport: Viewport,
+        context: &Context,
+    ) -> Option<ImplicitShader> {
+        super::inequality_shader_for(expr, relation, viewport, context).ok()
+    }
+    fn region_shader_for(expr: &RestrictedExpression, source: &str, viewport: Viewport, context: &Context) -> Option<ImplicitShader> {
+        super::region_shader_for(expr, source, viewport, context).ok()
+    }
+    fn polar_shader_for(expr: &RestrictedExpression, parameter: &str, viewport: Viewport, context: &Context) -> Option<ImplicitShader> {
+        super::polar_shader_for(expr, parameter, viewport, context).ok()
+    }
+
     fn view() -> Viewport {
         Viewport {
             x_min: -4.0,
@@ -279,7 +327,7 @@ mod tests {
         }
     }
     fn expression(source: &str) -> Option<ImplicitShader> {
-        expression_shader_for(&compile_restricted(source).unwrap(), view(), &Context::default())
+        expression_shader_for(&compile_restricted(source).unwrap(), view(), &Context::default()).ok()
     }
 
     #[test]
@@ -307,7 +355,7 @@ mod tests {
             panic!("expected a mask")
         };
         assert_eq!(masked, direct);
-        assert!(mask.function.contains("ls_gt") && mask.constants.is_empty());
+        assert!(mask.function.contains("ls_gt"));
         assert_eq!(mask.inputs, 2);
         // AND across groups, OR within a group.
         let Some(ImplicitShader::Expression { mask: Some(mask), .. }) =
@@ -351,7 +399,7 @@ mod tests {
                 panic!("{source}")
             };
             assert!(predicate.function.contains(op), "{source}");
-            assert!(predicate.constants.is_empty() && predicate.phases.is_empty());
+            assert!(predicate.phases.is_empty(), "a fill predicate carries no phases (its numbers are uniforms)");
             assert_eq!(boundaries.len(), 1);
             assert!(boundaries[0].style.is_none());
         }
@@ -487,5 +535,66 @@ mod tests {
         assert_eq!(json["kind"], "fill");
         assert!(json.get("boundaries").is_none());
         assert_eq!(serde_json::from_value::<ImplicitShader>(json).unwrap(), fill);
+    }
+
+    fn with_slider(a: f64) -> Context {
+        let mut context = Context::default();
+        context.variables.insert("a".into(), crate::expression::Value::Number(a));
+        context
+    }
+
+    /// Moving a slider that appears in a restriction or in a fill changes the numbers handed to the
+    /// shader, never its text, so the driver program is compiled once.
+    #[test]
+    fn a_slider_in_a_restriction_or_fill_is_a_uniform_not_a_recompile() {
+        let masked = |a: f64| {
+            let source = "sin(x)+sin(y)-sin(x*y) {x<a}";
+            let Ok(ImplicitShader::Expression { program, mask: Some(mask), .. }) =
+                expression_shader_for(&compile_restricted(source).unwrap(), view(), &with_slider(a))
+            else {
+                panic!("expected a masked shader")
+            };
+            (program, mask)
+        };
+        let ((field1, mask1), (field2, mask2)) = (masked(1.0), masked(2.5));
+        assert_eq!((&field1.prelude, &field1.function), (&field2.prelude, &field2.function));
+        assert_eq!((&mask1.prelude, &mask1.function), (&mask2.prelude, &mask2.function), "mask text moved with the slider");
+        assert_ne!(mask1.constants, mask2.constants, "the slider's value must reach the mask");
+        assert!(mask1.constants.contains(&1.0) && mask2.constants.contains(&2.5));
+
+        let filled = |a: f64| {
+            let source = "y-a*sin(x)";
+            let Ok(ImplicitShader::Fill { predicate, .. }) = super::inequality_shader_for(
+                &compile_restricted(source).unwrap(),
+                InequalityRelation::LessOrEqual,
+                view(),
+                &with_slider(a),
+            ) else {
+                panic!("expected a fill shader")
+            };
+            predicate
+        };
+        let (fill1, fill2) = (filled(1.0), filled(2.5));
+        assert_eq!((&fill1.prelude, &fill1.function), (&fill2.prelude, &fill2.function), "fill text moved with the slider");
+        assert_ne!(fill1.constants, fill2.constants);
+    }
+
+    fn why(result: Result<ImplicitShader, Declined>) -> String {
+        result.err().expect("expected the GPU to decline")
+    }
+
+    #[test]
+    fn a_declined_graph_says_why() {
+        let context = Context::default();
+        let explicit = |source: &str, view: Viewport| why(expression_shader_for(&compile_restricted(source).unwrap(), view, &context));
+        assert!(explicit("floor(x)-y", view()).contains("jumps"));
+        assert!(explicit("x^2+y^2-1 {floor(x)>0}", view()).contains("restriction"));
+        let far = Viewport { x_min: 1e8, x_max: 1e8 + 1.0, y_min: 0.0, y_max: 1.0 };
+        assert!(explicit("x^2+y^2-1", far).contains("too far"));
+        assert!(explicit("x^2+y^2+1", view()).contains("does not reach zero"));
+        assert!(explicit("sum(k*x,k,1,10)-y", view()).contains("sums"), "{}", explicit("sum(k*x,k,1,10)-y", view()));
+        let strict = why(super::inequality_shader_for(&compile_restricted("y-x^2").unwrap(), InequalityRelation::Less, view(), &context));
+        assert!(strict.contains("strict inequality"), "{strict}");
+        assert!(strict.contains("<="), "it should say what to type instead: {strict}");
     }
 }

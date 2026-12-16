@@ -7,6 +7,8 @@ export type CompiledShader = {
   u: Record<string, WebGLUniformLocation | null>;
   anchors: PhaseAnchors;
   constants: Float32Array;
+  /** The restriction's own numbers (`{x<a}`), for the uniform the mask's renamed program declares. */
+  maskConstants: Float32Array;
 };
 /** What a draw needs: the program plus its pass and restriction. The driver
  * program is shared by every request with the same key. */
@@ -17,8 +19,8 @@ export type ShaderSpec = {
   polar?: boolean;
 };
 const asSpec = (x: ShaderProgram | ShaderSpec): ShaderSpec => ("shader" in x ? x : { shader: x });
-/** (pass, program text, mask text, polar). A baked slider value inside a mask
- * changes the mask text, so it is a different driver program. */
+/** (pass, program text, mask text, polar). Numbers are uniforms, in the mask as in the
+ * field, so a slider moving inside either leaves the key, and the driver program, alone. */
 export function shaderSpecKey(spec: ShaderSpec) {
   const text = (p: ShaderProgram) => p.prelude + p.function;
   return spec.pass === "fill"
@@ -39,6 +41,13 @@ export class ExpressionShaderCache {
   private entries = new Map<string, Pending>();
   private active = new Set<string>();
   private instances = new WeakMap<ShaderProgram, { anchors: PhaseAnchors; constants: Float32Array }>();
+  private maskInstances = new WeakMap<ShaderProgram, Float32Array>();
+  private maskConstants(mask?: ShaderProgram) {
+    if (!mask) return NO_CONSTANTS;
+    let packed = this.maskInstances.get(mask);
+    if (!packed) this.maskInstances.set(mask, (packed = packConstants(mask.constants)));
+    return packed;
+  }
   private instance(source: ShaderProgram) {
     let instance = this.instances.get(source);
     if (!instance) {
@@ -112,7 +121,7 @@ void main() { gl_Position=vec4(gl_VertexID==0||gl_VertexID==2?-1.0:1.0,gl_Vertex
         gl.linkProgram(program);
         entry = {
           source,
-          compiled: { program, u: {}, ...this.instance(source) },
+          compiled: { program, u: {}, ...this.instance(source), maskConstants: this.maskConstants(spec.mask) },
           shaders,
           ready: false,
           failed: false,
@@ -175,7 +184,7 @@ void main() { gl_Position=vec4(gl_VertexID==0||gl_VertexID==2?-1.0:1.0,gl_Vertex
     // A driver program is shared by all instances of this expression shape.
     // Numeric values and f64 phase tapes belong to the instance being drawn, so
     // each call returns its own view over the shared program and locations.
-    return { ...entry.compiled, ...this.instance(source) };
+    return { ...entry.compiled, ...this.instance(source), maskConstants: this.maskConstants(spec.mask) };
   }
   dispose() {
     for (const entry of this.entries.values())
@@ -183,6 +192,8 @@ void main() { gl_Position=vec4(gl_VertexID==0||gl_VertexID==2?-1.0:1.0,gl_Vertex
     this.entries.clear();
   }
 }
+
+const NO_CONSTANTS = new Float32Array(0);
 
 function packConstants(values: number[] = []): Float32Array {
   const packed = new Float32Array(Math.ceil(values.length / 4) * 4);

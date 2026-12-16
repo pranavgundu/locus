@@ -173,7 +173,7 @@ pub(super) fn sample(
                     && !split
                     && let Some(shader) = match shader {
                         Some(known) => known.clone(),
-                        None => expression_shader_for(&compiled, viewport, &graph_context),
+                        None => expression_shader_for(&compiled, viewport, &graph_context).ok(),
                     }
                 {
                     // A bounded coarse contour retains picking and a preview while

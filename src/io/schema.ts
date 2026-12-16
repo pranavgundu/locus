@@ -14,7 +14,7 @@ const color = (v: unknown) => text(v) && ((INKS as readonly string[]).includes(v
 export const imageSource = (src: string) => /^data:image\/(png|jpeg|avif|gif|webp|svg\+xml|bmp);/i.test(src) || /^https?:\/\//i.test(src);
 
 const BOOL_KEYS = ["grid", "minorGrid", "axisNumbers", "arrows", "xAxisNumbers", "yAxisNumbers", "lockAspect", "fractions", "complex", "polarGrid", "xAxis", "yAxis", "firstQuadrant", "lockViewport", "projector", "xLog", "yLog",
-  "translucent", "noLighting", "noRotation", "noZoom", "noAxes3d", "noAxisNames"] as const;
+  "translucent", "noLighting", "richLighting", "noRotation", "noZoom", "noAxes3d", "noAxisNames"] as const;
 const unit = (v: unknown): v is number => finite(v) && v >= 0 && v <= 1;
 /** Largest line width, point size or label size (pixels) a saved graph may ask for; more only hangs the renderer. */
 export const MAX_SIZE = 100;

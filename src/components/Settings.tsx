@@ -93,6 +93,7 @@ export function SettingsPopover({ children }: { children: ReactNode }) {
         <div className="mt-2 grid grid-cols-2 gap-x-2.5 gap-y-1.5">
           <Check checked={!!settings.translucent} onChange={(translucent) => set({ translucent })}>Translucent surfaces</Check>
           <Check checked={!!settings.noLighting} onChange={(noLighting) => set({ noLighting })}>Disable lighting</Check>
+          <Check checked={!!settings.richLighting} onChange={(richLighting) => set({ richLighting })}>Enhanced lighting</Check>
           <Check checked={!!settings.noRotation} onChange={(noRotation) => set({ noRotation })}>Disable rotation</Check>
           <Check checked={!!settings.noZoom} onChange={(noZoom) => set({ noZoom })}>Disable zoom</Check>
         </div>

@@ -147,42 +147,50 @@ pub fn sample_graphs_with_context(
     }
     // Whether an implicit curve is drawn by a shader decides its share of the work,
     // and the sampler needs the same shader: build it once for both.
-    let shaders: Vec<Option<Option<ImplicitShader>>> = expressions
+    let (shaders, declines): (Vec<Option<Option<ImplicitShader>>>, Vec<Option<String>>) = expressions
         .iter()
         .map(|graph| {
             if !(graph.visible
                 && o.prefer_implicit_shader
                 && !o.cpu_implicit_ids.contains(&graph.id))
             {
-                return None;
+                return (None, None);
             }
-            let shader = match &graph.kind {
+            let result: Option<Result<ImplicitShader, String>> = match &graph.kind {
                 GraphKind::Implicit { expression } => compile_restricted(expression)
                     .ok()
-                    .and_then(|e| expression_shader_for(&e, viewport, context)),
+                    .map(|e| expression_shader_for(&e, viewport, context)),
                 GraphKind::Inequality {
                     expression,
                     relation,
                 } => compile_restricted(expression)
                     .ok()
-                    .and_then(|e| inequality_shader_for(&e, *relation, viewport, context)),
+                    .map(|e| inequality_shader_for(&e, *relation, viewport, context)),
                 GraphKind::Region {
                     predicate,
                     boundary_style: BoundaryStyle::Solid,
                 } => compile_restricted(predicate)
                     .ok()
-                    .and_then(|e| region_shader_for(&e, predicate, viewport, context)),
+                    .map(|e| region_shader_for(&e, predicate, viewport, context)),
                 GraphKind::PolarImplicit {
                     expression,
                     parameter,
                 } => compile_restricted(expression)
                     .ok()
-                    .and_then(|e| polar_shader_for(&e, parameter, viewport, context)),
-                _ => return None,
+                    .map(|e| polar_shader_for(&e, parameter, viewport, context)),
+                // Not routed to the GPU at all, but worth saying why.
+                GraphKind::Region { .. } => {
+                    return (None, Some("it has a dashed boundary, which the GPU cannot draw".into()));
+                }
+                _ => return (None, None),
             };
-            Some(shader)
+            match result {
+                Some(Ok(shader)) => (Some(Some(shader)), None),
+                Some(Err(why)) => (Some(None), Some(why)),
+                None => (Some(None), None),
+            }
         })
-        .collect();
+        .unzip();
     let per_graph_work =
         expressions
             .iter()
@@ -398,9 +406,21 @@ pub fn sample_graphs_with_context(
         }
     };
     #[cfg(not(target_arch = "wasm32"))]
-    if expressions.len() > 1 {
+    let sampled: Result<Vec<GraphOutput>, String> = if expressions.len() > 1 {
         use rayon::prelude::*;
-        return expressions.par_iter().zip(&shaders).map(build).collect();
-    }
-    expressions.iter().zip(&shaders).map(build).collect()
+        expressions.par_iter().zip(&shaders).map(build).collect()
+    } else {
+        expressions.iter().zip(&shaders).map(build).collect()
+    };
+    #[cfg(target_arch = "wasm32")]
+    let sampled: Result<Vec<GraphOutput>, String> = expressions.iter().zip(&shaders).map(build).collect();
+    // A graph the GPU was offered and declined says why, for the row to show.
+    sampled.map(|mut outputs| {
+        for (output, why) in outputs.iter_mut().zip(declines) {
+            if output.implicit_shader.is_none() {
+                output.shader_note = why;
+            }
+        }
+        outputs
+    })
 }

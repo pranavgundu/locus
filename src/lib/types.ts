@@ -86,6 +86,8 @@ export type GraphOutput = {
   points: Pt[];
   contours: Pt[][];
   implicit_shader?: ImplicitShader | null;
+  /** Why a graph the GPU was offered was drawn on the CPU (follows "drawn on the CPU because"). */
+  shader_note?: string | null;
   periodic_lines?: { axis: "x" | "y"; offset: number; spacing: number }[];
   inequality_mesh: Triangle[];
   connected_paths: { points: Pt[]; style: LineStyle; show_points: boolean; closed: boolean }[];

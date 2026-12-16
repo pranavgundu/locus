@@ -126,7 +126,7 @@ Additive protocol (`ImplicitShader`, serialized under `implicit_shader`, tag `ki
 ```
 
 - `mask` (optional, omitted when absent): a non-centered program
-  (`LsSample locus_eval(vec3 p)`, no constants or phases, p.xy = graph x, y).
+  (`LsSample locus_eval(vec3 p)`, no phases; its numbers are uniforms like the field's, in `constants`, declared as `m_ls_constants` once the mask is spliced in; p.xy = graph x, y).
   Draw a fragment only where `mask.ok && mask.v != 0`; discard the rest. It is
   AND across restriction groups, OR within a group. Present only when every
   condition is a boolean program without jumps that interval analysis proves
@@ -160,8 +160,20 @@ Frontend (`shaders/implicit.ts`, `shaders/cache.ts`, `renderers/2d.ts`):
   of a graph's passes are compiled. Dashed boundaries are drawn solid on the GPU.
 - `polar: true` on an `expression` shader (optional, frontend-defined) makes the
   stroke pass reject a projection step that crosses the negative x axis.
-- Driver programs are cached by `(pass, polar, program text, mask text)`; a slider
-  value baked into a mask changes the text and so recompiles.
+- Driver programs are cached by `(pass, polar, program text, mask text)`. Numbers (a slider in the field,
+  in a restriction `{x<a}` or in a fill predicate `y<=a sin(x)`) are uniforms, so moving a slider leaves the
+  text, the key and the driver program alone: `scripts/bench/gpu.mjs` counts compiles over a sweep and
+  expects zero.
+
+### Why a graph is on the CPU
+
+A graph the GPU was offered (`prefer_implicit_shader`) and declined carries `shader_note`, a clause that
+follows "drawn on the CPU because" (a strict inequality's dashed boundary, jumps, a restriction that cannot
+be proven defined, a view past single precision, an operation the shader does not have). The row shows it
+as a small **CPU** tag whose tooltip is the reason. Across 399 published equations 43% draw on the GPU; the
+declines are strict `<`/`>` (21), jumps (11), unsupported operations (6), dashed region boundaries (5),
+unsupported powers (3), and nothing to draw in the view (4). None was the 256-node cap, the
+far-from-origin gate, a restriction or a polar graph.
 
 Engine entry points: `expression_shader_for`, `inequality_shader_for`,
 `region_shader_for`, `polar_shader_for` in `graphing/shader.rs`. Programs that
