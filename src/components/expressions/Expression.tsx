@@ -18,6 +18,7 @@ import { MatrixEditor, MatrixView } from "./Matrix";
 import { SliderControl } from "./Slider";
 import { DomainControl } from "./Domain";
 import { RegressionPanel } from "./Regression";
+import { TableMaker } from "./Sample";
 
 /** A bare name or nothing in front of the grid: the grid already shows the value, so it is not repeated below. */
 const plainMatrix = (row: ExpressionRow) => !!row.matrix && /^([A-Za-z](_\{?\w+\}?)?=)?$/.test(row.latex.trim()) && !row.matrixAfter?.trim();
@@ -118,6 +119,7 @@ export function ExpressionBody({ row, error }: { row: ExpressionRow; error: stri
       {slider && !row.noSlider && <SliderControl row={row} name={slider.name} value={slider.value} />}
       {scene?.parameter && takesBounds(row.latex, scene.parameter) && <DomainControl row={row} parameter={scene.parameter} />}
       {isAction(row.latex) && <ActionButton row={row} />}
+      {!error && !row.matrix && !slider && <TableMaker row={row} value={v} />}
       {v?.type === "matrix" && showValue ? <MatrixView rows={v.value as number[][]} />
         : blockValue && <div className="-mt-0.5 mb-0.5 ml-0.5 text-[15px] text-muted">{blockValue}</div>}
       {(scene?.regression || (row.regression && /\\sim|~/.test(row.latex))) && <RegressionPanel row={row} fit={scene?.regression} />}

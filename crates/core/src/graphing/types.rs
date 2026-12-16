@@ -413,6 +413,12 @@ pub struct SamplingOptions {
     pub log_x: bool,
     #[serde(default)]
     pub log_y: bool,
+    /// The 3D view's z bounds. The x and y bounds travel in the viewport; with both of
+    /// these absent z spans the same interval as x, as a cube centered on the origin does.
+    #[serde(default)]
+    pub z_min: Option<f64>,
+    #[serde(default)]
+    pub z_max: Option<f64>,
 }
 fn default_sampling_constant() -> f64 {
     1.0
@@ -438,6 +444,8 @@ impl Default for SamplingOptions {
             x_scale_exponent: default_sampling_exponent(),
             log_x: false,
             log_y: false,
+            z_min: None,
+            z_max: None,
         }
     }
 }
