@@ -12,6 +12,8 @@ import { sliderParts } from "../../graph/points";
 import { missingBaseCase } from "../../lib/expr";
 import { DEFAULT_SLIDER, afterField, expression, matrixHalves, newMatrix, nextInk, type ExpressionRow } from "../../state/model";
 import { GUIDE } from "../../lib/guide";
+import { prettyError } from "../../lib/explain";
+import { Problem } from "./Problem";
 import { neighbour } from "./navigation";
 import { useSceneSummary } from "./summary";
 import { MatrixEditor, MatrixView } from "./Matrix";
@@ -123,7 +125,7 @@ export function ExpressionBody({ row, error }: { row: ExpressionRow; error: stri
       {v?.type === "matrix" && showValue ? <MatrixView rows={v.value as number[][]} />
         : blockValue && <div className="-mt-0.5 mb-0.5 ml-0.5 text-[15px] text-muted">{blockValue}</div>}
       {(scene?.regression || (row.regression && /\\sim|~/.test(row.latex))) && <RegressionPanel row={row} fit={scene?.regression} />}
-      {error && !missing.length && row.latex.trim() && <div className="-mt-0.5 mb-0.5 ml-0.5 text-[13px] italic text-accent">{prettyError(error)}</div>}
+      <Problem row={row} error={missing.length ? null : error} missing={scene?.missing ?? []} />
       {scene?.complexHelp === "view" && !error && !missing.length && (
         <div className="-mt-0.5 mb-1 ml-0.5 text-[13px]">
           <button className="rounded border border-rule px-2 py-0.5 italic text-muted hover:bg-hover hover:text-text"
@@ -172,21 +174,6 @@ function ActionButton({ row }: { row: ExpressionRow }) {
       {error && <span className="italic text-accent">{error}</span>}
     </div>
   );
-}
-
-/** Engine messages, rephrased for someone typing math: no byte offsets, and a hint for the usual slips. */
-const HINTS: [RegExp, string][] = [
-  [/expected 'in' or '='/, "Give each “for” variable its list, like i=[1...10], separated by commas"],
-  [/expected a value/, "Something is missing: an operator needs a value on both sides"],
-  [/expected '\)'|expected '\]'|unbalanced|mismatched/i, "A bracket is missing its partner"],
-  [/expected '='/, "Write substitutions as name=value"],
-  [/too many operators|exceeded its work limit/, "This is too large to compute"],
-];
-function prettyError(e: string) {
-  const hint = HINTS.find(([re]) => re.test(e));
-  if (hint) return hint[1];
-  const s = e.replace(/ in graph expression$/, "").replace(/ at byte \d+/g, "").replace(/'([^']+)'/g, "“$1”");
-  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 /** All points in a (possibly nested) list, for "100 points" instead of printing them. */

@@ -18,6 +18,14 @@ A list of lists graphs everything in it: `y=[[1,2],[3]]x` draws three lines, a l
 
 `histogram(L,1)` draws a histogram with bins of width 1. `dotplot(L)` and `boxplot(L)` work the same way.
 
+`barplot(L)` draws relative frequencies. `qqplot(L)` gives the points of a normal QQ plot, `residplot(x_1,y_1)` the residuals of the least-squares line, and `polygon(confband(x_1,y_1))` or `polygon(predband(x_1,y_1))` shades the 95% confidence or prediction band (a third argument sets the level).
+
+Regression rows have a **Diagnostics** section with adjusted R², standard errors, p-values and 95% intervals for each parameter.
+
+## Probability and sampling
+
+With `N=normaldist(0,1)`, the probability `P(a<X<b)` is `N.cdf(b)-N.cdf(a)`. Shade it under the density with `0<=y<=N.pdf(x){a<=x<=b}`, or a tail with `{x<=a}`. To see the central limit theorem, make `m=[mean(random(30)) for k=[1...2000]]` and draw `histogram(m,0.01)`: the means pile into a bell however flat `random` is.
+
 ## Distributions
 
 `normaldist(0,1).cdf(1.96)` gives 0.975. Other distributions are `tdist`, `chisqdist`, `uniformdist`, `binomialdist`, `poissondist` and `geodist`. Each has `.pdf(x)`, `.cdf(x)`, `.inversecdf(p)`, `.mean` and `.stdev`. A distribution on its own row is drawn as its density.

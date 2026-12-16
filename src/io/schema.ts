@@ -13,7 +13,7 @@ const color = (v: unknown) => text(v) && ((INKS as readonly string[]).includes(v
 /** Images are embedded pictures or web addresses; never script or other URL schemes. */
 export const imageSource = (src: string) => /^data:image\/(png|jpeg|avif|gif|webp|svg\+xml|bmp);/i.test(src) || /^https?:\/\//i.test(src);
 
-const BOOL_KEYS = ["grid", "minorGrid", "axisNumbers", "arrows", "xAxisNumbers", "yAxisNumbers", "lockAspect", "fractions", "complex", "polarGrid", "xAxis", "yAxis", "firstQuadrant", "lockViewport", "projector", "xLog", "yLog",
+const BOOL_KEYS = ["grid", "minorGrid", "axisNumbers", "arrows", "xAxisNumbers", "yAxisNumbers", "lockAspect", "fractions", "complex", "polarGrid", "xAxis", "yAxis", "firstQuadrant", "lockViewport", "projector", "xLog", "yLog", "decimalComma",
   "translucent", "noLighting", "richLighting", "noRotation", "noZoom", "noAxes3d", "noAxisNames"] as const;
 /** A saved spin: a nonzero finite turn rate within `MAX_SPIN`. Anything else means no spin. */
 const spinOf = (v: unknown): v is number => finite(v) && v !== 0 && Math.abs(v) <= MAX_SPIN;

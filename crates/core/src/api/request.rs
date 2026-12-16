@@ -14,6 +14,8 @@ use std::collections::HashMap;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "operation", rename_all = "snake_case")]
 pub enum Request {
+    /// Every callable function with its signature and a one-line description.
+    Catalog,
     /// Reusable scalar GLSL compiler; no graph classification or rendering required.
     CompileShader {
         source: String,

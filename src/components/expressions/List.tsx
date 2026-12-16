@@ -5,6 +5,8 @@ import { subtreeIds } from "../../state/model";
 import { registerCommand } from "../../lib/shortcuts";
 import { currentRowId } from "../../lib/commands";
 import { TickerBar } from "./Ticker";
+import { postNotice } from "../../lib/notice";
+import { importDataFile, isDataFile } from "../../io/tabular";
 import { AddRow } from "./Add";
 import { RowView } from "./Row";
 
@@ -94,7 +96,16 @@ export function ExpressionList() {
   const wasDrag = useCallback(() => !!dragging.current?.active, []);
 
   return (
-    <div ref={list} className="expression-scroll paper-scroll flex min-h-0 flex-1 flex-col overflow-y-auto pb-16" onPointerDown={(e) => { if (e.target === e.currentTarget) useGraph.getState().clearSelection(); }}>
+    <div ref={list} className="expression-scroll paper-scroll flex min-h-0 flex-1 flex-col overflow-y-auto pb-16" onPointerDown={(e) => { if (e.target === e.currentTarget) useGraph.getState().clearSelection(); }}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        // Always handled: a dropped file the browser would open replaces the app with it.
+        e.preventDefault();
+        const file = [...e.dataTransfer.files].find(isDataFile);
+        if (file) void importDataFile(file);
+        else postNotice("Drop a .csv or .tsv file to import it as a table. Use the folder button to open a graph.");
+      }}>
       <TickerBar />
       {shown.map((row) => (
         <div key={row.id} data-row={row.id} className="relative">

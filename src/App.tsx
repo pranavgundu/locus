@@ -15,6 +15,8 @@ import { engine } from "./engine/backend";
 import { runSource } from "./engine/actions";
 import { match } from "./lib/shortcuts";
 import { runShortcut } from "./lib/commands";
+import { SlowNotice } from "./components/Slow";
+import { PaletteDialog } from "./components/dialogs/Palette";
 import { ShortcutsDialog } from "./components/dialogs/Shortcuts";
 import { VersionHistoryDialog } from "./components/dialogs/History";
 import { Embed } from "./components/Embed";
@@ -150,10 +152,11 @@ function Calculator() {
             className="absolute -right-[3px] top-0 z-10 h-full w-[6px] cursor-col-resize hover:bg-rule/60 focus-visible:bg-accent"
             onPointerDown={onDividerDown} onPointerMove={onDividerMove} onPointerUp={onDividerUp} onPointerCancel={() => { resize.current = null; }} />}
         </aside>
-        <main data-plot className="relative min-h-0 min-w-0">{mode === "2d" ? <Plot2D /> : <LazyPlot3D />}</main>
+        <main data-plot className="relative min-h-0 min-w-0">{mode === "2d" ? <Plot2D /> : <LazyPlot3D />}<SlowNotice /></main>
         {keypad && <Keypad mobile={mobile} />}
       </div>
       <ShortcutsDialog />
+      <PaletteDialog />
       <VersionHistoryDialog />
     </TooltipProvider>
   );
@@ -170,7 +173,7 @@ function useShortcuts(setTray: React.Dispatch<React.SetStateAction<TraySize>>) {
       const target = e.target instanceof Element ? e.target : null;
       // Dialogs and menus keep their own keys; only undo, redo and the help come through.
       const overlay = target?.closest("[role=dialog], [role=menu], [role=listbox]");
-      if (overlay && !["undo", "redo", "help"].includes(shortcut.id)) return;
+      if (overlay && !["undo", "redo", "help", "palette"].includes(shortcut.id)) return;
       // Undo and redo run the app's history only from the math editors and the list's own fields. A dialog's
       // field or a plain input elsewhere (the title) keeps the browser's native undo.
       if ((shortcut.id === "undo" || shortcut.id === "redo") && target && !target.closest(".math-input, [data-math-editor]")) {

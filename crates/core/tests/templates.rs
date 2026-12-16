@@ -396,3 +396,40 @@ fn a_variable_followed_by_parentheses_multiplies() {
     );
     assert!(out["rows"][3]["error"].is_string(), "{}", out["rows"][3]);
 }
+
+#[test]
+fn regression_reports_parameter_diagnostics() {
+    // The textbook line through (1,2)(2,4)(3,5)(4,4)(5,5): slope 0.6 (se sqrt(0.08)), intercept 2.2.
+    let mut expressions = rows(&[1., 2., 3., 4., 5.], &[2., 4., 5., 4., 5.]);
+    expressions.push(json!({"id": "fit", "source": template("Linear")}));
+    let out = scene(expressions, json!({}));
+    let d = &out["rows"][2]["regression"]["diagnostics"];
+    assert_eq!(d["dof"], 3, "{d}");
+    let slope = &d["parameters"][0];
+    assert_eq!(slope["name"], "a_1");
+    assert!((slope["std_error"].as_f64().unwrap() - 0.08_f64.sqrt()).abs() < 1e-6, "{d}");
+    assert!((slope["p_value"].as_f64().unwrap() - 0.1240).abs() < 5e-4, "{d}");
+    assert!((d["adjusted_r_squared"].as_f64().unwrap() - (1.0 - 0.4 * 4.0 / 3.0)).abs() < 1e-9);
+    assert!((d["parameters"][1]["std_error"].as_f64().unwrap() - 0.88_f64.sqrt()).abs() < 1e-6);
+}
+
+#[test]
+fn nonlinear_regression_diagnostics_are_finite_and_log_mode_works() {
+    let xs: Vec<f64> = (1..=8).map(f64::from).collect();
+    let ys: Vec<f64> = xs
+        .iter()
+        .enumerate()
+        .map(|(i, x)| 2. * (0.3 * x).exp() * (1. + if i % 2 == 0 { 0.02 } else { -0.02 }))
+        .collect();
+    for log_mode in [false, true] {
+        let mut expressions = rows(&xs, &ys);
+        expressions.push(json!({"id": "fit", "source": template("Exponential")}));
+        let out = scene(expressions, json!({"fit": {"log_mode": log_mode}}));
+        let d = &out["rows"][2]["regression"]["diagnostics"];
+        assert_eq!(d["dof"], 6, "{d}");
+        for p in d["parameters"].as_array().unwrap() {
+            assert!(p["std_error"].as_f64().unwrap() > 0.0, "{p}");
+            assert!(p["ci_lower"].as_f64().unwrap() < p["ci_upper"].as_f64().unwrap());
+        }
+    }
+}

@@ -35,6 +35,7 @@
     "test:clippy": "node scripts/check/clippy.mjs",
     "test:embed": "node scripts/check/embed.mjs",
     "test:shortcuts": "node scripts/check/shortcuts.mjs",
+    "test:discover": "node scripts/check/discover.mjs",
     "test:log-axes": "node scripts/check/axes.mjs",
     "test:versions": "node scripts/check/versions.mjs",
     "test:graph-ui": "node scripts/check/graph.mjs",

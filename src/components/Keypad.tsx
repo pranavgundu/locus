@@ -82,7 +82,7 @@ const FUNCTIONS: [string, (string | [string, Action])[]][] = [
   ["Calculus", ["exp", "ln", "log", ["d/dx", { latex: "\\frac{d}{dx}" }], ["∫", "integral"], ["∫ f dx", "indefinite-integral"], "antiderivative", ["Σ", { latex: "\\sum_{n=1}^{10}" }], ["Π", { latex: "\\prod_{n=1}^{10}" }], ["f′", { text: "'" }]]],
   ["Statistics", ["mean", "median", "min", "max", "quartile", "quantile", "stdev", "stdevp", "var", "mad", "cov", "corr", "spearman", "stats", "count", "total"]],
   ["Distributions", ["normaldist", "tdist", "chisqdist", "uniformdist", "binomialdist", "poissondist", "geodist", "pdf", "cdf", "inversecdf"]],
-  ["Visualizations", ["histogram", "dotplot", "boxplot"]],
+  ["Visualizations", ["histogram", "dotplot", "boxplot", "barplot", "qqplot", "residplot", "confband", "predband"]],
   ["Inference", ["ttest", "ztest", "zproptest", "chisqtest", "chisqgof"]],
   ["Lists", ["repeat", "join", "flatten", "sort", "shuffle", "unique", "length", "reverse", "cumsum"]],
   ["Matrices", [["matrix", { text: "matrix" }], "det", "inverse", "transpose", "rref", "ref", "rank", "trace", "adj", "eigenvalues", "eigenvectors", "diag", "identity"]],

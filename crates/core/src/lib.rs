@@ -17,6 +17,7 @@ mod finite;
 mod generalize;
 mod geometry;
 pub mod graphing;
+pub mod diagnostics;
 pub mod inference;
 pub mod integration;
 mod interaction;

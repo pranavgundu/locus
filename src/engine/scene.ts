@@ -37,9 +37,22 @@ export type SceneResult = {
 /** Half-size of the cube a 3D result was sampled on. */
 export const resultHalf = (bounds: Bounds) => Math.max(Math.abs(bounds.x_min), Math.abs(bounds.x_max));
 
-export const useScene = create<{ result: SceneResult | null; busy: boolean; failure: string | null }>(() => ({
-  result: null, busy: false, failure: null,
+export const useScene = create<{ result: SceneResult | null; busy: boolean; failure: string | null; since: number | null; stopped: boolean }>(() => ({
+  result: null, busy: false, failure: null, since: null, stopped: false,
 }));
+// `since` is when the current stretch of work began, for the slow-graph notice (slow.ts); every pass restarts it.
+useScene.subscribe((s, p) => {
+  if (s.busy && !p.busy) useScene.setState({ since: performance.now(), stopped: false });
+  else if (!s.busy && p.busy && s.since !== null) useScene.setState({ since: null });
+});
+
+/** The user's Stop: abandon the calculation in flight and keep drawing the last finished picture. */
+export function stopScene() {
+  clearSamplingTimers(); clearTimeout(finalPass); finalPass = undefined;
+  ++seq;
+  active?.abort();
+  useScene.setState({ busy: false, stopped: true });
+}
 
 /** Half-size of the 3D cube, in world units. */
 export const cubeHalf = (zoom: number) => 5 / zoom;
@@ -249,7 +262,7 @@ async function run() {
   try { do {
     dirty = false;
     const { rows, settings, view, mode, camera, graphSize } = useGraph.getState();
-    const doc = buildDocument(rows, { threeD: mode === "3d" });
+    const doc = buildDocument(rows, { threeD: mode === "3d", decimalComma: settings.decimalComma });
     const paper = usesGraphSize(doc.expressions) ? graphSizeVariables(graphSize) : undefined;
     const h = cubeHalf(camera.zoom);
     const settledPass = mode !== "3d" || cameraSettled;
@@ -340,7 +353,7 @@ async function run() {
     } else if (cached) {
       useScene.setState({ result: withConditions({ ...cached, doc, seq: id, documentKey }), busy: false, failure: null });
     } else {
-      useScene.setState({ busy: true });
+      useScene.setState({ busy: true, since: performance.now(), stopped: false });
       try {
         const started = performance.now();
         const out = await engine<{ rows: SceneRow[] }>({
@@ -455,6 +468,8 @@ function requestScene(delay = 0, maximumDelay = 120) {
     clearSamplingTimers();
     ++seq;
     active?.abort();
+    // Moving or editing after a Stop asks to draw again, cached or not.
+    if (useScene.getState().stopped) useScene.setState({ stopped: false });
     if (running) dirty = true;
     if (frame) return;
     frame = requestAnimationFrame(() => { frame = 0; void run(); });
@@ -482,7 +497,7 @@ export function startSceneSync() {
   requestScene();
   const unsubscribe = useGraph.subscribe((s) => {
     const docChanged = s.rows !== last.rows || s.settings.angleMode !== last.settings.angleMode || s.settings.complex !== last.settings.complex || s.mode !== last.mode
-      || !s.settings.xLog !== !last.settings.xLog || !s.settings.yLog !== !last.settings.yLog
+      || !s.settings.decimalComma !== !last.settings.decimalComma || !s.settings.xLog !== !last.settings.xLog || !s.settings.yLog !== !last.settings.yLog
       || (s.graphSize !== last.graphSize && usesGraphSize(buildDocument(s.rows).expressions));
     const parameterChanged = s.rows !== last.rows && s.settings === last.settings && s.mode === last.mode
       && numericValuesChanged(last.rows, s.rows);

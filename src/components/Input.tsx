@@ -6,6 +6,8 @@ import { MathField as Field, type Config } from "../mathfield";
 import { AUTO_COMMANDS, AUTO_OPERATOR_NAMES, UNDERSCORED_FUNCTIONS } from "../lib/words";
 import { isTableMacro } from "../lib/table";
 import { completedTemplate, polarTemplate, type PolarTemplate } from "../lib/polar";
+import { callAtCaret, completions, functionCatalog, insertionSteps, insertsWhole, insideGroup, loadCatalog, type FunctionInfo } from "../lib/catalog";
+import { Hint, type HintState } from "./Hint";
 
 export type MathAction =
   | { text: string }
@@ -76,6 +78,11 @@ export function MathInput(props: Props) {
   const [focused, setFocused] = useState(false);
   /** What the screen-reader region says: the caret's place after a move, or (null) the document. */
   const [spoken, setSpoken] = useState<string | null>(null);
+  /** Function suggestions while a name is typed, then the signature while its arguments are (src/lib/catalog.ts). */
+  const [hint, setHint] = useState<HintState | null>(null);
+  const hintRef = useRef<HintState | null>(null);
+  hintRef.current = hint;
+  const dismissed = useRef(false);
   const [, update] = useState(0);
   const refresh = () => update((n) => n + 1);
   const history = useRef<{ past: Snapshot[]; future: Snapshot[]; prev: Snapshot; at: number }>({
@@ -125,6 +132,30 @@ export function MathInput(props: Props) {
   editedRef.current = edited;
   const movedRef = useRef(moved);
   movedRef.current = moved;
+
+  const updateHint = () => {
+    const field = fieldRef.current;
+    if (!field) return;
+    const list = functionCatalog();
+    // Names holding a typing shortcut (`integral`) cannot be typed letter by letter; the palette inserts them.
+    const before = field.latexAroundCaret().before;
+    const items = dismissed.current || insideGroup(before) ? [] : completions(word.current, list).filter((i) => !insertsWhole(i.name));
+    if (items.length) return setHint({ kind: "complete", typed: word.current, items, index: 0 });
+    const call = callAtCaret(before);
+    const info = call && list.find((f) => f.name === call.name);
+    setHint(info ? { kind: "call", info, arg: call.arg } : null);
+  };
+  const updateHintRef = useRef(updateHint);
+  updateHintRef.current = updateHint;
+  /** Finish the name being typed: its letters are replaced by the whole name, `(` and a slot for each further argument. */
+  const acceptHint = (info: FunctionInfo) => {
+    const typed = word.current.length;
+    word.current = "";
+    fieldRef.current?.eraseLetters(typed);
+    for (const step of insertionSteps(info)) perform.current(step, false);
+    fieldRef.current?.focus();
+    updateHintRef.current();
+  };
 
   /**
    * Locus function names with underscores (`speed_at`) cannot be typed into
@@ -192,12 +223,14 @@ export function MathInput(props: Props) {
       replaceWithMatrix("matrix".length);
     }
     // `#` then a row count and a column count, one digit each.
+    if (word.current.length <= 1) dismissed.current = false;
     dims.current = text === "#" ? "#" : dims.current && /^[1-9]$/.test(text) ? dims.current + text : "";
     if (dims.current.length === 3 && latest.current.onMatrix) {
       const [rows, cols] = [Number(dims.current[1]), Number(dims.current[2])];
       dims.current = "";
       replaceWithMatrix(3, rows, cols);
     }
+    updateHintRef.current();
   };
 
   /** Take the typed trigger back out without publishing, so the grid replaces it in one undo step. */
@@ -278,6 +311,19 @@ export function MathInput(props: Props) {
       autoOperatorNames: AUTO_OPERATOR_NAMES,
       onTypedText: (text) => typedText(text),
       onKey: (_key, event) => {
+        const shown = hintRef.current;
+        if (shown?.kind === "complete" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+          if (event.key === "Tab") { event.preventDefault(); acceptHint(shown.items[shown.index]); return true; }
+          if (event.key === "Escape") { event.preventDefault(); dismissed.current = true; setHint(null); return true; }
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            const step = event.key === "ArrowDown" ? 1 : -1;
+            setHint({ ...shown, index: (shown.index + step + shown.items.length) % shown.items.length });
+            return true;
+          }
+        }
+        // Caret moves change which call (and argument) the caret is in; look once the editor has acted.
+        if (event.key.length > 1 && !MODIFIER.test(event.key)) setTimeout(() => updateHintRef.current(), 0);
         if ((event.metaKey || event.ctrlKey) && !event.altKey) {
           const letter = event.key.toLowerCase();
           if (letter === "z" || letter === "y") {
@@ -442,10 +488,12 @@ export function MathInput(props: Props) {
           });
         }
         latest.current.onFocus?.();
+        void loadCatalog().catch(() => {});
       }}
       onBlur={() => {
         if (keypadTarget.current === editorHandle.current) keypadTarget.current = null;
         if (pending.current !== null) flushPending(false);
+        setHint(null);
         if (!focused) return;
         setFocused(false);
         latest.current.onBlur?.();
@@ -457,6 +505,7 @@ export function MathInput(props: Props) {
         <span className="math-placeholder">{props.placeholder ?? "Type an expression"}</span>
       )}
       <span className="sr-only" aria-live="polite" aria-atomic="true">{speak()}</span>
+      {hint && focused && <Hint hint={hint} anchor={host.current} onPick={acceptHint} />}
     </div>
   );
 }

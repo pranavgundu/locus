@@ -24,6 +24,7 @@ impl Request {
             }};
         }
         match self {
+            Self::Catalog => emit!(expression::function_catalog()),
             Self::CompileShader {
                 source,
                 inputs,
