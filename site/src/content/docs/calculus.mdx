@@ -13,6 +13,18 @@ import Examples from '../../components/Examples.astro';
 | `slopefield(x-y)` | The slope field of y′ = x − y. |
 | `gradient(x^2+y^2)` | The gradient vector field. |
 
+Beyond these, a handful of functions find numbers by searching. Each names its variable, like `integral` does:
+
+| Type | Result |
+| --- | --- |
+| `nsolve(cos(x)-x,x,0,1)` | The smallest root of cos x − x between 0 and 1, 0.739. With one number instead of two, `nsolve(x^2-2,x,1)` runs Newton's method from that guess. |
+| `minimize(x^4-2x^2,x,-2,2)` | Where the function is least between −2 and 2. `maximize` finds where it is greatest. |
+| `limit(sin(x)/x,x,0)` | The limit as x approaches 0, here 1. Use `∞` for a limit at infinity, and a fourth number (1 or −1) to come from the right or the left. When the two sides disagree, as for 1/x, there is no value. |
+| `iterate(f,1,50)` | The function f applied to 1, fifty times. Works on points too. |
+| `odesolve(F,0,1,2)` | The value at x = 2 of the solution to y′ = F(x, y) with y(0) = 1. `odepath(F,0,1,2,40)` gives the whole solution as 40 points to graph. |
+
+If you define a function with one of these names yourself, yours is the one that runs.
+
 The keypad's functions panel also has **∫ f dx**, which places the cursor right after an empty integral sign, and `antiderivative(f,x)`.
 
 <Examples section="calculus" />

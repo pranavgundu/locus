@@ -165,4 +165,17 @@ pub(super) enum Node {
         hi: Box<Node>,
         max_evaluations: usize,
     },
+    /// A tail-recursive function, called with its arguments, run as a loop. `slots` hold its
+    /// parameters, starting at `init`. Each pass evaluates `body`, a piecewise whose branches
+    /// either give the result or are [`Node::Next`], which replaces every parameter and goes
+    /// round again. After `limit` passes without a result it is undefined, as a recursion that
+    /// never ends is.
+    Iterate {
+        slots: Vec<usize>,
+        init: Vec<Node>,
+        body: Box<Node>,
+        limit: usize,
+    },
+    /// Only in the value of an [`Node::Iterate`] branch: the next values of its parameters.
+    Next(Vec<Node>),
 }

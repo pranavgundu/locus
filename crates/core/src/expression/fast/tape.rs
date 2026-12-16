@@ -14,7 +14,7 @@
 //! changes a result, only whether and where it is computed.
 
 use super::run::{
-    IntegralOp, NAN, Op, SeriesOp, SkipWhen, bin, chain, cmp, dist, f1, f2, lookup, minmax,
+    IntegralOp, IterateAction, IterateOp, MAX_ITERATE_PARAMETERS, NAN, Op, SeriesOp, SkipWhen, bin, chain, cmp, dist, f1, f2, lookup, minmax,
     pow_class,
 };
 use super::{Bin, Cmp, F1, F2, Node};
@@ -160,6 +160,16 @@ pub(super) fn written_slots(n: &Node) -> Deps {
                 walk(lo, mask);
                 walk(hi, mask);
             }
+            Node::Iterate {
+                slots, init, body, ..
+            } => {
+                for slot in slots {
+                    *mask |= slot_bit(*slot);
+                }
+                init.iter().for_each(|n| walk(n, mask));
+                walk(body, mask);
+            }
+            Node::Next(args) => args.iter().for_each(|n| walk(n, mask)),
         }
     }
     walk(n, &mut mask);
@@ -193,6 +203,8 @@ fn has_integral(n: &Node) -> bool {
                 || has_integral(hi)
                 || step.as_deref().is_some_and(has_integral)
         }
+        Node::Iterate { init, body, .. } => init.iter().any(has_integral) || has_integral(body),
+        Node::Next(args) => args.iter().any(has_integral),
     }
 }
 
@@ -569,6 +581,58 @@ impl Builder {
                     }))
                 })
             }
+            Node::Next(_) => self.constant(NAN),
+            Node::Iterate {
+                slots,
+                init,
+                body,
+                limit,
+            } => {
+                let init_regs: Vec<u32> = init.iter().map(|n| self.node(n)).collect();
+                let Node::Piece(branches) = &**body else {
+                    return self.constant(NAN);
+                };
+                // Every branch's condition, result and next parameters are computed each pass;
+                // the executor then takes the first whose condition holds.
+                let mut outputs: Vec<&Node> = Vec::new();
+                for (condition, value) in branches {
+                    outputs.extend(condition.iter());
+                    match value {
+                        Node::Next(args) => outputs.extend(args.iter()),
+                        other => outputs.push(other),
+                    }
+                }
+                let (code, regs, inner_deps, written) = self.loop_body_multi(slots, &outputs);
+                let mut next_reg = regs.iter().copied();
+                let mut arms = Vec::with_capacity(branches.len());
+                for (condition, value) in branches {
+                    let condition = condition.as_ref().map(|_| next_reg.next().unwrap());
+                    let action = match value {
+                        Node::Next(args) => {
+                            IterateAction::Step(args.iter().map(|_| next_reg.next().unwrap()).collect())
+                        }
+                        _ => IterateAction::Exit(next_reg.next().unwrap()),
+                    };
+                    arms.push((condition, action));
+                }
+                let mut deps = inner_deps;
+                for r in &init_regs {
+                    deps |= self.deps[*r as usize];
+                }
+                deps &= !strippable(written);
+                self.straight = false;
+                let slot_regs: Vec<u32> = slots.iter().map(|s| *s as u32).collect();
+                self.push(None, deps, |d| {
+                    Op::Iterate(Box::new(IterateOp {
+                        d,
+                        code,
+                        slots: slot_regs,
+                        init: init_regs,
+                        arms,
+                        limit: *limit,
+                    }))
+                })
+            }
             Node::Integral {
                 body,
                 slot,
@@ -647,6 +711,46 @@ impl Builder {
         (ctx.ops, out, inner_deps, written & !(1 << 127))
     }
 
+    /// `loop_body` for a loop that rewrites several slots and wants several results: each of
+    /// `outputs` is computed in the loop's context, and their registers come back in order.
+    fn loop_body_multi(&mut self, slots: &[usize], outputs: &[&Node]) -> (Vec<Op>, Vec<u32>, Deps, Deps) {
+        debug_assert!(slots.len() <= MAX_ITERATE_PARAMETERS);
+        let level = self.ctxs.len();
+        let mut written = poison_bit(level);
+        for slot in slots {
+            written |= slot_bit(*slot);
+        }
+        for node in outputs {
+            written |= written_slots(node);
+        }
+        self.invalidate(written);
+        let saved: Vec<(Deps, bool)> = slots.iter().map(|s| (self.deps[*s], self.assigned[*s])).collect();
+        for slot in slots {
+            self.deps[*slot] = slot_bit(*slot);
+            self.assigned[*slot] = true;
+            self.alias.remove(slot);
+        }
+        let parent_scope = self.scopes.len() - 1;
+        self.ctxs.push(Ctx {
+            ops: Vec::new(),
+            is_loop: true,
+            written,
+            depth: 0,
+            parent_scope,
+        });
+        self.push_scope();
+        let regs: Vec<u32> = outputs.iter().map(|n| self.node(n)).collect();
+        let inner_deps = regs.iter().fold(0, |d, r| d | self.deps[*r as usize]);
+        self.pop_scope();
+        let ctx = self.ctxs.pop().expect("loop context");
+        for (slot, (deps, assigned)) in slots.iter().zip(saved) {
+            self.deps[*slot] = deps;
+            self.assigned[*slot] = assigned;
+        }
+        self.invalidate(written);
+        (ctx.ops, regs, inner_deps, written & !(1 << 127))
+    }
+
     fn let_node(&mut self, bindings: &[(usize, Node)], body: &Node) -> u32 {
         let mut checks: Vec<u32> = Vec::new();
         let mut bound: Vec<usize> = Vec::new();
@@ -703,13 +807,9 @@ impl Builder {
                 None => None,
             };
             match c.and_then(|c| self.k(c)) {
-                // Never taken: the branch and its value are dead.
-                Some(v) if v == 0.0 => continue,
-                // An undefined condition makes the whole piecewise undefined.
-                Some(v) if v.is_nan() => {
-                    default = Some(self.constant(NAN));
-                    break;
-                }
+                // Never taken, or undefined (which the interpreter reads as false): the branch
+                // and its value are dead.
+                Some(v) if v == 0.0 || v.is_nan() => continue,
                 // Always taken: nothing after it matters.
                 Some(_) => {
                     default = Some(self.node(value));
@@ -730,7 +830,7 @@ impl Builder {
             // Everything after is reached only when this condition is false.
             self.begin_conditional();
             open += 1;
-            rest_skips.push(self.emit_skip(c, SkipWhen::Truthy));
+            rest_skips.push(self.emit_skip(c, SkipWhen::Decided));
         }
         for at in rest_skips {
             self.patch_skip(at);

@@ -450,6 +450,7 @@ fn lower(n: &Node, b: &mut Builder, slots: &mut [Option<Id>]) -> Result<Id, Stri
         Node::Dist(..) => Err("distribution functions require the CPU evaluator".into()),
         Node::Integral { .. } => Err("adaptive integrals require the CPU evaluator".into()),
         Node::Series { .. } => Err("sums and products require the CPU evaluator".into()),
+        Node::Iterate { .. } | Node::Next(_) => Err("iterated functions require the CPU evaluator".into()),
     }
 }
 fn comparison(c: Cmp) -> Op {
@@ -596,8 +597,8 @@ mod tests {
     const GOLDEN: &[(&str, bool, u64)] = &[
         ("sin(x)+cos(y)-x*y", false, 0xd5754892bca3dacd),
         ("x^2+y^2-3", true, 0xeb1836293a18751),
-        ("ln(x)+atanh(y)+log_{y}(x)", false, 0x853acca0faf34c52),
-        ("{x>0:sqrt(x),y}+abs(x)+min(x,y)", false, 0x3759b4cace51b4e0),
+        ("ln(x)+atanh(y)+log_{y}(x)", false, 0xd736d4ca0153672a),
+        ("{x>0:sqrt(x),y}+abs(x)+min(x,y)", false, 0xdc842049485bc84e),
         ("tan(x)/y+asin(y)+atan2(x,y)", true, 0xa1c99eb1ae677ec4),
     ];
     #[test]

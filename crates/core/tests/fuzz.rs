@@ -100,19 +100,20 @@ fn deep_nesting_is_refused_not_crashed() {
 // ---- The compiled path against the interpreter ----
 
 fn leaf() -> impl Strategy<Value = String> {
-    prop::sample::select(&["x", "x", "x", "1", "2", "0.5", "-1", "3", "10", "0", "pi", "1e-9", "1e9"][..]).prop_map(String::from)
+    prop::sample::select(&["@", "@", "@", "1", "2", "0.5", "-1", "3", "10", "0", "pi", "1e-9", "1e9"][..]).prop_map(String::from)
 }
 
-/// Conditions that are defined for every x. An undefined condition is the one place the two
-/// paths are known to differ (see `an_undefined_piecewise_condition_is_read_differently`).
+/// Conditions, some of them undefined for some x (`ln`, `arcsin`, `sqrt`): the compiled path reads an
+/// undefined condition as false, as the interpreter does.
 fn condition() -> impl Strategy<Value = String> {
-    (prop::sample::select(&["x", "abs(x)", "sin(x)", "floor(x)", "x^2", "min(x,1)"][..]),
+    (prop::sample::select(&["@", "abs(@)", "sin(@)", "floor(@)", "@^2", "min(@,1)", "ln(@)", "arcsin(@)", "sqrt(@)", "1/@", "@%2"][..]),
      prop::sample::select(&[">", "<", ">=", "<="][..]),
      prop::sample::select(&["0", "1", "-1", "2", "0.5", "3"][..]))
         .prop_map(|(a, op, b)| format!("{a}{op}{b}"))
 }
 
-fn expression() -> impl Strategy<Value = String> {
+/// An expression over the placeholder `@`, which callers replace with a variable.
+fn template() -> impl Strategy<Value = String> {
     leaf().prop_recursive(4, 24, 3, |inner| {
         prop_oneof![
             (prop::sample::select(&[
@@ -127,6 +128,11 @@ fn expression() -> impl Strategy<Value = String> {
             (condition(), inner.clone(), inner).prop_map(|(c, a, b)| format!("{{{c}:({a}),({b})}}")),
         ]
     })
+}
+
+/// The same grammar over `x`.
+fn expression() -> impl Strategy<Value = String> {
+    template().prop_map(|e| e.replace('@', "x"))
 }
 
 proptest! {
@@ -161,20 +167,77 @@ proptest! {
     }
 }
 
-/// A known difference, pinned so it is noticed the day it is resolved. When a piecewise condition
-/// is undefined, the interpreter reads it as false and takes the next branch; the compiled path
-/// (eval, tape, SIMD) makes the whole piecewise undefined (see `fast/tape.rs`, "An undefined
-/// condition makes the whole piecewise undefined"), though it follows the interpreter's rule for
-/// `or` (a true side overrules an undefined one) and `and`. The engine's other comments disagree
-/// about which is intended: the shader code says "the CPU reads an undefined condition as false".
+/// An undefined piecewise condition is false, in every path: the next branch is taken. (The compiled
+/// paths used to make the whole piecewise undefined; the interpreter, and the engine's own
+/// comments about fills, always read it as false.)
 #[test]
-fn an_undefined_piecewise_condition_is_read_differently() {
+fn an_undefined_piecewise_condition_is_read_as_false_everywhere() {
     let mut context = Context::default();
     context.variables.insert("x".into(), Value::Number(-2.5));
-    for source in ["{arcsin(x)>0:1,2}", "{arcsin(x)>0 and x<0:1,2}", "{ln(x)>0:1,2}"] {
-        let slow = evaluate(source, &context).unwrap();
+    for (source, expected) in [
+        ("{arcsin(x)>0:1,2}", Some(2.0)),
+        ("{arcsin(x)>0 and x<0:1,2}", Some(2.0)),
+        ("{ln(x)>0:1,2}", Some(2.0)),
+        ("{arcsin(x)>0:1,arcsin(x)<=0:2,3}", Some(3.0)),
+        ("{arcsin(x)>0 or x<0:1,2}", Some(1.0)),
+        ("{arcsin(x)>0:1}", None),
+    ] {
+        let slow = match evaluate(source, &context).unwrap() {
+            Value::Number(n) => Some(n),
+            _ => None,
+        };
         let program = FastProgram::compile(&compile(source).unwrap(), &["x"], &[], &context).unwrap();
-        assert_eq!(slow, Value::Number(2.0), "{source}: interpreter");
-        assert_eq!(program.eval(&[-2.5]), None, "{source}: compiled");
+        assert_eq!(slow, expected, "{source}: interpreter");
+        assert_eq!(program.eval(&[-2.5]), expected, "{source}: compiled");
+    }
+}
+
+use locus_core::expression::FunctionDef;
+
+proptest! {
+    #![proptest_config(config(300))]
+
+    /// A tail-recursive function built from random pieces (a random step, a random exit test) runs
+    /// as a loop on the compiled path and must give the interpreter's answer at every start.
+    #[test]
+    fn tail_recursion_agrees_with_the_interpreter(
+        step in template(),
+        guard in template(),
+        exit in template(),
+        depth in 1usize..14,
+        second_step in prop::option::of(template()),
+    ) {
+        let v = |t: &str| t.replace('@', "v");
+        let guard = format!("abs({})>50", v(&guard));
+        let mut body = format!("{{n=0:{},{guard}:{},", v(&exit), v(&exit));
+        if let Some(other) = second_step {
+            body += &format!("v<0:f(n-1,({})*0.5),", v(&other));
+        }
+        body += &format!("f(n-1,({})*0.5+0.1*x)}}", v(&step));
+        let mut context = Context::default();
+        context.functions.insert("f".into(), FunctionDef { parameters: vec!["n".into(), "v".into()], body });
+        let source = format!("f({depth},x)");
+        let outcome: Result<(), TestCaseError> = on_engine_stack(|| {
+            let Ok(ast) = compile(&source) else { return Ok(()) };
+            let Some(program) = FastProgram::compile(&ast, &["x"], &[], &context) else { return Ok(()) };
+            for x in [-2.5, -1.0, 0.0, 0.3, 1.0, 2.0, 7.25, 40.0] {
+                context.variables.insert("x".into(), Value::Number(x));
+                let slow = match evaluate(&source, &context) {
+                    Ok(Value::Number(n)) => Some(n),
+                    Ok(Value::Bool(b)) => Some(f64::from(u8::from(b))),
+                    Ok(_) => None,
+                    // A limit the loop does not have: nothing to compare.
+                    Err(_) => continue,
+                };
+                let fast = program.eval(&[x]);
+                prop_assert!(
+                    fast.map(f64::to_bits) == slow.map(f64::to_bits),
+                    "{} with {source} at x={x}: compiled {fast:?}, interpreter {slow:?}",
+                    context.functions["f"].body
+                );
+            }
+            Ok(())
+        });
+        outcome?;
     }
 }

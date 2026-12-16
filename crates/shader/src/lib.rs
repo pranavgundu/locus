@@ -613,7 +613,7 @@ LsSample ls_pow(LsSample a,LsSample b) {
         "ls_require" => (2, "return ls_make(a.v,a.d,a.ok&&b.ok);"),
         "ls_select" => (
             3,
-            "if(!a.ok) return ls_bad(); if(a.v!=0.0) return b; return c;",
+            "if(a.ok&&a.v!=0.0) return b; return c;",
         ),
         _ => unreachable!("unknown compiler operation: {name}"),
     };

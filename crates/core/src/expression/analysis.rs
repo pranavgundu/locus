@@ -46,8 +46,11 @@ pub(super) fn collect_dependencies(
                 collect_dependencies(a, bound, out);
             }
         }
-        // The first argument of `derivative_at` names a function, not a variable.
-        Expr::Call(name, args) if name == "derivative_at" => {
+        // The first argument of `derivative_at` (and of `iterate`, `odesolve`, `odepath`) names a
+        // function, not a variable.
+        Expr::Call(name, args)
+            if matches!(name.as_str(), "derivative_at" | "iterate" | "odesolve" | "odepath") =>
+        {
             for arg in args.iter().skip(1) {
                 collect_dependencies(arg, bound, out);
             }
@@ -60,6 +63,10 @@ pub(super) fn collect_dependencies(
                         | "total"
                         | "prod"
                         | "product"
+                        | "nsolve"
+                        | "minimize"
+                        | "maximize"
+                        | "limit"
                         | "integral"
                         | "integrate"
                         | "antiderivative"
@@ -84,6 +91,10 @@ pub(super) fn collect_dependencies(
                         | "total"
                         | "prod"
                         | "product"
+                        | "nsolve"
+                        | "minimize"
+                        | "maximize"
+                        | "limit"
                         | "integral"
                         | "integrate"
                         | "antiderivative"

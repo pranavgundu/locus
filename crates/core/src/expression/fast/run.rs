@@ -35,8 +35,6 @@ pub(super) enum PowClass {
 pub(super) enum SkipWhen {
     /// The condition is zero or undefined.
     Falsy,
-    /// The condition is nonzero or undefined.
-    Truthy,
     /// The condition is zero: `and` still reads its right side when the left is undefined.
     Zero,
     /// The condition is nonzero and defined.
@@ -82,7 +80,7 @@ pub(super) enum Op {
         a: u32,
         b: u32,
     },
-    /// `c` undefined: undefined; `c` nonzero: `t`; otherwise `e`.
+    /// `c` nonzero: `t`; otherwise (zero, or undefined) `e`.
     Sel {
         d: u32,
         c: u32,
@@ -139,6 +137,7 @@ pub(super) enum Op {
     },
     Series(Box<SeriesOp>),
     Integral(Box<IntegralOp>),
+    Iterate(Box<IterateOp>),
 }
 
 #[derive(Clone, Debug)]
@@ -153,6 +152,31 @@ pub(super) struct SeriesOp {
     pub(super) product: bool,
     pub(super) list_divisor: Option<f64>,
 }
+
+/// What a pass of a loop does when its condition holds.
+#[derive(Clone, Debug)]
+pub(super) enum IterateAction {
+    /// Finish with this register's value.
+    Exit(u32),
+    /// Go round again with these registers' values as the parameters.
+    Step(Vec<u32>),
+}
+
+/// A tail-recursive function as a loop: each pass runs `code`, which computes every branch's
+/// condition, result and next parameters; the first branch whose condition holds decides.
+#[derive(Clone, Debug)]
+pub(super) struct IterateOp {
+    pub(super) d: u32,
+    pub(super) code: Vec<Op>,
+    /// The parameters' registers, and what they start as.
+    pub(super) slots: Vec<u32>,
+    pub(super) init: Vec<u32>,
+    pub(super) arms: Vec<(Option<u32>, IterateAction)>,
+    pub(super) limit: usize,
+}
+
+/// The most parameters a loop carries (`iterate` copies them through a fixed array).
+pub(super) const MAX_ITERATE_PARAMETERS: usize = 16;
 
 #[derive(Clone, Debug)]
 pub(super) struct IntegralOp {
@@ -398,21 +422,14 @@ fn or(a: f64, b: f64) -> f64 {
 
 #[inline(always)]
 fn sel(c: f64, t: f64, e: f64) -> f64 {
-    if c.is_nan() {
-        NAN
-    } else if c != 0.0 {
-        t
-    } else {
-        e
-    }
+    // An undefined condition is false, as the interpreter reads it.
+    if c != 0.0 && !c.is_nan() { t } else { e }
 }
 
 #[inline(always)]
 fn skip(when: SkipWhen, c: f64) -> bool {
     match when {
         SkipWhen::Falsy => c == 0.0 || c.is_nan(),
-        // NaN != 0.0 holds.
-        SkipWhen::Truthy => c != 0.0,
         SkipWhen::Zero => c == 0.0,
         SkipWhen::Decided => c != 0.0 && !c.is_nan(),
     }
@@ -472,6 +489,10 @@ pub(super) fn run(code: &[Op], r: &mut [f64]) {
                 let v = integral(i, r);
                 r[i.d as usize] = v;
             }
+            Op::Iterate(i) => {
+                let v = iterate(i, r);
+                r[i.d as usize] = v;
+            }
         }
         pc += 1;
     }
@@ -479,6 +500,48 @@ pub(super) fn run(code: &[Op], r: &mut [f64]) {
 
 thread_local! {
     static TERMS: std::cell::RefCell<Vec<Vec<f64>>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[inline(never)]
+fn iterate(s: &IterateOp, r: &mut [f64]) -> f64 {
+    let n = s.slots.len();
+    let mut state = [0.0f64; MAX_ITERATE_PARAMETERS];
+    for (value, reg) in state.iter_mut().zip(&s.init) {
+        // An undefined argument is carried: the function may never use it. `+ 0.0` turns -0.0
+        // into 0.0, as the interpreter does when it binds a recursive call's arguments.
+        *value = r[*reg as usize] + 0.0;
+    }
+    for _ in 0..s.limit {
+        for (slot, value) in s.slots.iter().zip(&state[..n]) {
+            r[*slot as usize] = *value;
+        }
+        run(&s.code, r);
+        let mut step: Option<&Vec<u32>> = None;
+        for (condition, action) in &s.arms {
+            // An undefined condition is false.
+            let taken = condition.is_none_or(|c| {
+                let v = r[c as usize];
+                v != 0.0 && !v.is_nan()
+            });
+            if !taken {
+                continue;
+            }
+            match action {
+                IterateAction::Exit(value) => return r[*value as usize],
+                IterateAction::Step(regs) => step = Some(regs),
+            }
+            break;
+        }
+        let Some(regs) = step else {
+            return NAN;
+        };
+        // Every next value is read before any parameter is written: a swap is a legal step.
+        for (value, reg) in state.iter_mut().zip(regs) {
+            *value = r[*reg as usize] + 0.0;
+        }
+    }
+    // Still going after `limit` passes: a recursion that does not end.
+    NAN
 }
 
 #[inline(never)]
@@ -773,7 +836,7 @@ pub(super) fn run_block_scalar(code: &[Op], r: &mut [f64], n: usize) {
                     r[lane(*d) + l] = value;
                 }
             }
-            Op::Series(_) | Op::Integral(_) => unreachable!("loops are not block-evaluated"),
+            Op::Series(_) | Op::Integral(_) | Op::Iterate(_) => unreachable!("loops are not block-evaluated"),
         }
     }
 }

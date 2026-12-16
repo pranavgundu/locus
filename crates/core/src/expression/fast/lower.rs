@@ -10,6 +10,9 @@ use super::{Bin, Cmp, F1, F2, Kind, Node};
 const PLOT_NAMES: [&str; 8] = ["x", "y", "z", "t", "u", "v", "r", "theta"];
 const MAX_INLINE_DEPTH: usize = 16;
 const MAX_NODES: usize = 4096;
+/// Passes a tail-recursive function may take as a loop. The interpreter allows 128 nested calls;
+/// a loop has no stack to spend, only time, so this is about how long one sample may take.
+const MAX_ITERATIONS: usize = 1000;
 
 pub(super) struct Lowering<'a> {
     pub(super) context: &'a Context,
@@ -568,7 +571,149 @@ impl Lowering<'_> {
         (kind == Kind::Num).then(|| (Node::Let(bindings, Box::new(body)), kind))
     }
 
+    /// `name(args)` where `name` is tail-recursive: a piecewise whose every call to itself is the
+    /// whole value of a branch (`g(n,a)={n=0:a, g(n-1,2a)}`). It runs as a loop over its parameters,
+    /// at most `MAX_ITERATIONS` passes, with no stack to run out of. Anything else that calls
+    /// itself (`fib(n-1)+fib(n-2)`, a call inside a condition, an argument or a list) is left to the
+    /// interpreter, which memoizes and bounds it.
+    fn iterate_call(
+        &mut self,
+        name: &str,
+        params: &[String],
+        body: &Expr,
+        args: &[Expr],
+        scope: &Scope,
+    ) -> Option<(Node, Kind)> {
+        let calls = |e: &Expr| {
+            let mut found = std::collections::HashSet::new();
+            super::super::collect_function_calls(e, &mut found);
+            found.contains(name)
+        };
+        let Expr::Piece(branches) = body else {
+            return None;
+        };
+        let mut steps = 0;
+        for (condition, value) in branches {
+            if condition.as_ref().is_some_and(calls) {
+                return None;
+            }
+            match value {
+                Expr::Call(callee, call_args) if callee == name => {
+                    if call_args.len() != params.len() || call_args.iter().any(calls) {
+                        return None;
+                    }
+                    steps += 1;
+                }
+                other if calls(other) => return None,
+                _ => {}
+            }
+        }
+        if steps == 0 || params.len() > super::run::MAX_ITERATE_PARAMETERS {
+            return None;
+        }
+        // The call's arguments start the parameters; the body sees only the parameters.
+        let mut init = Vec::with_capacity(args.len());
+        let mut slots = Vec::with_capacity(args.len());
+        let mut inner: Scope = Vec::with_capacity(args.len());
+        for (parameter, arg) in params.iter().zip(args) {
+            init.push(self.num(arg, scope)?);
+            slots.push(self.slots);
+            inner.push((parameter.clone(), self.slots));
+            self.slots += 1;
+        }
+        self.stack.push(name.to_string());
+        let outer = self.enter(scope);
+        let lowered = (|| {
+            let mut kind = None;
+            let mut lowered = Vec::with_capacity(branches.len());
+            for (condition, value) in branches {
+                let condition = match condition {
+                    Some(c) => Some(self.lower(c, &inner)?.0),
+                    None => None,
+                };
+                let value = match value {
+                    Expr::Call(callee, call_args) if callee == name => Node::Next(
+                        call_args
+                            .iter()
+                            .map(|a| self.num(a, &inner))
+                            .collect::<Option<Vec<_>>>()?,
+                    ),
+                    other => {
+                        let (node, k) = self.lower(other, &inner)?;
+                        if kind.is_some_and(|kind| kind != k) {
+                            return None;
+                        }
+                        kind = Some(k);
+                        node
+                    }
+                };
+                lowered.push((condition, value));
+            }
+            Some((Node::Piece(lowered), kind?))
+        })();
+        self.outer.truncate(outer);
+        self.stack.pop();
+        let (body, kind) = lowered?;
+        Some((
+            Node::Iterate {
+                slots,
+                init,
+                body: Box::new(body),
+                limit: MAX_ITERATIONS,
+            },
+            kind,
+        ))
+    }
+
+    /// `iterate(F, x0, n)` with a constant `n`: `F` applied `n` times, as a loop over a counter and
+    /// the value. (A user function of the same name keeps its own meaning, as in the interpreter.)
+    fn iterate_function(&mut self, args: &[Expr], scope: &Scope) -> Option<(Node, Kind)> {
+        const VALUE: &str = "__iterate_value";
+        let (Expr::Var(function), Expr::Num(n)) = (&args[0], &args[2]) else {
+            return None;
+        };
+        let definition = self.context.functions.get(function)?;
+        if definition.parameters.len() != 1
+            || n.fract() != 0.0
+            || !(0.0..MAX_ITERATIONS as f64).contains(n)
+            || scope.iter().any(|(name, _)| name == VALUE)
+        {
+            return None;
+        }
+        let start = self.num(&args[1], scope)?;
+        let (counter, value) = (self.slots, self.slots + 1);
+        self.slots += 2;
+        let mut inner = scope.clone();
+        inner.push((VALUE.into(), value));
+        let applied = self.num(&Expr::Call(function.clone(), vec![Expr::Var(VALUE.into())]), &inner)?;
+        let body = Node::Piece(vec![
+            (
+                Some(Node::Cmp(Cmp::Eq, Box::new(Node::Slot(counter)), Box::new(Node::Const(0.0)))),
+                Node::Slot(value),
+            ),
+            (
+                None,
+                Node::Next(vec![
+                    Node::Bin(Bin::Sub, Box::new(Node::Slot(counter)), Box::new(Node::Const(1.0))),
+                    applied,
+                ]),
+            ),
+        ]);
+        Some((
+            Node::Iterate {
+                slots: vec![counter, value],
+                init: vec![Node::Const(*n), start],
+                body: Box::new(body),
+                limit: *n as usize + 1,
+            },
+            Kind::Num,
+        ))
+    }
+
     fn call(&mut self, name: &str, args: &[Expr], scope: &Scope) -> Option<(Node, Kind)> {
+        if name == "iterate" && args.len() == 3 && !self.context.functions.contains_key(name) {
+            return self.iterate_function(args, scope);
+        }
         if name == "is_defined" && args.len() == 1 {
             let (value, _) = self.lower(&args[0], scope)?;
             return Some((Node::F1(F1::IsDefined, false, Box::new(value)), Kind::Bool));
@@ -601,6 +746,10 @@ impl Lowering<'_> {
                 return None;
             }
             let body = compile(&function.body).ok()?;
+            if body.function_calls().contains(name) {
+                // A function that calls itself runs as a loop when every call is a tail call.
+                return self.iterate_call(name, &function.parameters, &body.ast, args, scope);
+            }
             let mut bindings = Vec::with_capacity(args.len());
             let mut inner: Scope = Vec::with_capacity(args.len());
             for (parameter, arg) in function.parameters.iter().zip(args) {

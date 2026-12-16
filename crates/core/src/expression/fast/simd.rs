@@ -98,8 +98,9 @@ fn or_v<V: V2>(a: V, b: V) -> V {
 
 #[inline(always)]
 fn sel_v<V: V2>(c: V, t: V, e: V) -> V {
+    // An undefined condition is false, as the interpreter reads it.
     let r = V::select(c.ne(V::splat(0.0)), t, e);
-    V::select(nan_mask(c), V::splat(NAN), r)
+    V::select(nan_mask(c), e, r)
 }
 
 #[inline(always)]

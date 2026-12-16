@@ -22,6 +22,7 @@ mod context;
 mod evaluation;
 mod functions;
 mod integrals;
+mod numeric;
 pub(crate) use integrals::integral_feature_breakpoints_for_source;
 mod methods;
 mod normalize;

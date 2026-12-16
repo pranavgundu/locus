@@ -135,6 +135,10 @@ impl FastProgram {
                 Node::Let(bindings, body) => {
                     bindings.iter().map(|(_, n)| visit(n)).sum::<usize>() + visit(body)
                 }
+                Node::Iterate { init, body, .. } => {
+                    init.iter().map(visit).sum::<usize>() + visit(body)
+                }
+                Node::Next(args) => args.iter().map(visit).sum(),
                 _ => 0,
             }
         }
@@ -151,6 +155,8 @@ impl FastProgram {
                 | Node::Bin(Bin::Rem, _, _)
                 | Node::F2(F2::Mod | F2::Round, _, _)
                 | Node::Piece(_) => true,
+                // What a loop returns is a step function of its start in general.
+                Node::Iterate { .. } | Node::Next(_) => true,
                 Node::Neg(a) | Node::F1(_, _, a) => visit(a),
                 Node::Bin(_, a, b)
                 | Node::F2(_, a, b)
@@ -343,6 +349,10 @@ pub(super) fn bindings_safe(n: &Node, inputs: usize) -> bool {
                 && bindings_safe(hi, inputs)
                 && step.as_ref().is_none_or(|s| bindings_safe(s, inputs))
         }
+        Node::Iterate { init, body, .. } => {
+            init.iter().all(|n| bindings_safe(n, inputs)) && bindings_safe(body, inputs)
+        }
+        Node::Next(args) => args.iter().all(|n| bindings_safe(n, inputs)),
         _ => true,
     }
 }
@@ -363,11 +373,9 @@ fn required_slots(n: &Node) -> std::collections::HashSet<usize> {
         Node::Chain(args, _) => args.iter().take(2).flat_map(required_slots).collect(),
         Node::MinMax(_, args) => args.iter().flat_map(required_slots).collect(),
         Node::Piece(branches) => {
-            let mut result = branches
-                .first()
-                .and_then(|(c, _)| c.as_ref())
-                .map(required_slots)
-                .unwrap_or_default();
+            // An undefined condition is read as false, so no condition is required: only what every
+            // branch's value needs.
+            let mut result = std::collections::HashSet::new();
             let mut values = branches.iter().map(|(_, v)| required_slots(v));
             if let Some(mut common) = values.next() {
                 for other in values {
@@ -454,6 +462,8 @@ pub(super) fn real_valued_in_complex_mode(root: &Node, slots: usize) -> bool {
                 .chain(step.as_deref())
                 .collect(),
             Node::Integral { body, lo, hi, .. } => vec![body, lo, hi],
+            Node::Iterate { init, body, .. } => init.iter().chain(std::iter::once(&**body)).collect(),
+            Node::Next(args) => args.iter().collect(),
         };
         children.into_iter().all(|child| visit(child, slots))
     }

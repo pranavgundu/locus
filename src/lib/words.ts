@@ -65,6 +65,7 @@ const ENGINE_FUNCTIONS = [
   "min", "max", "mod", "mean", "median", "stdev", "variance", "total", "length", "random",
   "integral", "integrate", "derivative", "diff", "antiderivative", "slopefield", "gradient",
   "polar", "polarcoords", "parametricslope", "parametricarea", "arclength",
+  "nsolve", "minimize", "maximize", "limit", "iterate", "odesolve", "odepath",
   "vectorfield", "matrix", "vector", "det", "transpose",
   "acsc", "asec", "acot", "arccsc", "arcsec", "arccot",
   "asinh", "acosh", "atanh", "csch", "sech", "coth", "acsch", "asech", "acoth",

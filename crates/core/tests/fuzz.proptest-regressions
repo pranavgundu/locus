@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 8b8890582bccccc9de1af9c81101eb40a1d76c7392c04aa714b21744d69ae322 # shrinks to step = "0", guard = "sin(@)", exit = "@", depth = 7, second_step = Some("(floor(@))%({min(@,1)>0:(@),(0.5)})")

@@ -705,15 +705,21 @@ fn bound_node(node: &Node, slots: &mut [Bound], phase: &mut Track) -> Option<Bou
             let mut result = EMPTY;
             let mut certain = false;
             for (condition, value) in branches {
+                // Where a condition is undefined it is read as false and the next branch is taken, so
+                // a branch is only certain when its condition is provably defined as well as true.
+                let outer = phase.defined;
+                phase.defined = true;
                 let condition = match condition {
                     Some(condition) => bound(condition, slots, phase)?,
                     None => Bound::point(1.0),
                 };
+                let condition_defined = phase.defined;
+                phase.defined = outer && condition_defined;
                 if condition.is_empty() || condition.hi == 0.0 {
                     continue;
                 }
                 result = result.union(bound(value, slots, phase)?);
-                if condition.lo == 1.0 {
+                if condition.lo == 1.0 && condition_defined {
                     certain = true;
                     break;
                 }
@@ -798,6 +804,8 @@ fn bound_node(node: &Node, slots: &mut [Bound], phase: &mut Track) -> Option<Bou
             }
         }
         Node::Integral { .. } => return None,
+        // No enclosure is claimed for a loop: the cells it is asked about are subdivided, not skipped.
+        Node::Iterate { .. } | Node::Next(_) => return None,
     })
     .map(|b: Bound| {
         if b.lo.is_nan() || b.hi.is_nan() {

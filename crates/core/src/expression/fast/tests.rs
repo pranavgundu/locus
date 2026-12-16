@@ -164,6 +164,9 @@ fn context(degrees: bool) -> Context {
         .insert("g".into(), function(&["u", "v"], "u*v+f(u)"));
     c.functions
         .insert("h".into(), function(&["n"], "{n>0:h(n-1),0}"));
+    // Not a tail call: the interpreter keeps it.
+    c.functions
+        .insert("k".into(), function(&["n"], "{n>0:k(n-1)+1,0}"));
     c.functions
         .insert("s".into(), function(&["t"], "sin(t)^2 e^(t/3)/(1+t^2)"));
     if degrees {
@@ -203,7 +206,8 @@ fn matches_the_interpreter_exactly() {
             }
         }
     }
-    assert_eq!(lowered, 2 * (EXPRESSIONS.len() - 6));
+    // `h(x)`, a tail-recursive function, now runs as a loop; the other six rejected ones are unchanged.
+    assert_eq!(lowered, 2 * (EXPRESSIONS.len() - 5));
 }
 
 #[test]
@@ -254,7 +258,7 @@ fn a_sum_past_the_list_limit_is_undefined_in_both_evaluators() {
 #[test]
 fn rejects_what_it_cannot_reproduce() {
     let context = context(false);
-    for source in ["[1,2]", "(x,1)", "random()", "h(x)", "q", "y"] {
+    for source in ["[1,2]", "(x,1)", "random()", "k(x)", "q", "y"] {
         let ast = compile(source).unwrap();
         assert!(
             FastProgram::compile(&ast, &["x"], &[], &context).is_none(),

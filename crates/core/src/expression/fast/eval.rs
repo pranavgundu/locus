@@ -23,6 +23,41 @@ fn compare(c: Cmp, a: f64, b: f64) -> bool {
     }
 }
 
+/// One pass of an `Iterate` body: the result, or the next values of its parameters.
+enum Step {
+    Value(Option<f64>),
+    Next(Vec<f64>),
+}
+
+fn iterate_step(body: &Node, slots: &mut [f64]) -> Step {
+    match body {
+        Node::Piece(branches) => {
+            for (condition, value) in branches {
+                let taken = match condition {
+                    // An undefined condition is false, as everywhere else.
+                    Some(c) => eval(c, slots).is_some_and(truth),
+                    None => true,
+                };
+                if taken {
+                    return iterate_step(value, slots);
+                }
+            }
+            Step::Value(None)
+        }
+        Node::Next(args) => Step::Next(args.iter().map(|a| eval(a, slots).unwrap_or(f64::NAN) + 0.0).collect()),
+        Node::Let(bindings, inner) => {
+            for (slot, value) in bindings {
+                match eval(value, slots) {
+                    Some(v) => slots[*slot] = v,
+                    None => return Step::Value(None),
+                }
+            }
+            iterate_step(inner, slots)
+        }
+        other => Step::Value(eval(other, slots)),
+    }
+}
+
 pub(super) fn eval(node: &Node, slots: &mut [f64]) -> Option<f64> {
     match node {
         Node::Const(c) => Some(*c),
@@ -99,7 +134,8 @@ pub(super) fn eval(node: &Node, slots: &mut [f64]) -> Option<f64> {
         Node::Piece(branches) => {
             for (condition, value) in branches {
                 let taken = match condition {
-                    Some(c) => truth(eval(c, slots)?),
+                    // An undefined condition is false, as the interpreter reads it.
+                    Some(c) => eval(c, slots).is_some_and(truth),
                     None => true,
                 };
                 if taken {
@@ -126,6 +162,33 @@ pub(super) fn eval(node: &Node, slots: &mut [f64]) -> Option<f64> {
             }
             eval(body, slots)
         }
+        Node::Iterate {
+            slots: params,
+            init,
+            body,
+            limit,
+        } => {
+            // An undefined argument is carried, not fatal: the function may never use it (a base
+            // case that returns before touching it), exactly as when the interpreter calls it.
+            // `+ 0.0` turns -0.0 into 0.0 and changes nothing else: the interpreter binds the
+            // arguments of a recursive call that way (`q(0,-0)` is atan2(0,+0), not atan2(0,-0)).
+            let mut values: Vec<f64> = init
+                .iter()
+                .map(|n| eval(n, slots).unwrap_or(f64::NAN) + 0.0)
+                .collect();
+            for _ in 0..*limit {
+                for (slot, value) in params.iter().zip(&values) {
+                    slots[*slot] = *value;
+                }
+                match iterate_step(body, slots) {
+                    Step::Value(value) => return value,
+                    Step::Next(next) => values = next,
+                }
+            }
+            None
+        }
+        // Only meaningful inside an `Iterate`, where `iterate_step` reads it.
+        Node::Next(_) => None,
         Node::F2(f, a, b) => {
             let x = eval(a, slots)?;
             let y = eval(b, slots)?;

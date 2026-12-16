@@ -163,6 +163,8 @@ Where Desmos's behavior is an accident of its implementation, Locus does the mat
 | Base cases with `with` | `h(n)=h(n-1)+1 with h(0)=0` | A recursion and its base case in one definition |
 | Recursion on lists | `r(n)={n=0:1, n r(n-1)}`, then `r([1...5])` | `[1,2,6,24,120]`: item by item, as with any function |
 | Recursion of any shape | `h(m,k)={m=0:k, h(m-1,k+1)}` | Accumulators and list arguments recurse directly; depth reaches 100+ |
+| Tail recursion as a loop | `g(n,a,b,c,d)={n=0:0, a^2+b^2>4:n, g(n-1,a^2-b^2+c,2ab+d,c,d)}` | A function whose only calls to itself are the whole value of a branch runs as a loop of up to 1000 passes in a graph, with no call stack: the Mandelbrot escape count draws in a tenth of a second |
+| Undefined condition | `{ln(x)>0:1,2}` at `x=-1` | `2`: a condition that is undefined counts as false, in every part of the engine |
 | Infinity is a value | `ln(0)`, `max([1,∞])`, `1/∞` | `-∞`, `∞`, `0` |
 | Division by zero is not | `1/0`, `0^(-1)`, `csc(0)` | Undefined: the one-sided limits disagree, so no value is right |
 | Improper integrals | `∫_0^∞ e^(-t) dt`, `∫_1^∞ sin(t)/t dt`, `∫_1^∞ 1/t dt` | `1`; the oscillating tail is summed; "integral diverges" |
@@ -183,6 +185,10 @@ In 3D mode, rows in other coordinate systems draw as surfaces, as in Desmos 3D. 
 A relation in `x` and `y` alone stays a curve or region in 3D, drawn on the floor plane `z=0` (an inequality's shading too). A relation that also mentions `z` is a surface or solid, even through a zero coefficient: `y=x^2-2+0z` is the parabolic cylinder, which is how Desmos documents extending a curve. The style menu's **Extend to 3D** box adds that term for you in 3D mode only (`extend3d` on the row), so the same row is still a curve in 2D.
 
 In 2D these spellings keep their 2D meaning (`r=2` is a circle and `rho`, `phi` are ordinary names). Documents sent to the engine opt in with `"three_d": true`, which the calculator sets in 3D mode.
+
+### Numerical search and iteration
+
+`nsolve(f,x,a,b)` is the smallest root of `f` in `[a,b]` (a sign change along a fine grid, refined by bisection; a sign change across a pole is skipped, and a root the function only touches is not found). `nsolve(f,x,guess)` runs Newton's method from `guess` with the symbolic derivative. `minimize(f,x,a,b)` and `maximize(f,x,a,b)` give the place where `f` is least or greatest in `[a,b]` (the best of a fine grid, then golden-section search; ties go to the smaller `x`). `limit(f,x,a)` is the two-sided limit, sampled at closing distances and Richardson-extrapolated; `limit(f,x,a,1)` and `limit(f,x,a,-1)` come from one side, `a` may be `∞`, and a limit that grows without bound is `±∞`. Where the two sides disagree there is no value. `iterate(F,x0,n)` applies the one-argument function `F` to `x0` (a number or a point), `n` times; with a constant `n` it also runs as a loop in a graph. `odesolve(F,x0,y0,x1)` is `y(x1)` for `y' = F(x,y)`, `y(x0) = y0`, with the adaptive solver of the `ode` operation, and `odepath(F,x0,y0,x1,n)` is the solution as `n` points. A function you define with one of these names takes precedence.
 
 ## Point, label and playback styles
 

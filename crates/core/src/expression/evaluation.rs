@@ -7,7 +7,7 @@ use super::{
     project, recompute_dependent_definitions, truth, unary_value, validate_slice_bounds,
     validate_typed_value, value_depth, value_size, vector_norm,
 };
-use super::{compile, curves, differentiation};
+use super::{compile, curves, differentiation, numeric};
 use std::collections::HashMap;
 use std::collections::HashSet;
 
@@ -899,6 +899,10 @@ pub(super) fn eval(
             if matches!(name.as_str(), "integral" | "integrate") && args.len() == 4 =>
         {
             eval_integral(args, c, d, budget)
+        }
+        // A function the user defined under one of these names wins, so existing graphs keep working.
+        Expr::Call(name, args) if numeric::is_form(name, args.len()) && !c.functions.contains_key(name) => {
+            numeric::eval_form(name, args, c, d, budget)
         }
         Expr::Call(name, args) if name.eq_ignore_ascii_case("polarcoords") => {
             if args.len() != 1 {
