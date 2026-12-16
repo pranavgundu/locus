@@ -492,3 +492,90 @@ fn never_folds_what_varies_between_samples() {
     let ast = compile("x+total([y,1])").unwrap();
     assert!(FastProgram::compile(&ast, &["x"], &[], &context).is_none());
 }
+
+/// `total`/`mean`/`prod` over a comprehension or a list broadcast, lowered onto a series only
+/// where no element can be undefined (a list function skips an undefined element, a series
+/// does not). `true` marks the ones the proof covers; the rest must stay on the interpreter.
+#[test]
+fn list_reductions_lower_only_where_every_term_is_defined() {
+    let cases: &[(&str, bool)] = &[
+        ("total([sin(j*x)/j for j=[1...40]])", true),
+        ("mean([cos(j*x)/j^2 for j=[1...25]])", true),
+        ("prod([1+x/j^2 for j=[1...12]])", true),
+        ("total(sin(x*[1...30])/[1...30])", true),
+        ("total([x^j/(j+1) for j=[0...6]])", false),
+        ("total([sqrt(j)*x for j=[0...9]])", true),
+        ("total([ln(j)*x for j=[1...9]])", true),
+        ("total([x/(j^2+1) for j=[-3...3]])", true),
+        ("total([1/(2j-1) for j=[1...30]])", true),
+        ("total([x*j^-2 for j=[1...5]])", true),
+        // Some element is undefined: the interpreter skips it, so these must not lower.
+        ("total([x/(j-3) for j=[1...5]])", false),
+        ("total([1/(j-3) for j=[4...9]])", true),
+        ("total([x/j for j=[-3...3]])", false),
+        ("total([x*sqrt(j-2) for j=[1...5]])", false),
+        ("total([x*ln(j) for j=[0...5]])", false),
+        ("total([x*j^-2 for j=[0...5]])", false),
+        // Not a scalar in the bound name, or a bound that is not a whole-number range.
+        ("total([j*[1...3] for j=[1...3]])", false),
+        ("total([sort([j,x]) for j=[1...3]])", false),
+        ("total([j*x for j=[1...x]])", false),
+        ("total([j*x for j=[1...4], m=[1...2]])", false),
+    ];
+    let mut context = context(false);
+    let inputs: Vec<f64> = (-20..=20).map(|i| i as f64 * 0.31).chain([0.0, 1.0, 3.0]).collect();
+    for degrees in [false, true] {
+        context.angle_mode = if degrees { AngleMode::Degrees } else { AngleMode::Radians };
+        for (source, covered) in cases {
+            let program = FastProgram::compile(&compile(source).unwrap(), &["x"], &[], &context);
+            if !covered {
+                assert!(program.is_none(), "{source} must stay on the interpreter");
+                continue;
+            }
+            let program = program.unwrap_or_else(|| panic!("{source} should lower"));
+            for &x in &inputs {
+                context.variables.insert("x".into(), Value::Number(x));
+                let slow = match evaluate(source, &context) {
+                    Ok(Value::Number(n)) => Some(n),
+                    _ => None,
+                };
+                assert_eq!(
+                    program.eval(&[x]).map(f64::to_bits),
+                    slow.map(f64::to_bits),
+                    "{source} at x={x} (degrees: {degrees})"
+                );
+            }
+        }
+    }
+}
+
+/// `cargo test -p locus-core --release --lib -- --ignored --nocapture series_speed`
+/// prints the time of 800 samples of a 2000-term sum on the interpreter and on the series loop.
+#[test]
+#[ignore]
+fn series_speed() {
+    let source = "total([sin(j*x)/j for j=[1...2000]])";
+    let context = context(false);
+    let program = FastProgram::compile(&compile(source).unwrap(), &["x"], &[], &context)
+        .expect("the sum lowers");
+    let xs: Vec<f64> = (0..800).map(|i| -10.0 + 20.0 * i as f64 / 799.0).collect();
+    let start = std::time::Instant::now();
+    let fast: Vec<_> = xs.iter().map(|&x| program.eval(&[x])).collect();
+    let fast_ms = start.elapsed().as_secs_f64() * 1e3;
+    let mut context = context;
+    let start = std::time::Instant::now();
+    let mut agree = 0;
+    for (&x, f) in xs.iter().zip(&fast) {
+        context.variables.insert("x".into(), Value::Number(x));
+        let slow = match evaluate(source, &context) {
+            Ok(Value::Number(n)) => Some(n),
+            _ => None,
+        };
+        agree += usize::from(slow.map(f64::to_bits) == f.map(f64::to_bits));
+    }
+    eprintln!(
+        "series: {fast_ms:.1} ms, interpreter: {:.0} ms for 800 samples; {agree}/800 bit-identical",
+        start.elapsed().as_secs_f64() * 1e3
+    );
+    assert_eq!(agree, 800);
+}

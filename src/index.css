@@ -70,6 +70,9 @@
     grid-template-areas: "toolbar toolbar" "expressions plot" "keypad keypad";
   }
 }
+/* Presentation mode: the graph alone. The rest stays mounted (hidden), so nothing in it is lost. */
+.locus-layout[data-present] { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) !important; grid-template-areas: "plot" !important; }
+.locus-layout[data-present] > :not([data-plot]) { display: none !important; }
 .graph-toolbar { grid-area: toolbar; }
 .expression-sidebar { grid-area: expressions; }
 [data-plot] { grid-area: plot; }

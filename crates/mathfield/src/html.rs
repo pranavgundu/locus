@@ -144,6 +144,8 @@ fn height_class(row: &Row) -> u8 {
 struct Renderer<'a> {
     cursor: Option<&'a Cursor>,
     selection: Option<Selection>,
+    /// The structure a typed word just became mid-word, which Backspace would undo.
+    converted: Option<(&'a [Step], usize)>,
     /// How many script rows enclose the row being drawn; TeX sets no operator spacing there.
     script: std::cell::Cell<u32>,
     /// Room to leave at the start of the next row drawn: a superscript's offset from an
@@ -373,7 +375,14 @@ impl Renderer<'_> {
     /// One node, as a single element (scripts are handled by [`Renderer::unit`]).
     fn node(&self, row: &Row, index: usize, path: &mut Vec<Step>, out: &mut String) {
         let node = &row[index];
-        let mark = if self.selected(path, index) { " mf-sel" } else { "" };
+        let mark = if self.selected(path, index) {
+            " mf-sel"
+        } else if self.converted.is_some_and(|(p, i)| p == &path[..] && i == index) {
+            // A word that just became this structure and that Backspace would turn back.
+            " mf-conv"
+        } else {
+            ""
+        };
         match node {
             Node::Char(c) => {
                 let c = display_char(*c);
@@ -502,6 +511,7 @@ pub fn render(editor: &Editor, show_caret: bool) -> String {
     let renderer = Renderer {
         cursor: show_caret.then_some(&editor.cursor),
         selection: editor.selection(),
+        converted: if show_caret { editor.just_converted() } else { None },
         script: std::cell::Cell::new(0),
         lead: std::cell::Cell::new(0.0),
     };

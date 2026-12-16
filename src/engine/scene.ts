@@ -112,6 +112,11 @@ export function cpuOnlyGraphIds(styles: Map<string, { lineStyle?: string; colorF
   return [...styles].filter(([, style]) => style.lineStyle !== "solid" || !!style.colorField).map(([id]) => id);
 }
 
+/** Graphs whose boundary lines are hidden: their fill needs no stroke, so the engine may take a strict relation or a jump field to the GPU. */
+export function hiddenLineGraphIds(styles: Map<string, { hideLines?: boolean }>) {
+  return [...styles].filter(([, style]) => !!style.hideLines).map(([id]) => id);
+}
+
 export type KeyPointQuery = { kind: "root" | "minimum" | "maximum" | "leftmost" | "rightmost" | "y_intercept" | "intersection" | "trace"; graph: string; other?: string; x: number; y?: number; window: number; window_y?: number };
 
 /** Restore the document plan used to confirm sampled key-point candidates.
@@ -276,7 +281,7 @@ async function run() {
       implicit_surface_resolution: preview ? Math.max(8, Math.round(full.implicit_surface_resolution * Math.cbrt(PREVIEW_DENSITY)))
         : settledPass ? full.implicit_surface_resolution : Math.max(8, Math.round(full.implicit_surface_resolution * lod.volume)),
       // The shader flag follows availability; graphs whose own style needs CPU geometry opt out individually.
-      prefer_implicit_shader: shadersAvailable, cpu_implicit_ids: cpuOnlyGraphIds(doc.styles),
+      prefer_implicit_shader: shadersAvailable, cpu_implicit_ids: cpuOnlyGraphIds(doc.styles), hidden_line_ids: hiddenLineGraphIds(doc.styles),
       // Log axes: the view and the geometry are in log₁₀ along them (graph/axes.ts).
       log_x: mode === "2d" && !!settings.xLog, log_y: mode === "2d" && !!settings.yLog };
     if (preview) {
@@ -293,7 +298,7 @@ async function run() {
       };
       finalPass = setTimeout(settle, parameterStillMs);
     }
-    const key = documentKey + "\n" + JSON.stringify([bounds, mode, density.samples, density.prefer_implicit_shader, density.cpu_implicit_ids, density.log_x, density.log_y,
+    const key = documentKey + "\n" + JSON.stringify([bounds, mode, density.samples, density.prefer_implicit_shader, density.cpu_implicit_ids, density.hidden_line_ids, density.log_x, density.log_y,
       [density.implicit_surface_resolution, Math.round(lod.grid * 1000)],
       typeof window === "undefined" ? [1600, 1000, 1] : [window.innerWidth, window.innerHeight, window.devicePixelRatio || 1]]);
     // One interim frame from world-aligned tiles: only missing tiles are sampled, then the whole is composed.

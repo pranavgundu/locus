@@ -67,7 +67,8 @@ export const shareBase = () => (isTauri() ? SHARE_SITE : `${location.origin}${lo
 /** Read the graph in a location hash. Null if the hash is not a share link; an error message if it
  *  is one that cannot be read. */
 export async function readShareFragment(hash: string): Promise<{ graph: unknown } | { error: string } | null> {
-  const match = new RegExp(`^#?${PARAM}=([01])\\.([A-Za-z0-9_-]+)$`).exec(hash);
+  // Flags may follow the graph (`#g=...&play=1`, see src/lib/present.ts); they are not part of it.
+  const match = new RegExp(`^#?${PARAM}=([01])\\.([A-Za-z0-9_-]+)(?:&[\\w-]+(?:=[\\w.-]*)?)*$`).exec(hash);
   if (!match) return hash.replace(/^#/, "").startsWith(`${PARAM}=`) ? { error: "That link is not a Locus graph." } : null;
   const bad = { error: "That link is damaged or not a Locus graph." };
   try {

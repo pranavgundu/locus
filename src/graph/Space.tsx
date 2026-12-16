@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { cubeHalf, useScene } from "../engine/scene";
 import { useGraph } from "../state/store";
-import { DEFAULT_CAMERA, DEFAULT_PERSPECTIVE, fieldRowId, PROJECTOR_SCALE, type Camera3D, type GraphSettings } from "../state/model";
+import { DEFAULT_CAMERA, DEFAULT_PERSPECTIVE, MAX_SPIN, fieldRowId, PROJECTOR_SCALE, type Camera3D, type GraphSettings } from "../state/model";
 import { onThemeChange, rgb, themeVar } from "./colors";
 import { fieldOfView, pixelRatio, project, Renderer3D, type Curve3, type Points3, type Surface } from "./renderers/3d";
 import { gridStep, gridValues, parseTickStep, tickLabel } from "./ticks";
@@ -260,19 +260,33 @@ export function Plot3D() {
   /** The latest drag movement, for the spin a fast release leaves behind (radians per ms). */
   const motion = useRef<{ t: number; az: number; velocity: number } | null>(null);
   const spinFrame = useRef(0), animation = useRef(0);
-  const stopSpin = () => { cancelAnimationFrame(spinFrame.current); spinFrame.current = 0; cancelAnimationFrame(animation.current); animation.current = 0; };
-  /** Keep turning at `velocity` until something stops it, as a released drag does in Desmos 3D. */
-  const spin = (velocity: number) => {
-    stopSpin();
+  const stopFrames = () => { cancelAnimationFrame(spinFrame.current); spinFrame.current = 0; cancelAnimationFrame(animation.current); animation.current = 0; };
+  /** Stops any turn, and forgets the saved spin so the graph reopens still. */
+  const stopSpin = () => {
+    stopFrames();
+    const s = useGraph.getState();
+    if (s.camera.spin !== undefined) { const { spin: _, ...camera } = s.camera; s.setCamera(camera); }
+  };
+  /** Turn at the camera's saved spin until it is cleared or rotation is switched off; the loop
+   *  reads the store each frame, so loading a graph or stopping the spin ends it. */
+  const runSpin = () => {
+    if (spinFrame.current) return;
     let last = performance.now();
     const step = (now: number) => {
-      const s = useGraph.getState();
-      if (!turnable(s.settings)) return stopSpin();
-      s.setCamera({ ...s.camera, azimuth: s.camera.azimuth + velocity * (now - last) });
+      const s = useGraph.getState(), v = s.camera.spin;
+      if (!v || !turnable(s.settings)) { spinFrame.current = 0; return; }
+      s.setCamera({ ...s.camera, azimuth: s.camera.azimuth + Math.max(-MAX_SPIN, Math.min(MAX_SPIN, v)) * (now - last) });
       last = now;
       spinFrame.current = requestAnimationFrame(step);
     };
     spinFrame.current = requestAnimationFrame(step);
+  };
+  /** Keep turning at `velocity` until something stops it, as a released drag does in Desmos 3D. */
+  const spin = (velocity: number) => {
+    stopFrames();
+    const s = useGraph.getState();
+    s.setCamera({ ...s.camera, spin: velocity });
+    runSpin();
   };
   /** Turn smoothly to an orientation, along the shorter way round. */
   const orient = (target: Pick<Camera3D, "azimuth" | "elevation">) => {
@@ -286,7 +300,13 @@ export function Plot3D() {
     };
     animation.current = requestAnimationFrame(step);
   };
-  useEffect(() => stopSpin, []);
+  useEffect(() => {
+    // A graph saved or loaded with a spin keeps turning.
+    const start = () => { const s = useGraph.getState(); if (s.camera.spin && turnable(s.settings)) runSpin(); };
+    start();
+    const off = useGraph.subscribe((s, previous) => { if (s.camera.spin && !previous.camera.spin) start(); });
+    return () => { off(); stopFrames(); };
+  }, []);
   const onDown = (e: React.PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     // A click anywhere stops a spin.

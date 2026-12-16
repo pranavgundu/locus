@@ -7,6 +7,9 @@ import { restore, startAutosave } from "./io/autosave";
 import { openSharedHash } from "./io/share";
 import { postNotice } from "./lib/notice";
 import { EMBED } from "./lib/embed";
+import { parseLaunch } from "./lib/present";
+import { applyLaunch } from "./state/launch";
+import { registerOffline } from "./lib/offline";
 import { applyTheme } from "./state/theme";
 import { startVersionHistory } from "./io/versions";
 import { startOpenedGraphs } from "./io/opened";
@@ -30,18 +33,23 @@ if (new URLSearchParams(location.search).has("perf")) Object.assign(window, { __
 
 initTheme();
 // An embed shows the graph in its address and keeps nothing: no restored graph, autosave or history.
+let opened: Promise<unknown>;
 if (EMBED) {
   if (EMBED.theme) applyTheme(EMBED.theme);
-  openExampleFromAddress(); // the guide embeds its examples as `?embed&example=<id>`
+  opened = openExampleFromAddress(); // the guide embeds its examples as `?embed&example=<id>`
 } else {
   restore();
   startAutosave();
   startVersionHistory();
   startOpenedGraphs();
-  openExampleFromAddress();
+  opened = openExampleFromAddress();
 }
-openSharedFromAddress();
-window.addEventListener("hashchange", () => { void openSharedFromAddress(); });
+// `?play=1` and `?present=1` (or `&play=1` after a share link's graph) apply once the graph is open. The app only.
+const launched = location.hash; // opening a link removes its fragment from the address
+const launch = (search: string, hash: string) => { if (!EMBED) applyLaunch(parseLaunch(search, hash)); };
+void Promise.allSettled([opened, openSharedFromAddress()]).then(() => launch(location.search, launched));
+window.addEventListener("hashchange", () => { const hash = location.hash; void openSharedFromAddress().then(() => launch("", hash)); });
+registerOffline(!!EMBED);
 
 /** `#g=...` (a link from Share) opens that graph over the current one; version history keeps what
  *  it replaced. The fragment is then removed from the address, so reloading keeps whatever the
@@ -58,15 +66,15 @@ async function openSharedFromAddress() {
 /** `?example=<id>` (the guide's gallery links) opens that example over the restored graph as one
  *  undo step, so Undo brings the previous graph back. The parameter is then removed from the
  *  address, so reloading keeps whatever the graph has become instead of reopening the example. */
-function openExampleFromAddress() {
+function openExampleFromAddress(): Promise<unknown> {
   const params = new URLSearchParams(location.search);
   const id = params.get("example");
-  if (id === null) return;
+  if (id === null) return Promise.resolve();
   params.delete("example");
   const rest = params.toString();
   history.replaceState(history.state, "", `${location.pathname}${rest ? `?${rest}` : ""}${location.hash}`);
   // The example catalogue loads only when an address asks for one.
-  void import("./guide/examples").then(({ exampleById, exampleDocument }) => {
+  return import("./guide/examples").then(({ exampleById, exampleDocument }) => {
     const example = exampleById(id);
     if (example) useGraph.getState().load(exampleDocument(example));
   });

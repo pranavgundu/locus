@@ -14,6 +14,7 @@ import { ariaKeys, keysFor, registerCommand, runCommand, withKeys } from "../lib
 import { SettingsPopover } from "./Settings";
 import { ClearDialog } from "./dialogs/Clear";
 import { ImportDialog } from "./dialogs/Import";
+import { togglePresenting } from "../state/present";
 
 export function Toolbar() {
   const mobile = useMobileLayout();
@@ -85,6 +86,7 @@ export function Toolbar() {
       <SettingsPopover>
         <IconButton label="Graph settings"><Icon name="settings" /></IconButton>
       </SettingsPopover>
+      {!mobile && <Tip label={withKeys("Present", "present")}><IconButton label="Present" onClick={togglePresenting} aria-keyshortcuts={ariaKeys("present")}><Icon name="present" /></IconButton></Tip>}
       <Menu>
         <Tip label="File"><MenuTrigger asChild><IconButton label="File"><Icon name="folder" /></IconButton></MenuTrigger></Tip>
         <MenuContent align="end">
@@ -94,7 +96,7 @@ export function Toolbar() {
           <MenuItem onSelect={() => runCommand("history")}>Version history…</MenuItem>
           <MenuSeparator />
           <MenuItem onSelect={() => setClearing(true)} hint={keysFor("clear")} aria-keyshortcuts={ariaKeys("clear")}>New graph…</MenuItem>
-          {mobile && <><MenuSeparator /><MenuItem onSelect={openGuideWindow}>Guide</MenuItem></>}
+          {mobile && <><MenuSeparator /><MenuItem onSelect={togglePresenting}>Present</MenuItem><MenuItem onSelect={openGuideWindow}>Guide</MenuItem></>}
         </MenuContent>
       </Menu>
       <Menu>

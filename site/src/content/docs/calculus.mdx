@@ -25,6 +25,8 @@ Beyond these, a handful of functions find numbers by searching. Each names its v
 
 If you define a function with one of these names yourself, yours is the one that runs.
 
+For `iterate`, `odesolve` and `odepath` the first argument is the name of a function you have defined, not an expression: write `F(x,y)=x-y` on its own row, then `odesolve(F,0,1,2)`. `iterate` wants a function of one argument and the ODE forms a function of two. `odepath` draws as a list of points; tick **Join points with lines** in the style menu to see a curve.
+
 The keypad's functions panel also has **∫ f dx**, which places the cursor right after an empty integral sign, and `antiderivative(f,x)`.
 
 <Examples section="calculus" />

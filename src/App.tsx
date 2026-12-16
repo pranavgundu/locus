@@ -21,6 +21,9 @@ import { Embed } from "./components/Embed";
 import { EMBED } from "./lib/embed";
 import { Boundary, crashScreen } from "./components/Boundary";
 import { RestoreOffer } from "./components/Restore";
+import { UpdateOffer } from "./components/Update";
+import { setPresenting, usePresenting } from "./state/present";
+import { keysFor } from "./lib/shortcuts";
 
 const LIST_KEY = "locus:list-width";
 const readWidth = () => {
@@ -44,6 +47,7 @@ function Calculator() {
   const [listWidth, setListWidth] = useState(readWidth);
   const [tray, setTray] = useState<TraySize>("split");
   const mobile = useMobileLayout();
+  const presenting = usePresenting();
   const traySize = mobile && keypad && tray === "collapsed" ? "split" : tray;
 
   // iOS and some embedded browsers resize only the visual viewport for text input.
@@ -103,7 +107,10 @@ function Calculator() {
   return (
     <TooltipProvider>
       <RestoreOffer />
-      <div className="locus-layout grid h-full" data-mobile={mobile || undefined} data-keypad={keypad} data-tray={traySize}
+      <UpdateOffer />
+      {presenting && <button data-present-exit onClick={() => setPresenting(false)} title={`Esc or ${keysFor("present")}`}
+        className="fixed right-3 top-3 z-40 rounded border border-rule bg-chrome px-2.5 py-1 text-[13px] text-muted opacity-30 shadow hover:opacity-100 focus-visible:opacity-100">Exit presentation</button>}
+      <div className="locus-layout grid h-full" data-mobile={mobile || undefined} data-present={presenting || undefined} data-keypad={keypad} data-tray={traySize}
         style={{ "--list-width": `${listWidth}px` } as React.CSSProperties}
         onFocusCapture={(event) => {
           const target = event.target;

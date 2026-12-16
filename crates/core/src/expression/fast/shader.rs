@@ -1,6 +1,6 @@
 //! Lower the existing resolved/inlined expression tree into the reusable shader DAG.
 use super::*;
-use locus_shader::{Builder, Id, Op, Program};
+use locus_shader::{Action, Arm, Builder, Id, Op, Program};
 
 impl FastProgram {
     /// Compile a real scalar expression into GLSL ES 3.00. Inputs map to p.x/y/z.
@@ -455,7 +455,42 @@ fn lower(n: &Node, b: &mut Builder, slots: &mut [Option<Id>]) -> Result<Id, Stri
         Node::Dist(..) => Err("distribution functions require the CPU evaluator".into()),
         Node::Integral { .. } => Err("adaptive integrals require the CPU evaluator".into()),
         Node::Series { .. } => Err("sums and products require the CPU evaluator".into()),
-        Node::Iterate { .. } | Node::Next(_) => Err("iterated functions require the CPU evaluator".into()),
+        Node::Iterate { slots: params, init, body, limit } => {
+            let Node::Piece(branches) = &**body else {
+                return Err("an iterated function needs a piecewise body".into());
+            };
+            let init = init.iter().map(|n| lower(n, b, slots)).collect::<Result<Vec<_>, _>>()?;
+            let state = b.begin_loop(&init, *limit).map_err(|e| e.to_string())?;
+            let saved: Vec<_> = params.iter().map(|p| slots[*p]).collect();
+            for (p, s) in params.iter().zip(&state) {
+                slots[*p] = Some(*s);
+            }
+            let arms = (|| {
+                let mut arms = Vec::with_capacity(branches.len());
+                for (condition, value) in branches {
+                    let condition = condition.as_ref().map(|c| lower(c, b, slots)).transpose()?;
+                    let action = match value {
+                        Node::Next(args) => Action::Next(
+                            args.iter().map(|a| lower(a, b, slots)).collect::<Result<Vec<_>, _>>()?,
+                        ),
+                        // A call inlined at the tail binds its arguments strictly (one undefined
+                        // makes the whole value undefined); a nested piecewise has branches of
+                        // its own. Neither is reproduced here.
+                        Node::Let(..) | Node::Piece(_) => {
+                            return Err("a loop branch that is itself a call or a piecewise stays on the CPU".to_string());
+                        }
+                        other => Action::Result(lower(other, b, slots)?),
+                    };
+                    arms.push(Arm { condition, action });
+                }
+                Ok(arms)
+            })();
+            for (p, saved) in params.iter().zip(saved) {
+                slots[*p] = saved;
+            }
+            b.end_loop(arms?).map_err(|e| e.to_string())
+        }
+        Node::Next(_) => Err("a loop step outside its loop".into()),
     }
 }
 fn comparison(c: Cmp) -> Op {
