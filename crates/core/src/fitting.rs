@@ -48,6 +48,9 @@ pub struct RegressionSourceResult {
     /// The single list the model reads (`x_1` in `y_1 ~ m x_1 + b`), if any.
     #[serde(default)]
     pub input_variable: Option<String>,
+    /// Standard errors, p-values and intervals for the fitted parameters, when they can be found.
+    #[serde(default)]
+    pub diagnostics: Option<crate::diagnostics::RegressionDiagnostics>,
     pub context: Context,
 }
 enum Observed {
@@ -662,6 +665,26 @@ pub fn fit(request: &RegressionSourceRequest) -> Result<RegressionSourceResult, 
     } else {
         export_latex(original_model, &names, &parameters, &columns)
     };
+    let diagnostics = {
+        let values: Vec<f64> = parameters.iter().map(|p| p.value).collect();
+        let sse_objective: f64 = objective_y
+            .iter()
+            .zip(&fitted.predictions)
+            .map(|(a, b)| (a - b).powi(2))
+            .sum();
+        crate::diagnostics::numeric_jacobian(&values, |v| {
+            crate::nonlinear::predict_expression(&rewritten, &x, &placeholders, v, &base).ok()
+        })
+        .and_then(|jacobian| {
+            crate::diagnostics::parameter_statistics(
+                &names,
+                &values,
+                &jacobian,
+                sse_objective,
+                fitted.r_squared,
+            )
+        })
+    };
     Ok(RegressionSourceResult {
         parameters,
         predictions,
@@ -680,6 +703,7 @@ pub fn fit(request: &RegressionSourceRequest) -> Result<RegressionSourceResult, 
             [(name, _)] if vector_len.is_none() => Some(name.clone()),
             _ => None,
         },
+        diagnostics,
         context,
     })
 }

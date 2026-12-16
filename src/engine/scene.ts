@@ -244,7 +244,7 @@ async function run() {
   try { do {
     dirty = false;
     const { rows, settings, view, mode, camera, graphSize } = useGraph.getState();
-    const doc = buildDocument(rows, { threeD: mode === "3d" });
+    const doc = buildDocument(rows, { threeD: mode === "3d", decimalComma: settings.decimalComma });
     const paper = usesGraphSize(doc.expressions) ? graphSizeVariables(graphSize) : undefined;
     const h = cubeHalf(camera.zoom);
     const settledPass = mode !== "3d" || cameraSettled;
@@ -471,7 +471,7 @@ export function startSceneSync() {
   requestScene();
   const unsubscribe = useGraph.subscribe((s) => {
     const docChanged = s.rows !== last.rows || s.settings.angleMode !== last.settings.angleMode || s.settings.complex !== last.settings.complex || s.mode !== last.mode
-      || !s.settings.xLog !== !last.settings.xLog || !s.settings.yLog !== !last.settings.yLog
+      || !s.settings.decimalComma !== !last.settings.decimalComma || !s.settings.xLog !== !last.settings.xLog || !s.settings.yLog !== !last.settings.yLog
       || (s.graphSize !== last.graphSize && usesGraphSize(buildDocument(s.rows).expressions));
     const parameterChanged = s.rows !== last.rows && s.settings === last.settings && s.mode === last.mode
       && numericValuesChanged(last.rows, s.rows);

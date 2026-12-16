@@ -4,6 +4,7 @@ import { useGraph } from "../../state/store";
 import { newTable } from "../../lib/table";
 import { expression, newId, newImage, nextInk, type Row } from "../../state/model";
 import { imageSource } from "../../io/schema";
+import { importDataFile } from "../../io/tabular";
 import { registerCommand, withKeys } from "../../lib/shortcuts";
 
 export function AddRow() {
@@ -18,6 +19,7 @@ export function AddRow() {
   const rows = () => useGraph.getState().rows;
   const picker = useRef<HTMLInputElement>(null);
   useEffect(() => registerCommand("add-image", () => picker.current?.click()), []);
+  const dataPicker = useRef<HTMLInputElement>(null);
   const [imageError, setImageError] = useState<string | null>(null);
   const pickImage = async (file: File | undefined) => {
     if (!file) return;
@@ -34,6 +36,8 @@ export function AddRow() {
       <div className="expression-add flex items-center border-b border-rule-2">
         <input ref={picker} type="file" accept="image/*" hidden aria-hidden
           onChange={(e) => { void pickImage(e.target.files?.[0]); e.target.value = ""; }} />
+        <input ref={dataPicker} type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" hidden aria-hidden data-testid="data-file"
+          onChange={(e) => { const f = e.target.files?.[0]; if (f) void importDataFile(f); e.target.value = ""; }} />
         <button className="expression-add-primary flex-1 py-3 pl-[52px] text-left text-[15px] italic text-muted hover:text-text"
           title={withKeys("Add expression", "add-expression")}
           onClick={() => add(expression("", nextInk(rows())))}><Icon name="plus" className="expression-add-icon hidden" />Add expression</button>
@@ -44,6 +48,7 @@ export function AddRow() {
             <MenuItem onSelect={() => pick({ id: newId(), kind: "note", text: "" })}>Note</MenuItem>
             <MenuItem onSelect={() => pick({ id: newId(), kind: "folder", title: "Folder", collapsed: false, hidden: false })}>Folder</MenuItem>
             <MenuItem onSelect={() => pick(newTable(rows()))}>Table</MenuItem>
+            <MenuItem onSelect={() => dataPicker.current?.click()}>Import CSV or TSV</MenuItem>
             <MenuItem onSelect={() => picker.current?.click()}>Image</MenuItem>
             <MenuItem disabled={hasTicker}
               onSelect={() => { if (useGraph.getState().settings.ticker === null) useGraph.getState().setSettings({ ticker: "" }); }}>Ticker</MenuItem>

@@ -116,6 +116,9 @@ pub struct RegressionSummary {
     /// The single list the model reads, used to plot residuals against it.
     #[serde(default)]
     pub input_variable: Option<String>,
+    /// Standard errors, p-values, intervals and adjusted R² for the parameters.
+    #[serde(default)]
+    pub diagnostics: Option<crate::diagnostics::RegressionDiagnostics>,
 }
 
 pub(crate) fn is_regression(source: &str) -> bool {
@@ -883,6 +886,7 @@ impl Document {
                             correlation_r: fit.correlation_r,
                             export_source: fit.export_source,
                             input_variable: fit.input_variable,
+                            diagnostics: fit.diagnostics,
                         }),
                     ));
                 }

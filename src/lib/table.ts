@@ -1,4 +1,6 @@
-import { expression, newId, nextInk, type ExpressionRow, type Row, type TableRow } from "../state/model";
+import { isIdentifier } from "../engine/document";
+import type { Imported } from "./csv";
+import { expression, newId, nextInk, type ExpressionRow, type NoteRow, type Row, type TableRow } from "../state/model";
 
 /** Skip names already used anywhere in the document, including table headers. */
 export function nextTableColumn(columns: TableRow["columns"], rows: Row[]) {
@@ -26,6 +28,31 @@ export function newTable(rows: Row[]): TableRow {
       { id: newId("c"), latex: `y_${k}`, values: ["", ""], color: nextInk(rows), hidden: false },
     ],
   };
+}
+
+/** A table row holding imported columns, with a note listing the file's headers when they could not
+ *  be used as column names (table headers are names like `x_1`, not free text). A single column gets
+ *  a hidden row-number column in front so the table still has an x. */
+export function tableFromImport(imported: Imported, rows: Row[], file: string): { table: TableRow; note?: NoteRow } {
+  const table = newTable(rows);
+  const columns = imported.columns.length === 1
+    ? [Array.from({ length: imported.columns[0].length }, (_, i) => String(i + 1)), ...imported.columns]
+    : imported.columns;
+  const names = imported.columns.length === 1 ? [null, imported.names?.[0] ?? null] : imported.names ?? [];
+  // Reuse the file's own headers when every one is a valid, unused subscripted name (`x_1`; bare `x` or `y` would shadow the graph's variables).
+  const taken = new Set(rows.flatMap(r => r.kind === "table" ? r.columns.map(c => c.latex.replace(/[{}]/g, ""))
+    : r.kind === "expression" ? r.latex.replace(/[{}]/g, "").match(/[A-Za-z]_\w+|\b[A-Za-z]\b/g) ?? [] : []));
+  const own = names.length === columns.length && names.every(n => n !== null && n.includes("_") && isIdentifier(n) && !taken.has(n.replace(/[{}]/g, "")))
+    && new Set(names).size === names.length;
+  const out: TableRow["columns"] = [];
+  columns.forEach((values, i) => {
+    const base = i === 0 ? table.columns[0] : i === 1 ? table.columns[1] : nextTableColumn(out, rows);
+    out.push({ ...base, latex: own ? names[i]! : base.latex, values });
+  });
+  table.columns = out;
+  if (own || !imported.names) return { table };
+  const list = out.map((c, i) => names[i] ? `${c.latex} = ${names[i]}` : null).filter(Boolean).join("; ");
+  return { table, note: { id: newId(), kind: "note", text: `${file}: ${list}` } };
 }
 
 /** The `table` macro: a row holding only the typed word, so `stable` and `2table` stay ordinary text. */

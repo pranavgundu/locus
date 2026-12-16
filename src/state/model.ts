@@ -241,6 +241,8 @@ export type GraphSettings = {
    *  `graph/axes.ts`. Optional so older saves load unchanged. */
   xLog?: boolean;
   yLog?: boolean;
+  /** Read a lone `3,14` as 3.14 and write results with a decimal comma (lists and points then use `;`). */
+  decimalComma?: boolean;
   /** Draw each axis with its numbers. */
   xAxis: boolean;
   yAxis: boolean;

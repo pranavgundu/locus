@@ -23,6 +23,34 @@ function RegressionFit({ fit }: { fit: ReturnType<typeof formatRegression> }) {
   );
 }
 
+/** `<0.0001` rather than a long run of zeros. */
+export const pValue = (p: number) => (p < 0.0001 ? "<0.0001" : p.toPrecision(2));
+
+function Diagnostics({ fit }: { fit: Regression }) {
+  const settings = useGraph((s) => s.settings);
+  const d = fit.diagnostics;
+  if (!d) return null;
+  const plain = { ...settings, fractions: false };
+  return (
+    <details className="text-[13px]" data-testid="regression-diagnostics">
+      <summary className="cursor-pointer select-none">Diagnostics</summary>
+      <div>Adjusted R² = {num(d.adjusted_r_squared, plain)}, residual standard error = {num(d.residual_se, plain)} on {d.dof} degrees of freedom</div>
+      <table className="mt-0.5 border-collapse">
+        <thead><tr className="text-left"><th className="pr-3 font-normal">Parameter</th><th className="pr-3 font-normal">Std. error</th><th className="pr-3 font-normal">p</th><th className="font-normal">{Math.round(d.level * 100)}% interval</th></tr></thead>
+        <tbody>{d.parameters.map((p) => (
+          <tr key={p.name}>
+            <td className="pr-3"><Var name={p.name} /></td>
+            <td className="pr-3">{num(p.std_error, plain)}</td>
+            <td className="pr-3">{pValue(p.p_value)}</td>
+            <td>[{num(p.ci_lower, plain)}, {num(p.ci_upper, plain)}]</td>
+          </tr>))}
+        </tbody>
+      </table>
+      <div className="italic">p tests each parameter against 0. Intervals use the t distribution{fit.is_linear ? "" : " and a linear approximation at the fit"}.</div>
+    </details>
+  );
+}
+
 /** Results and controls under a `~` row: model, statistics, residuals, log mode and exports. */
 export function RegressionPanel({ row, fit }: { row: ExpressionRow; fit?: Regression }) {
   const settings = useGraph((s) => s.settings);
@@ -75,6 +103,7 @@ export function RegressionPanel({ row, fit }: { row: ExpressionRow; fit?: Regres
       {fit && <>
         <RegressionFit fit={formatRegression(fit, settings)} />
         <div className="text-[13px]">RMSE = {num(fit.rmse, plain)}, {fit.sample_count} observations{fit.is_linear ? ", exact solution" : ""}</div>
+        <Diagnostics fit={fit} />
         {!fit.converged && <div className="text-[13px] italic text-accent">Fit did not converge. Try a different model, or restrict the parameters, e.g. {"{1<b<5}"}.</div>}
       </>}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px]">

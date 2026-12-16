@@ -67,7 +67,13 @@ function namedDistribution(latex: string): string | null {
 /** Folder visibility hides members, at any depth, without removing their definitions. */
 const hiddenFolders = hiddenFolderIds;
 
-function tableExpressions(t: TableRow, hidden: boolean, out: BuiltDocument) {
+/** With the decimal-comma setting on, a whole number written with a comma (`3,14`, `-0,5`), alone or
+ *  after `name=`, reads as a decimal. A comma anywhere else (inside brackets, parentheses, or with
+ *  other terms) stays a separator, because `(3,14)` and `[3,14]` cannot be told from a number. */
+export const readDecimalComma = (latex: string) =>
+  latex.replace(/^(\s*(?:[A-Za-z](?:_\{?[A-Za-z0-9]+\}?)?\s*=\s*)?[-−]?\d+),(\d+\s*)$/, "$1.$2");
+
+function tableExpressions(t: TableRow, hidden: boolean, out: BuiltDocument, decimalComma?: boolean) {
   const [first, ...rest] = t.columns;
   // Trim only shared trailing blanks. Interior/missing cells must stay undefined,
   // otherwise x/y pairs and regression observations silently shift rows.
@@ -75,7 +81,7 @@ function tableExpressions(t: TableRow, hidden: boolean, out: BuiltDocument) {
   t.columns.forEach((col, i) => {
     if (!isIdentifier(col.latex)) return;
     const values = Array.from({ length }, (_, j) => {
-      const cell = col.values[j]?.trim();
+      const cell = decimalComma ? readDecimalComma(col.values[j]?.trim() ?? "") : col.values[j]?.trim();
       return cell && isSingleValue(cell) ? `\\left(${cell}\\right)` : "\\frac{0}{0}";
     });
     out.expressions.push({ id: `${t.id}#c${i}`, source: `${col.latex}=\\left[${values.join(",")}\\right]` });
@@ -239,7 +245,7 @@ function splitRestrictions(latex: string): [string, string] {
 }
 
 /** `threeD`: the graph is drawn in 3D, where rows marked `extend3d` become surfaces. */
-export function buildDocument(rows: Row[], options: { threeD?: boolean } = {}): BuiltDocument {
+export function buildDocument(rows: Row[], options: { threeD?: boolean; decimalComma?: boolean } = {}): BuiltDocument {
   const out: BuiltDocument = { expressions: [], regressions: {}, styles: new Map(), shades: [], colors: {}, labels: {} };
   const folders = hiddenFolders(rows);
   const defined = new Set(rows.flatMap((r) => {
@@ -249,10 +255,11 @@ export function buildDocument(rows: Row[], options: { threeD?: boolean } = {}): 
   const pdfOf = new Map<string, string>();
   for (const row of rows) {
     const folderHidden = !!row.folder && folders.has(row.folder);
-    if (row.kind === "table") tableExpressions(row, folderHidden, out);
+    if (row.kind === "table") tableExpressions(row, folderHidden, out, options.decimalComma);
     if (row.kind === "image") imageExpressions(row, out);
     if (row.kind !== "expression") continue;
-    const latex = options.threeD && row.extend3d ? extendTo3d(rowSource(row)) : rowSource(row);
+    const typed = options.decimalComma ? readDecimalComma(rowSource(row)) : rowSource(row);
+    const latex = options.threeD && row.extend3d ? extendTo3d(typed) : typed;
     // Actions run on click (see actions.ts); evaluating them as rows is an error.
     if (!latex || /\\to(?![a-zA-Z])|->|→/.test(latex)) continue;
     const style: GraphStyle = {

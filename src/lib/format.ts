@@ -77,9 +77,14 @@ function fraction(n: number): string | null {
   return null;
 }
 
-type FormatSettings = Pick<GraphSettings, "decimals" | "fractions" | "sciAbove">;
+type FormatSettings = Pick<GraphSettings, "decimals" | "fractions" | "sciAbove"> & Partial<Pick<GraphSettings, "decimalComma">>;
 
 export function num(n: number, s: FormatSettings): string {
+  const text = plainNum(n, s);
+  return s.decimalComma ? text.replace(".", ",") : text;
+}
+
+function plainNum(n: number, s: FormatSettings): string {
   if (Number.isNaN(n)) return "undefined";
   if (!Number.isFinite(n)) return n > 0 ? "∞" : "−∞";
   if (n === 0) return "0";
@@ -92,6 +97,9 @@ export function num(n: number, s: FormatSettings): string {
   const fixed = Number(n.toFixed(s.decimals));
   return (fixed === 0 ? n.toPrecision(2) : String(fixed)).replace("-", "−");
 }
+
+/** Items are told apart by `;` once commas mark decimals. */
+const separator = (s: FormatSettings) => (s.decimalComma ? "; " : ", ");
 
 export function value(v: Value | null | undefined, s: FormatSettings, depth = 0): string {
   if (!v) return "";
@@ -110,11 +118,11 @@ export function value(v: Value | null | undefined, s: FormatSettings, depth = 0)
       const a = v.value as { radians: number; degrees: boolean };
       return a.degrees ? `${num((a.radians * 180) / Math.PI, { ...s, fractions: false })}°` : num(a.radians, { ...s, fractions: false });
     }
-    case "point": case "point3": return `(${(v.value as number[]).map((n) => num(n, s)).join(", ")})`;
+    case "point": case "point3": return `(${(v.value as number[]).map((n) => num(n, s)).join(separator(s))})`;
     case "list": {
       const items = v.value as Value[];
       if (depth > 1) return "[…]";
-      return `[${items.slice(0, 10).map((x) => value(x, s, depth + 1)).join(", ")}${items.length > 10 ? `, … ${items.length} items` : ""}]`;
+      return `[${items.slice(0, 10).map((x) => value(x, s, depth + 1)).join(separator(s))}${items.length > 10 ? `${separator(s)}… ${items.length} items` : ""}]`;
     }
     case "matrix": return `[${(v.value as number[][]).map((r) => r.map((n) => num(n, s)).join(", ")).join("; ")}]`;
     case "distribution": {

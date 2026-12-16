@@ -1,4 +1,7 @@
-use crate::statistics::{BoxPlot, HistogramBin, StatsError, StatsResult, box_plot};
+use crate::regression::{self, RegressionModel};
+use crate::statistics::{
+    BoxPlot, Distribution, HistogramBin, StatsError, StatsResult, box_plot, inverse_cdf,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
@@ -240,6 +243,92 @@ pub fn five_number_summary(data: &[f64]) -> StatsResult<[f64; 5]> {
     let max = data.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     Ok([min, b.q1, b.median, b.q3, max])
 }
+/// Normal QQ plot: `(z_i, x_(i))` pairing each sorted observation with the standard normal
+/// quantile of its plotting position `(i - 0.5) / n`.
+pub fn qq_points(data: &[f64]) -> StatsResult<Vec<(f64, f64)>> {
+    validate(data)?;
+    let mut sorted = data.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    let normal = Distribution::Normal {
+        mean: 0.0,
+        std_dev: 1.0,
+    };
+    let n = sorted.len() as f64;
+    sorted
+        .into_iter()
+        .enumerate()
+        .map(|(i, v)| Ok((inverse_cdf(normal, (i as f64 + 0.5) / n)?, v)))
+        .collect()
+}
+
+/// Residuals of a least-squares polynomial fit (degree 1 = a line) against `x`.
+pub fn residual_points(x: &[f64], y: &[f64], degree: usize) -> StatsResult<Vec<(f64, f64)>> {
+    if degree == 0 || degree > 12 {
+        return Err(invalid("residual plot degree must be from 1 to 12"));
+    }
+    let model = if degree == 1 {
+        RegressionModel::Linear
+    } else {
+        RegressionModel::Polynomial { degree }
+    };
+    let fit = regression::fit(model, x, y)?;
+    Ok(x.iter().copied().zip(fit.residuals).collect())
+}
+
+/// Outline of the confidence band (mean response) or prediction band (a new observation) of the
+/// least-squares line, as a closed vertex list: the upper edge left to right, then the lower edge
+/// right to left, ready for `polygon`.
+pub fn regression_band(
+    x: &[f64],
+    y: &[f64],
+    level: f64,
+    prediction: bool,
+    steps: usize,
+) -> StatsResult<Vec<(f64, f64)>> {
+    if level.is_nan() || level <= 0.0 || level >= 1.0 {
+        return Err(invalid("confidence level must be between 0 and 1"));
+    }
+    if !(2..=1000).contains(&steps) {
+        return Err(invalid("band needs 2 to 1000 steps"));
+    }
+    let fit = regression::fit(RegressionModel::Linear, x, y)?;
+    let n = x.len();
+    if n < 3 {
+        return Err(invalid("a band needs at least three observations"));
+    }
+    let xbar = x.iter().sum::<f64>() / n as f64;
+    let sxx = x.iter().map(|v| (v - xbar).powi(2)).sum::<f64>();
+    if sxx <= 0.0 || !sxx.is_finite() {
+        return Err(StatsError::ZeroVariance);
+    }
+    let dof = (n - 2) as f64;
+    let s = (fit.sum_squared_residuals / dof).sqrt();
+    let t = inverse_cdf(
+        Distribution::StudentT {
+            degrees_freedom: dof,
+            shift: 0.0,
+            scale: 1.0,
+        },
+        1.0 - (1.0 - level) / 2.0,
+    )?;
+    let (lo, hi) = x
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(*v), b.max(*v)));
+    let at = |i: usize| lo + (hi - lo) * i as f64 / steps as f64;
+    let half = |x0: f64| {
+        let lever = 1.0 / n as f64 + (x0 - xbar).powi(2) / sxx;
+        t * s * (lever + if prediction { 1.0 } else { 0.0 }).sqrt()
+    };
+    let center = |x0: f64| fit.coefficients[0] + fit.coefficients[1] * x0;
+    let mut out: Vec<(f64, f64)> = (0..=steps)
+        .map(|i| (at(i), center(at(i)) + half(at(i))))
+        .collect();
+    out.extend((0..=steps).rev().map(|i| (at(i), center(at(i)) - half(at(i)))));
+    if out.iter().any(|(a, b)| !a.is_finite() || !b.is_finite()) {
+        return Err(StatsError::NumericalFailure);
+    }
+    Ok(out)
+}
 fn validate(data: &[f64]) -> StatsResult<()> {
     if data.is_empty() {
         return Err(StatsError::EmptyData);
@@ -307,5 +396,46 @@ mod tests {
         );
         let b = boxplot(&[1., 2., 3., 4., 5., 100.], 1., 1., true).unwrap();
         assert!(b.displayed_outliers.is_empty());
+    }
+
+    #[test]
+    fn qq_points_pair_sorted_data_with_normal_quantiles() {
+        let q = qq_points(&[3.0, 1.0, 2.0]).unwrap();
+        // positions 1/6, 3/6, 5/6 -> z = -0.9674215661, 0, 0.9674215661
+        assert!((q[0].0 + 0.967_421_566_1).abs() < 1e-6);
+        assert!(q[1].0.abs() < 1e-9);
+        assert!((q[2].0 - 0.967_421_566_1).abs() < 1e-6);
+        assert_eq!(q.iter().map(|p| p.1).collect::<Vec<_>>(), [1.0, 2.0, 3.0]);
+    }
+
+    #[test]
+    fn residual_points_match_hand_computed_line() {
+        // y = 0.6x + 2.2 through (1,2)(2,4)(3,5)(4,4)(5,5): residuals -0.8 0.6 1.0 -0.6 -0.2
+        let r = residual_points(&[1., 2., 3., 4., 5.], &[2., 4., 5., 4., 5.], 1).unwrap();
+        let want = [-0.8, 0.6, 1.0, -0.6, -0.2];
+        for (got, w) in r.iter().zip(want) {
+            assert!((got.1 - w).abs() < 1e-9, "{got:?} vs {w}");
+        }
+        assert!(residual_points(&[1., 2.], &[1., 2.], 0).is_err());
+    }
+
+    #[test]
+    fn regression_bands_match_hand_computed_values() {
+        // n=5, xbar=3, Sxx=10, SSE=2.4, s=sqrt(0.8), t(0.975,3)=3.182446305
+        let (x, y) = ([1., 2., 3., 4., 5.], [2., 4., 5., 4., 5.]);
+        let conf = regression_band(&x, &y, 0.95, false, 4).unwrap();
+        let pred = regression_band(&x, &y, 0.95, true, 4).unwrap();
+        assert_eq!(conf.len(), 10);
+        // At x = 3 (index 2): fit 4.0, half width = t*s*sqrt(1/5) = 1.2731, prediction adds 1.
+        let half = 3.182_446_305 * 0.8_f64.sqrt() * 0.2_f64.sqrt();
+        assert!((conf[2].1 - (4.0 + half)).abs() < 1e-5, "{:?}", conf[2]);
+        assert!((conf[9 - 2].1 - (4.0 - half)).abs() < 1e-5);
+        let phalf = 3.182_446_305 * 0.8_f64.sqrt() * 1.2_f64.sqrt();
+        assert!((pred[2].1 - (4.0 + phalf)).abs() < 1e-5);
+        // The edge x = 1: fit 2.8, leverage 1/5 + 4/10.
+        let edge = 3.182_446_305 * 0.8_f64.sqrt() * 0.6_f64.sqrt();
+        assert!((conf[0].1 - (2.8 + edge)).abs() < 1e-5);
+        assert!(regression_band(&x, &y, 1.0, false, 4).is_err());
+        assert!(regression_band(&[1., 2.], &[1., 2.], 0.9, false, 4).is_err());
     }
 }
