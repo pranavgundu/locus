@@ -206,7 +206,9 @@ fn integrate(
     let mut stage = vec![0.0; n];
     let mut next = vec![0.0; n];
     for _ in 0..MAX_STEPS {
-        if (end - t) * direction <= 0.0 {
+        // A remainder of rounding size (the last step lands a hair short of `end`) is the end,
+        // not a place the solution stopped.
+        if (end - t) * direction <= span * 1e-13 {
             return Ok((times, states, None));
         }
         h = h.min((end - t).abs()).min(max_step);
