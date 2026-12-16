@@ -149,6 +149,14 @@ fn odesolve_integrates_a_differential_equation() {
 }
 
 #[test]
+fn odesolve_reaches_the_end_of_any_interval() {
+    // The last step used to land a rounding error short of the end and report "stopped".
+    for span in [0.01, 0.13, 0.5, 0.9, 1.0, 2.3] {
+        near(&format!("odesolve(E,0,0.5,{span})"), 0.5 * f64::exp(span), 1e-8);
+    }
+}
+
+#[test]
 fn a_users_own_function_of_the_same_name_wins() {
     // `nsolve(a,b,c)` defined as a sum: the user's definition is called, not the form.
     let mut c = context();

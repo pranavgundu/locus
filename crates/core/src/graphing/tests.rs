@@ -2162,6 +2162,60 @@ fn color_fields_take_the_fast_path_with_the_interpreters_colors() {
 }
 
 #[test]
+fn implicit_and_solid_surfaces_fill_a_box_with_separate_bounds() {
+    // The 3D view may show x, y and z over different, off-center ranges: the x and y bounds
+    // are the viewport and the z bounds ride in the options.
+    let context = Context::default();
+    let viewport = Viewport { x_min: 0.0, x_max: 4.0, y_min: -2.0, y_max: 2.0 };
+    let options = SamplingOptions {
+        implicit_surface_resolution: 32,
+        z_min: Some(10.0),
+        z_max: Some(20.0),
+        ..SamplingOptions::default()
+    };
+    let bounds = |graph: &GraphOutput| {
+        let vs: Vec<Vec3> = graph
+            .surface_triangles
+            .iter()
+            .flat_map(|t| t.vertices.iter().copied())
+            .collect();
+        assert!(!vs.is_empty());
+        let span = |f: fn(&Vec3) -> f64| {
+            vs.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(f(v)), b.max(f(v))))
+        };
+        (span(|v| v.x), span(|v| v.y), span(|v| v.z))
+    };
+    let surface = classify_source("s", "sin(x)+sin(y)=sin(z)", &context).unwrap();
+    let result = sample_graphs_with_context(&[surface], viewport, options, &context).unwrap();
+    let (x, y, z) = bounds(&result[0]);
+    assert!(x.0 >= -1e-9 && x.1 <= 4.0 + 1e-9, "x {x:?}");
+    assert!(y.0 >= -2.0 - 1e-9 && y.1 <= 2.0 + 1e-9, "y {y:?}");
+    assert!(z.0 >= 10.0 - 1e-9 && z.1 <= 20.0 + 1e-9 && z.1 - z.0 > 7.5, "z {z:?}");
+    // The solid of an inequality is closed by faces of the same box, not of a cube.
+    let solid = classify_source("i", "z<x+y+12", &context).unwrap();
+    let result = sample_graphs_with_context(&[solid], viewport, options, &context).unwrap();
+    let (x, y, z) = bounds(&result[0]);
+    assert!(x.0 >= -1e-9 && x.1 <= 4.0 + 1e-9 && y.0 >= -2.0 - 1e-9 && y.1 <= 2.0 + 1e-9, "{x:?} {y:?}");
+    assert!(z.0 >= 10.0 - 1e-9 && z.1 <= 20.0 + 1e-9, "z {z:?}");
+    assert!(z.1 - z.0 > 5.0, "the solid reaches across the box: {z:?}");
+}
+
+#[test]
+fn half_given_z_bounds_are_rejected_and_old_requests_mean_the_cube() {
+    let context = Context::default();
+    let graph = classify_source("s", "sin(x)+sin(y)=sin(z)", &context).unwrap();
+    let viewport = Viewport { x_min: -3.0, x_max: 3.0, y_min: -3.0, y_max: 3.0 };
+    let lone = SamplingOptions { z_min: Some(0.0), ..SamplingOptions::default() };
+    assert!(sample_graphs_with_context(&[graph.clone()], viewport, lone, &context).is_err());
+    let backwards = SamplingOptions { z_min: Some(5.0), z_max: Some(1.0), ..SamplingOptions::default() };
+    assert!(sample_graphs_with_context(&[graph], viewport, backwards, &context).is_err());
+    let json: SamplingOptions = serde_json::from_str(r#"{"samples": 10}"#).unwrap();
+    assert_eq!((json.z_min, json.z_max), (None, None));
+    let json: SamplingOptions = serde_json::from_str(r#"{"z_min": -1, "z_max": 2}"#).unwrap();
+    assert_eq!((json.z_min, json.z_max), (Some(-1.0), Some(2.0)));
+}
+
+#[test]
 fn implicit_surface_fills_the_view_cube_at_every_zoom() {
     // An implicit surface spans the whole cube the 3D view sends, in z as well as
     // x and y, rather than stopping at a fixed height when zoomed out.

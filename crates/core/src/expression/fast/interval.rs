@@ -1,6 +1,8 @@
 use super::{super::real_power, Bin, Cmp, F1, F2, FastProgram, Node};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
+mod contract;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bound {
     pub lo: f64,
@@ -379,6 +381,8 @@ struct Track {
     /// False once any node's bound may leave the range where float32 arithmetic
     /// tracks the f64 evaluator (see `F32_LIMIT`, `F32_REM_RATIO`).
     f32_safe: bool,
+    /// Whether a loop is analysed (the float32 gate) or has no enclosure (every other use).
+    loops: bool,
 }
 
 /// Finite magnitudes beyond this overflow (or lose all accuracy in) float32.
@@ -406,6 +410,7 @@ impl Track {
             phase: 0.0,
             defined: true,
             f32_safe: true,
+            loops: false,
         }
     }
 }
@@ -805,6 +810,9 @@ fn bound_node(node: &Node, slots: &mut [Bound], phase: &mut Track) -> Option<Bou
         }
         Node::Integral { .. } => return None,
         // No enclosure is claimed for a loop: the cells it is asked about are subdivided, not skipped.
+        Node::Iterate { slots: params, init, body, limit } if phase.loops => {
+            contract::bound_iterate(params, init, body, *limit, slots, phase)?
+        }
         Node::Iterate { .. } | Node::Next(_) => return None,
     })
     .map(|b: Bound| {
@@ -1396,6 +1404,7 @@ impl FastProgram {
             *slot = Bound::new(lo, hi);
         }
         let mut track = Track::new();
+        track.loops = true;
         bound(&self.root, &mut slots, &mut track).is_some() && track.f32_safe
     }
 

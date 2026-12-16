@@ -1,0 +1,80 @@
+---
+title: "Tutorial: intro stats"
+description: A first statistics project from start to finish, with a histogram, summary numbers, a fitted line and two tests.
+---
+import Examples from '../../components/Examples.astro';
+
+This walks through the first half of an introductory statistics course with Locus: look at one set of numbers, summarize it, relate two of them, and ask whether a difference is real. Every number quoted here was read off the calculator, so you can follow along and check.
+
+## 1. Enter the data
+
+Thirty exam scores go in as a list. On the first row type:
+
+```
+L=[52,58,61,63,64,66,67,68,70,71,71,72,73,74,75,75,76,77,78,79,80,81,82,83,85,86,88,90,93,97]
+```
+
+`length(L)` is 30.
+
+## 2. Draw it
+
+`histogram(L,5)` draws the scores in bins 5 wide, and `boxplot(L)` draws the five-number summary. The [Lists & statistics](../statistics/) page has both plots for these same scores, with a dashed line at the mean and at the median. Look for the bulk of the scores, the shape of the tails and any score far from the rest.
+
+## 3. Summarize it
+
+`stats(L)` gathers the summary on one row, and you can ask it for single numbers:
+
+| Type | Result |
+| --- | --- |
+| `mean(L)` | 75.17 |
+| `median(L)` | 75 |
+| `stdev(L)` | 10.46, the sample standard deviation (`stdevp(L)` is the population one, 10.28) |
+| `stats(L).q1` and `stats(L).q3` | 68.5 and 81.75, the quartiles that bound the box |
+| `stats(L).min` and `stats(L).max` | 52 and 97 |
+| `quantile(L,0.9)` | 88.2, the 90th percentile |
+
+The mean and median agree, which fits the symmetric histogram.
+
+## 4. Two variables and a line
+
+Now pair each student's hours of study with a score. Add a table, name its columns `x_1` and `y_1`, and fill in hours 1 to 10 against the scores 52, 55, 61, 60, 68, 71, 70, 78, 82, 85. In a new row, `corr(x_1,y_1)` is 0.987: a strong upward relationship.
+
+To fit a line, type `y_1 ~ m x_1+b` on a row of its own. Locus finds `m` and `b` by least squares (about 3.66 and 48.1) and draws the line. They are ordinary variables, so a prediction is just the model with a number in it: `m*6+b` is 70.03, the score expected for six hours. Predicting far outside the hours you have, say 40, is extrapolation and means nothing here.
+
+<Examples section="introstats" />
+
+## 5. Is the average really 70?
+
+A test asks whether the data are consistent with a claim. Suppose the course is meant to average 70. `ttest(L).null(70)` runs a one-sample t-test of the mean against 70 and shows its result. Read pieces off it:
+
+| Type | Result |
+| --- | --- |
+| `ttest(L).null(70).score` | 2.707, the t statistic |
+| `ttest(L).null(70).dof` | 29 degrees of freedom |
+| `ttest(L).null(70).p` | 0.0113, the two-sided p-value |
+| `ttest(L).null(70).lower` and `.upper` | 71.26 and 79.07, a 95% confidence interval for the mean |
+
+The p-value is the chance of a sample mean this far from 70 or further if the true mean were 70. At 0.011 that is unlikely (below the usual 0.05), and the interval agrees: 70 is outside it. Leave `.null` off and Locus tests against 0, which is why `ttest(L).p` is 10⁻²⁶ and tells you nothing.
+
+## 6. Do two groups differ?
+
+Two classes took the same quiz: `A=[62,70,75,68,80,73]` and `B=[71,78,85,74,88,79]`. The means are 71.33 and 79.17. `ttest(A,B)` compares them with Welch's two-sample test, which does not assume equal spreads:
+
+| Type | Result |
+| --- | --- |
+| `ttest(A,B).estimate` | -7.83, the difference of the means (A minus B) |
+| `ttest(A,B).score` | -2.150 |
+| `ttest(A,B).p` | 0.0571 |
+| `ttest(A,B).lower` and `.upper` | -15.95 and 0.29, the 95% interval for the difference |
+
+The p-value just misses 0.05 and the interval just includes 0, so six students each is not quite enough evidence. That is a fact about the sample size, not proof the classes are the same. If you had decided in advance that B would do better, the one-sided value `ttest(A,B).pleft` is 0.029; choosing the side after seeing the data would be cheating. Asking for the 90% interval, `ttest(A,B).conf(0.9)`, gives [-14.44, -1.23], which excludes 0.
+
+## 7. Counts and proportions
+
+For yes or no data, `zproptest(45,100)` tests 45 successes in 100 trials against one half: `.p` is 0.317 and the 95% interval `.lower` to `.upper` is 0.352 to 0.548, so 45 is no evidence against a fair coin. `zproptest(45,100,60,100).p` compares two groups of 100 and is 0.034.
+
+For a table of counts, `chisqtest` tests whether the rows and columns are independent: give it one list per column. `chisqtest([20,30],[30,20]).p` is 0.0455. Finally, `chisqgof([30,20,25,25]).p` (0.572) asks whether four categories are equally likely.
+
+## Where next
+
+The [statistics page](../statistics/) lists every test and what its result gives, and the [function reference](../reference/) has every function by name. The [gallery](../gallery/) has a t-test drawn as a picture and the central limit theorem at work.

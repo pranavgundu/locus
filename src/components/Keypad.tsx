@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import type { MathAction, MathInputHandle } from "./Input";
 import { fields, keypadTarget } from "./fields";
 import { pasteTargetIsLive } from "./paste";
-import { landscapeLayout } from "./mobile";
+import { landscapeLayout, setSystemKeyboard, useSystemKeyboard } from "./mobile";
 import { useGraph } from "../state/store";
 import { expression, fieldRowId, nextInk } from "../state/model";
 import { cn, Icon } from "./ui";
@@ -174,6 +174,17 @@ export function Keypad({ mobile }: { mobile: boolean }) {
     }
   };
 
+  const systemKeyboard = useSystemKeyboard();
+  /** Flip the switch, then reopen the focused editor so its text box takes the new `inputMode`. */
+  const toggleKeyboard = () => {
+    const target = keypadTarget.current;
+    setSystemKeyboard(!systemKeyboard);
+    const focused = document.activeElement;
+    // Commit the blur before refocusing, so the editor sees a real focus change (and stays in the gesture).
+    if (focused instanceof HTMLElement && focused.closest("[data-math-editor]")) flushSync(() => focused.blur());
+    target?.focus(false);
+  };
+
   const touchMain = mobile && pad === "main";
   const keys = touchMain ? (landscape ? LANDSCAPE_MAIN : TOUCH_MAIN) : pad === "main" ? MAIN : pad === "abc" ? abc : greek;
   const cols = touchMain ? (landscape ? 9 : 7) : pad === "greek" ? 9 : 10;
@@ -193,6 +204,7 @@ export function Keypad({ mobile }: { mobile: boolean }) {
           <button aria-pressed={functions} onClick={() => press("functions")}><Icon name="fx" /><span>Functions</span></button>
         </div>
         <div className="flex items-center">
+          <button aria-label="System keyboard" aria-pressed={systemKeyboard} title="Use the system keyboard, for other languages and input methods" onClick={toggleKeyboard}>⌨</button>
           <button aria-label="Paste LaTeX" onClick={paste}><Icon name="paste" /></button>
           <button className="keypad-done" onClick={dismiss}>Done</button>
         </div>

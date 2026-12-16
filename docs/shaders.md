@@ -165,6 +165,34 @@ Frontend (`shaders/implicit.ts`, `shaders/cache.ts`, `renderers/2d.ts`):
   text, the key and the driver program alone: `scripts/bench/gpu.mjs` counts compiles over a sweep and
   expects zero.
 
+### Loops, and fills whose lines are hidden
+
+A tail-recursive function (`Node::Iterate` in the fast evaluator) is a `for` in the shader. The builder has
+one loop construct (`begin_loop` / `end_loop` in `crates/shader`): the parameters are `LsSample` variables
+carried from pass to pass (so each keeps its own validity, as the CPU's lazy arguments do), the body is
+emitted once inside `for(int it=0;it<limit;it++)`, and its branches are `if/else if` on `ok && v!=0` (an
+undefined condition is false, as in `ls_select`): a branch either leaves with a value or assigns every new
+parameter at once (normalizing -0.0 to +0.0 as the evaluator does). No branch taken, or running out of the
+1000 passes, leaves the value undefined. The body costs its nodes once, so the Mandelbrot example is 37 nodes
+(the same chain unrolled is at least 18 nodes a pass, over 430 for 24, past the 256-node cap
+and the inliner stops at 16 deep; `tests/gpuloop.rs` measures it). One loop at a time (no nesting); a tail that is a call or a piecewise
+stays on the CPU.
+
+It is used only where the interval analysis (`fast/interval/contract.rs`) proves float32 safety: the state
+box after each pass is the hull of the previous one pushed through a pass, narrowed first by the negation of
+every exit condition ahead of the branch taken (a general forward/backward pass over `+ - * ^n abs sqrt`
+inside a comparison, not a pattern for `a^2+b^2`), for at most `limit` rounds. Every node of every branch
+must stay below 1e38 over the whole box; each carried parameter must be finite and provably defined. Anything
+else (a squaring loop with no bounding exit, a reciprocal state) is drawn on the CPU. A loop is a step
+function, so it only ever draws as a fill whose lines are hidden. A loop that never exits costs 1000 passes
+per pixel; there is no static bound on the trip count to cap it with.
+
+`SamplingOptions.hidden_line_ids` (set by the frontend from `hideLines`, like `cpu_implicit_ids`) tells the
+engine a row's boundary is not drawn. Its fill then needs no stroke, so the two reasons a fill stayed on
+the CPU (a strict relation's dashed stroke, a field with jumps that a stroke cannot project onto) no longer
+apply; the predicate is evaluated per pixel and need only be float32-safe over the view. With the lines
+shown, `y<x^2`, `floor(x)<=y` and the Mandelbrot fill stay on the CPU.
+
 ### Why a graph is on the CPU
 
 A graph the GPU was offered (`prefer_implicit_shader`) and declined carries `shader_note`, a clause that

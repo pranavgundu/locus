@@ -19,6 +19,21 @@ Because the whole graph is in the link, a very large graph (one with embedded pi
 
 Like a share link, the graph is stored in the embed code itself, as it was when you copied it; copy the code again after changing the graph. An embed shows only the graph by default; with the list, visitors can also move sliders (the list is left out when the frame is narrower than about 560 pixels). Embeds save nothing in a visitor's browser. Add `&theme=dark` or `&theme=light` to the address in the code to fix the colours; otherwise they follow the visitor's system setting.
 
+## Link options
+
+Add these to the address of the calculator (`https://…/?play=1`), or after a share link's graph (`…#g=1.…&play=1`):
+
+| Option | Effect |
+| --- | --- |
+| `play=1` | Starts every slider playing once the graph has opened. The graph is not changed, and playing is not an undo step. |
+| `present=1` | Opens in presentation mode: just the graph (see [Presenting](../settings/)). |
+
+`?example=lissajous&play=1&present=1` is a gallery example running full screen. Both options are for the calculator itself; an embedded graph ignores them. `play=0` and `play=false` mean off.
+
+## Using Locus offline
+
+The web version keeps a copy of itself in the browser after the first visit, so it opens and works with no connection, and your browser may offer to install it as an app. When a new version has been downloaded, a small **Reload** prompt appears; until you choose it, the tab you have open keeps running the version it started with. The copy is about 12 MB. The guide and the gallery pictures are not kept, and embeds and the desktop app do not use it (the desktop app is already offline). Pictures and imports that fetch from the web still need a connection.
+
 ## Version history
 
 Locus also keeps earlier versions of your graphs in the browser, so a graph you closed, cleared or replaced can come back. **Version history…** in the File menu (the folder icon) lists them, newest first, with each graph's title, time and first few rows. **Restore** brings one back; the graph you had is saved first, and Undo returns to it.

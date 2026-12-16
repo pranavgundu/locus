@@ -63,11 +63,11 @@ export default defineConfig({
 				{
 					label: 'Using Locus',
 					items: [
-						'typing', 'graphing', 'sliders', 'curves', 'calculus', 'statistics', 'tables',
+						'typing', 'graphing', 'sliders', 'curves', 'calculus', 'statistics', 'introstats', 'tables',
 						'matrices', 'geometry', '3d', 'complex', 'organize', 'navigate',
 					],
 				},
-				{ label: 'Reference', items: ['settings', 'saving', 'keys', 'trouble'] },
+				{ label: 'Reference', items: ['reference', 'settings', 'saving', 'keys', 'trouble'] },
 			],
 		}),
 	],

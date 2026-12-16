@@ -110,6 +110,8 @@ jobs:
         run: bun run test:runtime:wasm
       - name: SIMD build parity with the plain build
         run: bun run test:simd:parity
+      - name: Contour continuity (WASM)
+        run: bun run test:contours
       - name: Backend contract (WASM, SIMD build)
         run: bun run test:backend:wasm
         env:
@@ -139,3 +141,52 @@ jobs:
         run: bun run build
         env:
           LOCUS_BASE: ./
+      # Budgets in scripts/check/size.json. UNTESTED on CI: the baselines come from a local macOS
+      # toolchain; if CI's rustc makes the WASM larger than the margin, raise the baseline there.
+      - name: Bundle size budget
+        run: bun run test:size
+
+  # UNTESTED on GitHub Actions (the same commands were run locally).
+  rust-lint:
+    name: Rust lint and audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Restore Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust-clippy
+      # Not blocking yet: the repository has a recorded clippy baseline (see scripts/check/clippy.mjs),
+      # and the job fails only when the warning count grows past it.
+      - name: cargo clippy (warning count may not grow)
+        run: node scripts/check/clippy.mjs
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      # Advisories are reported but do not fail the job until the current ones are triaged.
+      - name: cargo audit
+        run: cargo audit
+        continue-on-error: true
+
+  js-audit:
+    name: JS audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: bun audit (app)
+        run: bun audit --audit-level=high
+      # Three moderate css-what advisories sit under the guide's Astro toolchain (build time only).
+      - name: bun audit (guide site)
+        run: bun audit --audit-level=high
+        working-directory: site

@@ -1,0 +1,9 @@
+{
+  "bundle": { "createUpdaterArtifacts": true },
+  "plugins": {
+    "updater": {
+      "pubkey": "REPLACE_WITH_CONTENTS_OF_THE_PUBLIC_KEY_FROM_tauri_signer_generate",
+      "endpoints": ["https://github.com/pranavgundu/locus/releases/latest/download/latest.json"]
+    }
+  }
+}

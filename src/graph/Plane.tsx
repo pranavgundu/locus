@@ -27,6 +27,7 @@ import { fitAspect } from "./aspect";
 import { drawPolarGrid } from "./polar";
 import { ZoomControls } from "./Zoom";
 import { type Label, Overlay } from "./Overlay";
+import { TRACE_STEPS, nearestIndex, neighbourKey, plainLatex, spokenPoint, stepIndex, summarize, tracePath } from "./access";
 
 const fmt = (n: number, d: number) => {
   const s = Number(n.toFixed(d)).toString();
@@ -74,6 +75,9 @@ export function Plot2D() {
   const keyRef = useRef<GraphPoint[]>([]);
   keyRef.current = keyPoints;
   const traceRef = useRef<Label | null>(null);
+  /** Keyboard trace along the selected curve, and what a screen reader is told about it. */
+  const walk = useRef<{ path: Pt[]; index: number } | null>(null);
+  const [announcement, setAnnouncement] = useState("");
   const exportLabels = useRef<ExportPointLabel[]>([]);
   const traceRequest = useRef<AbortController | null>(null);
   const clickRequest = useRef<AbortController | null>(null);
@@ -430,7 +434,7 @@ export function Plot2D() {
     return () => controller.abort();
   }, [owner, featureDocument, featureGraphs, settleView]);
   useEffect(() => { setPinned(null); }, [owner]);
-  useEffect(() => { setTrace(null); }, [owner, featureDocument]);
+  useEffect(() => { setTrace(null); walk.current = null; }, [owner, featureDocument]);
   useEffect(schedule, [keyPoints, trace]);
 
   // ---- interaction --------------------------------------------------------
@@ -780,9 +784,65 @@ export function Plot2D() {
     const dx = (view.xMax - view.xMin) * fx, dy = (view.yMax - view.yMin) * fy;
     useGraph.getState().setView({ xMin: view.xMin + dx, xMax: view.xMax + dx, yMin: view.yMin + dy, yMax: view.yMax + dy });
   };
+  /** The selected row's drawn curves in view, as a path to walk along, with its spoken name. */
+  const selectedCurve = () => {
+    const b = built.current, r = useScene.getState().result, row = useGraph.getState().rows.find(x => x.id === owner);
+    if (!b || !r || !owner || row?.kind !== "expression") return null;
+    const graphs = [...b.graphs].filter(([id]) => { const st = r.doc.styles.get(id); return st && !st.hidden && st.owner === owner; }).map(([, g]) => g);
+    const v = useGraph.getState().view, box = { x_min: v.xMin, x_max: v.xMax, y_min: v.yMin, y_max: v.yMax };
+    return { path: tracePath(graphs, box), box, name: plainLatex(row.latex) || "Empty row" };
+  };
+  const announce = (text: string) => setAnnouncement(prev => text + (prev.endsWith("\u200b") ? "" : "\u200b"));
+  const spokenFormat = { decimals: settings.decimals, radians: settings.angleMode === "radians" };
+  const mineKeys = () => keyPoints.filter(p => p.ids.some(id => useScene.getState().result?.doc.styles.get(id)?.owner === owner));
+  /** Put the trace dot at `p`, and say where it is, naming a key point when it sits on one. */
+  const traceTo = (p: Pt, key?: GraphPoint | null) => {
+    const r = realPoint(p, logAxes(settings));
+    const named = key ?? mineKeys().find(k => Math.hypot((k.x - p.x) / (settleView.xMax - settleView.xMin), (k.y - p.y) / (settleView.yMax - settleView.yMin)) < 1 / (2 * TRACE_STEPS));
+    setTrace({ ...p, text: keyText(p), kind: named ? POINT_LABELS[named.kind] : undefined, color: colorOf(owner!), feature: named ?? undefined });
+    announce(`${named ? POINT_LABELS[named.kind] + ", " : ""}${spokenPoint(r, spokenFormat)}`);
+  };
+  /** T starts and ends a keyboard trace of the selected curve; S describes it. In a trace, left and right step
+   *  along the curve (shift for bigger steps), up and down jump to the next key point, Home and End go to its ends. */
+  const keyTrace = (e: React.KeyboardEvent) => {
+    const k = e.key.toLowerCase(), w = walk.current;
+    if (k === "t" || (w && k === "escape")) {
+      if (w) { walk.current = null; setTrace(null); announce("Trace off."); return true; }
+      const curve = selectedCurve();
+      if (!owner) { announce("Select one expression to trace its curve."); return true; }
+      if (!curve?.path.length) { announce("This curve cannot be traced with the keyboard."); return true; }
+      const v = useGraph.getState().view, index = nearestIndex(curve.path, (v.xMin + v.xMax) / 2);
+      walk.current = { path: curve.path, index };
+      announce(`Tracing ${curve.name}. Left and right arrows move along the curve, up and down jump to key points, Escape stops.`);
+      traceTo(curve.path[index]);
+      return true;
+    }
+    if (k === "s") {
+      const curve = selectedCurve();
+      if (!owner || !curve) announce("Select one expression to describe its curve.");
+      else announce(summarize({ name: curve.name, path: curve.path, keyPoints: mineKeys(), format: spokenFormat }));
+      return true;
+    }
+    if (!w) return false;
+    const big = e.shiftKey ? 5 : 1;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Home" || e.key === "End") {
+      const to = e.key === "Home" ? 0 : e.key === "End" ? w.path.length - 1 : stepIndex(w.path, w.index, (e.key === "ArrowRight" ? 1 : -1) * big);
+      if (to === w.index && e.key.startsWith("Arrow")) announce(e.key === "ArrowRight" ? "End of the curve in view." : "Start of the curve in view.");
+      else { w.index = to; traceTo(w.path[to]); }
+      return true;
+    }
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      const key = neighbourKey(mineKeys(), w.path[w.index].x, e.key === "ArrowUp" ? 1 : -1);
+      if (!key) announce("No more key points in that direction.");
+      else { w.index = nearestIndex(w.path, key.x); traceTo(key, key); }
+      return true;
+    }
+    return false;
+  };
   /** With the graph focused, arrows pan (⇧ for bigger steps) and + and − zoom about the center. */
   const onKey = (e: React.KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (keyTrace(e)) { e.preventDefault(); return; }
     const pan = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, number[]>)[e.key];
     const step = e.shiftKey ? 0.5 : 0.1;
     if (pan) panBy(pan[0] * step, pan[1] * step);
@@ -846,7 +906,7 @@ export function Plot2D() {
         ref={host}
         tabIndex={0}
         role="application"
-        aria-label="Graph. Arrow keys pan; plus and minus zoom."
+        aria-label="Graph. Arrow keys pan; plus and minus zoom. With one expression selected, T traces its curve and S describes it."
         onKeyDown={onKey}
         className="absolute inset-0 touch-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--highlight)]"
         onPointerDown={onPointerDown}
@@ -864,6 +924,7 @@ export function Plot2D() {
         <canvas ref={topCanvas} className="absolute inset-0 h-full w-full" />
         <Overlay part="labels" size={size} images={images} pointLabels={pointLabels} labels={labels} />
       </div>
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</div>
       <ZoomControls onIn={() => zoomButton(0.7)} onOut={() => zoomButton(1 / 0.7)} onHome={home} onFit={zoomFit} locked={settings.lockViewport} />
       {clickError && <div role="alert" className="pointer-events-none absolute inset-x-0 bottom-3 text-center text-sm italic text-accent">{clickError}</div>}
       {glError && <div className="absolute inset-x-0 bottom-3 text-center text-sm italic text-accent">Graphs need WebGL2, which this browser does not provide ({glError}).</div>}

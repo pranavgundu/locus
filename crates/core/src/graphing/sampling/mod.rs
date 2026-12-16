@@ -165,7 +165,7 @@ pub fn sample_graphs_with_context(
                     relation,
                 } => compile_restricted(expression)
                     .ok()
-                    .map(|e| inequality_shader_for(&e, *relation, viewport, context)),
+                    .map(|e| inequality_shader_for(&e, *relation, viewport, context, o.hidden_line_ids.contains(&graph.id))),
                 GraphKind::Region {
                     predicate,
                     boundary_style: BoundaryStyle::Solid,
