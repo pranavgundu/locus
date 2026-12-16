@@ -1,4 +1,5 @@
 import { expression, newId, nextInk, type ExpressionRow, type Row, type TableRow } from "../state/model";
+import type { Value } from "./types";
 
 /** Skip names already used anywhere in the document, including table headers. */
 export function nextTableColumn(columns: TableRow["columns"], rows: Row[]) {
@@ -26,6 +27,51 @@ export function newTable(rows: Row[]): TableRow {
       { id: newId("c"), latex: `y_${k}`, values: ["", ""], color: nextInk(rows), hidden: false },
     ],
   };
+}
+
+/** A number as a table cell or a LaTeX argument: no exponent form, 12 significant digits. */
+export function numberLatex(v: number): string {
+  const text = Number(v.toPrecision(12)).toString();
+  const m = /^(-?[\d.]+)e([+-]?\d+)$/.exec(text);
+  return m ? `${m[1]}\\cdot 10^{${Number(m[2])}}` : text;
+}
+
+/** The sample abscissas: `count` evenly spaced values from `from` to `to`, ends included. */
+export function sampleXs(from: number, to: number, count: number): number[] {
+  if (![from, to, count].every(Number.isFinite) || count < 1 || count > MAX_TABLE_SAMPLES) throw new Error(`Sample between 1 and ${MAX_TABLE_SAMPLES} points.`);
+  const n = Math.floor(count);
+  return Array.from({ length: n }, (_, i) => n === 1 ? from : Number((from + (to - from) * i / (n - 1)).toPrecision(12)));
+}
+export const MAX_TABLE_SAMPLES = 200;
+
+/** `f(x)=…` or `f\left(x\right)=…`: the function's name and its one parameter. */
+export function functionHead(latex: string): { name: string; parameter: string } | null {
+  const m = /^([A-Za-z](?:_\{?\w+\}?)?)(?:\\left)?\(([a-z])(?:\\right)?\)=/.exec(latex.trim().replace(/\s+/g, ""));
+  return m ? { name: m[1], parameter: m[2] } : null;
+}
+
+/** A table of `x_k` / `y_k` columns holding `xs` and `ys`; a missing or undefined value is an empty cell. */
+export function tableFromSamples(xs: number[], ys: (number | null | undefined)[], rows: Row[]): TableRow {
+  const table = newTable(rows);
+  const cell = (v: number | null | undefined) => typeof v === "number" && Number.isFinite(v) ? numberLatex(v) : "";
+  const [x, y] = table.columns;
+  return { ...table, columns: [{ ...x, values: xs.map(cell) }, { ...y, values: ys.map(cell) }] };
+}
+
+const num = (v: Value | undefined) => v?.type === "number" && typeof (v as { value?: unknown }).value === "number" ? (v as { value: number }).value : null;
+
+/** The rows of a list of numbers (indexed from 1) or of points, as an `x`/`y` table; null for any other value.
+ *  A single point is a one-row table. */
+export function tableFromValue(value: Value | null | undefined, rows: Row[]): TableRow | null {
+  if (!value) return null;
+  const points = value.type === "point" ? [value.value as [number, number]]
+    : value.type === "list" && (value.value as Value[]).length && (value.value as Value[]).length <= MAX_TABLE_SAMPLES * 10 && (value.value as Value[]).every(v => v.type === "point") ? (value.value as Value[]).map(v => (v as { value: [number, number] }).value)
+      : null;
+  if (points) return tableFromSamples(points.map(p => p[0]), points.map(p => p[1]), rows);
+  if (value.type !== "list") return null;
+  const list = value.value as Value[];
+  if (!list.length || list.length > MAX_TABLE_SAMPLES * 10 || !list.every(v => v.type === "number" || v.type === "undefined")) return null;
+  return tableFromSamples(list.map((_, i) => i + 1), list.map(num), rows);
 }
 
 /** The `table` macro: a row holding only the typed word, so `stable` and `2table` stay ordinary text. */

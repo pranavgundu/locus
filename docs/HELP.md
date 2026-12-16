@@ -190,6 +190,10 @@ In 2D these spellings keep their 2D meaning (`r=2` is a circle and `rho`, `phi` 
 
 `nsolve(f,x,a,b)` is the smallest root of `f` in `[a,b]` (a sign change along a fine grid, refined by bisection; a sign change across a pole is skipped, and a root the function only touches is not found). `nsolve(f,x,guess)` runs Newton's method from `guess` with the symbolic derivative. `minimize(f,x,a,b)` and `maximize(f,x,a,b)` give the place where `f` is least or greatest in `[a,b]` (the best of a fine grid, then golden-section search; ties go to the smaller `x`). `limit(f,x,a)` is the two-sided limit, sampled at closing distances and Richardson-extrapolated; `limit(f,x,a,1)` and `limit(f,x,a,-1)` come from one side, `a` may be `∞`, and a limit that grows without bound is `±∞`. Where the two sides disagree there is no value. `iterate(F,x0,n)` applies the one-argument function `F` to `x0` (a number or a point), `n` times; with a constant `n` it also runs as a loop in a graph. `odesolve(F,x0,y0,x1)` is `y(x1)` for `y' = F(x,y)`, `y(x0) = y0`, with the adaptive solver of the `ode` operation, and `odepath(F,x0,y0,x1,n)` is the solution as `n` points. A function you define with one of these names takes precedence.
 
+## Keyboard trace and tables from functions
+
+With the graph focused and one expression selected, **T** traces its curve (left and right arrows step along it, up and down jump between key points, Escape stops) and **S** reads out its visible extent, intercepts and turning points; both are announced to screen readers. Under a function definition, a point or a list, **Make table** samples it into a new x/y table (functions ask for from, to and count, at most 200 points).
+
 ## Point, label and playback styles
 
 Beyond color and line options, a row's style menu has the following options, all saved with the row and read from imported Desmos graphs:
