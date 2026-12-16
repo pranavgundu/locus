@@ -395,6 +395,10 @@ pub struct SamplingOptions {
     /// Graph ids that stay on CPU geometry even when `prefer_implicit_shader` is set.
     #[serde(default)]
     pub cpu_implicit_ids: CpuImplicitIds,
+    /// Graph ids whose boundary lines the frontend does not draw (`hideLines`). A fill of such a
+    /// graph needs no boundary stroke, so a field with jumps or a strict relation can take the GPU.
+    #[serde(default)]
+    pub hidden_line_ids: CpuImplicitIds,
     #[serde(default = "default_implicit_surface_resolution")]
     pub implicit_surface_resolution: usize,
     #[serde(default)]
@@ -427,6 +431,7 @@ impl Default for SamplingOptions {
             contour_resolution: 180,
             prefer_implicit_shader: false,
             cpu_implicit_ids: CpuImplicitIds::default(),
+            hidden_line_ids: CpuImplicitIds::default(),
             implicit_surface_resolution: default_implicit_surface_resolution(),
             x_scale: SamplingScale::Linear,
             x_scale_constant: default_sampling_constant(),

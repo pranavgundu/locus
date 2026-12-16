@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
-const browser=await chromium.launch({headless:true});
+// LOCUS_CHROME=1 runs real Chrome (hardware WebGL); the default is bundled Chromium (SwiftShader).
+const browser=await chromium.launch(process.env.LOCUS_CHROME?{channel:'chrome',headless:true}:{headless:true});
 const page=await browser.newPage();
 try {
  await page.goto(process.env.LOCUS_URL||'http://127.0.0.1:1420');
@@ -48,9 +49,16 @@ try {
   ];
   const points=[[-2.25,.75,1.25],[-.75,-1.25,.5],[-.125,.25,-.75],[0,.5,.75],[.125,.75,1.25],[.75,1.25,-.5],[1.5,-.75,.25],[2.25,2.5,-1.25]];
   const functions={f:{parameters:['t'],body:'sin(t)+t^2'}};
+  const loopFunctions={
+   g:{parameters:['n','a','b','c','d'],body:'{n=0:0,a^2+b^2>4:n,g(n-1,a^2-b^2+c,2*a*b+d,c,d)}'},
+   c:{parameters:['n','v'],body:'{n=0:v,c(n-1,cos(v))}'},
+   u:{parameters:['n','v'],body:'{n=0:v,u(n-1,v+1)}'},
+   h:{parameters:['n','v'],body:'{n=0:v,ln(v)>0:h(n-1,v-3),h(n-1,v+1)}'},
+   r:{parameters:['n','v'],body:'{n=0:v,r(n-1,2.8*v*(1-v))}'},
+  };
   const failures=[];let comparisons=0,derivatives=0;
   const evaluate=(source,point,degrees)=>{
-   try { const v=engine({operation:'evaluate',source,context:{variables:Object.fromEntries(['x','y','z'].map((k,i)=>[k,{type:'number',value:point[i]}])),angle_mode:degrees?'degrees':'radians',functions}});return v.type==='number'?v.value:v.type==='bool'?(v.value?1:0):null; }catch{return null;}
+   try { const v=engine({operation:'evaluate',source,context:{variables:Object.fromEntries(['x','y','z'].map((k,i)=>[k,{type:'number',value:point[i]}])),angle_mode:degrees?'degrees':'radians',functions:{...functions,...loopFunctions}}});return v.type==='number'?v.value:v.type==='bool'?(v.value?1:0):null; }catch{return null;}
   };
   for(const degrees of [false,true]) for(const source of sources) {
    const program=engine({operation:'compile_shader',source,inputs:['x','y','z'],context:{angle_mode:degrees?'degrees':'radians',functions}});
@@ -69,6 +77,25 @@ try {
      if(Math.abs(data[5*i+axis+1]-reference)>2e-3*Math.max(1,Math.abs(reference)))failures.push({source,degrees,point,axis,reference,derivative:data[5*i+axis+1]});
     }
    });
+  }
+  // Loops (tail-recursive functions): the GPU's `for` against the interpreter over a grid.
+  // Escape counts are chaotic at the set's edge, where float32 and float64 may part by a pass or
+  // two, so those points are counted rather than failed; elsewhere the two must agree.
+  const loopReport=[];
+  for(const [source,lo,hi,tolerance,edgeShare] of [
+   ['g(24,0,0,x,y)',[-2.4,-1.2],[1,1.2],0,0.04],['g(60,0,0,x,y)',[-2.4,-1.2],[1,1.2],0,0.06],
+   ['c(40,x)',[-50,0],[50,0],1e-4,0],['u(100,x)',[-50,0],[50,0],1e-3,0],['h(10,x)',[-8,0],[8,0],1e-4,0],['r(30,x/20+0.5)',[-9,0],[9,0],1e-4,0],
+  ]) {
+   const program=engine({operation:'compile_shader',source,inputs:['x','y','z'],context:{functions:loopFunctions}});
+   const n=source.startsWith('g(')?48:200,pts=[];
+   for(let i=0;i<n;i++)for(let j=0;j<(hi[1]===0?1:n);j++)pts.push([lo[0]+(hi[0]-lo[0])*i/(n-1),hi[1]===0?0:lo[1]+(hi[1]-lo[1])*j/(n-1),0]);
+   const data=gpu(program,pts);let bad=0,first=null;
+   pts.forEach((point,i)=>{
+    const expected=evaluate(source,point,false),valid=data[5*i+4]===1;
+    if(valid!==(expected!==null)||valid&&Math.abs(data[5*i]-expected)>tolerance){bad++;if(bad===1)first={point,expected,actual:Array.from(data.slice(5*i,5*i+5))};}
+   });
+   loopReport.push({source,points:pts.length,disagree:bad,nodes:program.nodes,first});
+   if(bad>edgeShare*pts.length)failures.push({loop:source,disagree:bad,of:pts.length});
   }
   const bounds={x_min:-2,x_max:2,y_min:-2,y_max:2};
   function graph(expression,viewport=bounds,prefer=true) {
@@ -150,7 +177,7 @@ try {
   frames.sort((a,b)=>a-b);const synchronizedDrawMedianMs=frames[Math.floor(frames.length/2)], softwareRendering=benchRenderer.softwareRendering;benchRenderer.dispose();
   const standAlone=JSON.parse(wasm.compile_shader('sin(x*y)+z^2',['x','y','z'],'{}'));
   if(standAlone.inputs!==3)failures.push({wasmExport:'wrong input count'});
-  return {expressions:sources.length,comparisons,derivatives,parameterComparisons,parameterCompilations,failures:failures.slice(0,25),shaderErrors,perf,render:{device,softwareRendering,width:1024,height:768,synchronizedDrawMedianMs}};
+  return {loops:loopReport,expressions:sources.length,comparisons,derivatives,parameterComparisons,parameterCompilations,failures:failures.slice(0,25),shaderErrors,perf,render:{device,softwareRendering,width:1024,height:768,synchronizedDrawMedianMs}};
  });
  // Restricted implicit graphs, inequality/region fills and polar implicit fields:
  // the GPU picture against the engine's own CPU geometry for the same source.
@@ -162,9 +189,9 @@ try {
   const {build2D}=await import('/src/graph/layers.ts');
   const N=256,S=64,bounds={x_min:-2,x_max:2,y_min:-2,y_max:2};
   const transform={cx:0,cy:0,sx:S,sy:S,width:N,height:N,dpr:1};
-  const sample=(source,degrees,prefer)=>{
-   const out=engine({operation:'graph_source',id:'g',source,viewport:bounds,context:{angle_mode:degrees?'degrees':'radians'},
-    options:{samples:600,discontinuity_threshold:8,contour_resolution:prefer?32:400,prefer_implicit_shader:prefer}});
+  const sample=(source,degrees,prefer,c={})=>{
+   const out=engine({operation:'graph_source',id:'g',source,viewport:c.viewport||bounds,context:{angle_mode:degrees?'degrees':'radians',...(c.functions?{functions:c.functions}:{})},
+    options:{samples:600,discontinuity_threshold:8,contour_resolution:prefer?32:400,prefer_implicit_shader:prefer,...(c.hidden?{hidden_line_ids:['g']}:{})}});
    return Array.isArray(out)?out[0]:(out.graph??out);
   };
   const cases=[
@@ -183,6 +210,16 @@ try {
    {name:'strict inequality stays on the CPU',source:'y<x^2',kind:'cpu'},
    {name:'strict inequality degrees stays on the CPU',source:'y>sin(90x)',kind:'cpu',degrees:true},
    {name:'strict region stays on the CPU',source:'y>x^2 and y<1.5',kind:'cpu'},
+   // A jump field needs a boundary stroke the GPU cannot project: CPU while its lines are shown.
+   {name:'jump fill with lines stays on the CPU',source:'floor(x)<=y',kind:'cpu'},
+   // With the lines hidden there is no stroke to draw, so the same fills take the GPU.
+   {name:'hidden jump fill',source:'floor(x)<=y',kind:'fill',hidden:true,required:true},
+   {name:'hidden strict fill',source:'y<x^2',kind:'fill',hidden:true,required:true},
+   {name:'hidden strict degrees fill',source:'y>sin(90x)',kind:'fill',hidden:true,degrees:true,required:true},
+   {name:'hidden mandelbrot fill',source:'g(24,0,0,x,y)<14',kind:'fill',hidden:true,required:true,loop:true,
+    functions:{g:{parameters:['n','a','b','c','d'],body:'{n=0:0,a^2+b^2>4:n,g(n-1,a^2-b^2+c,2*a*b+d,c,d)}'}}},
+   {name:'mandelbrot with lines shown stays on the CPU',source:'g(24,0,0,x,y)<14',kind:'cpu',
+    functions:{g:{parameters:['n','a','b','c','d'],body:'{n=0:0,a^2+b^2>4:n,g(n-1,a^2-b^2+c,2*a*b+d,c,d)}'}}},
   ];
   const canvas=document.createElement('canvas');const errors=[];let pending=false;
   const renderer=new Renderer2D(canvas,e=>errors.push(String(e)),()=>{pending=true;});
@@ -219,7 +256,7 @@ try {
   const failures=[],report=[];
   for(const c of cases) {
    try {
-    const fast=sample(c.source,c.degrees,true),cpu=sample(c.source,c.degrees,false);
+    const fast=sample(c.source,c.degrees,true,c),cpu=sample(c.source,c.degrees,false,c);
     if(c.kind==='cpu') {
      if(fast.implicit_shader)failures.push({case:c.name,problem:'strict boundary was drawn on the GPU'});
      else if(!(fast.inequality_mesh?.length>0)||!(fast.contours?.length>0||fast.styled_contours?.length>0))failures.push({case:c.name,problem:'CPU geometry missing'});
@@ -275,7 +312,7 @@ try {
      }
      if(total&&covered/total<.97)failures.push({case:c.name,problem:'GPU curve misses CPU contour',covered,total});
     }
-    if(c.kind==='fill') {
+    if(c.kind==='fill'&&!c.hidden) {
      // With the boundary strokes on, solid stroke pixels (opaque, unlike the
      // fill) must sit on a CPU boundary: a restriction must clip them too.
      const lined=await gpuPixels(fast,false);

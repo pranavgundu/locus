@@ -152,18 +152,26 @@ fn boundary_of(
 /// (`lhs - rhs`) as its boundary. The field may be undefined over parts of the view
 /// (undefined is outside, on the CPU and here). Jumps, unsafe float32 ranges and
 /// restrictions that are not provably defined stay on the CPU.
+///
+/// With `lines_hidden` (the row's boundary is not drawn) no stroke is needed, so the two
+/// reasons a boundary could not be drawn no longer apply: a strict relation (a dashed stroke)
+/// and a field with jumps (a stroke cannot project onto a jump). The predicate itself is
+/// evaluated pixel by pixel, so it only has to be float32-safe over the view.
 pub(super) fn inequality_shader_for(
     expr: &RestrictedExpression,
     relation: InequalityRelation,
     viewport: Viewport,
     context: &Context,
+    lines_hidden: bool,
 ) -> Result<ImplicitShader, Declined> {
     // The stroke pass cannot dash an arbitrary zero set: strict relations
     // (dashed boundaries) stay on the CPU.
-    if !matches!(
-        relation,
-        InequalityRelation::LessOrEqual | InequalityRelation::GreaterOrEqual
-    ) {
+    if !lines_hidden
+        && !matches!(
+            relation,
+            InequalityRelation::LessOrEqual | InequalityRelation::GreaterOrEqual
+        )
+    {
         return Err("a strict inequality (< or >) has a dashed boundary, which the GPU cannot draw; use <= or >= for the fast path".into());
     }
     if !coordinates_resolve(viewport) {
@@ -172,7 +180,17 @@ pub(super) fn inequality_shader_for(
     let restrictions = restriction_programs(expr, viewport, context)?;
     let field = decline(FastProgram::compile(&expr.expression, &["x", "y"], &[], context), NOT_COMPILABLE)?;
     let mask = restriction_mask(&restrictions)?;
-    let boundary = boundary_of(&field, viewport, None, mask.as_ref())?;
+    let boundary = if lines_hidden {
+        if field.is_bool() {
+            return Err("its boundary is a condition, not an equation".into());
+        }
+        if !field.shader_safe(&view_box(viewport)) {
+            return Err(RANGE.into());
+        }
+        None
+    } else {
+        boundary_of(&field, viewport, None, mask.as_ref())?
+    };
     let relation = match relation {
         InequalityRelation::Less => FillRelation::Less,
         InequalityRelation::LessOrEqual => FillRelation::LessOrEqual,
@@ -309,7 +327,7 @@ mod tests {
         viewport: Viewport,
         context: &Context,
     ) -> Option<ImplicitShader> {
-        super::inequality_shader_for(expr, relation, viewport, context).ok()
+        super::inequality_shader_for(expr, relation, viewport, context, false).ok()
     }
     fn region_shader_for(expr: &RestrictedExpression, source: &str, viewport: Viewport, context: &Context) -> Option<ImplicitShader> {
         super::region_shader_for(expr, source, viewport, context).ok()
@@ -569,6 +587,7 @@ mod tests {
                 InequalityRelation::LessOrEqual,
                 view(),
                 &with_slider(a),
+                false,
             ) else {
                 panic!("expected a fill shader")
             };
@@ -593,7 +612,7 @@ mod tests {
         assert!(explicit("x^2+y^2-1", far).contains("too far"));
         assert!(explicit("x^2+y^2+1", view()).contains("does not reach zero"));
         assert!(explicit("sum(k*x,k,1,10)-y", view()).contains("sums"), "{}", explicit("sum(k*x,k,1,10)-y", view()));
-        let strict = why(super::inequality_shader_for(&compile_restricted("y-x^2").unwrap(), InequalityRelation::Less, view(), &context));
+        let strict = why(super::inequality_shader_for(&compile_restricted("y-x^2").unwrap(), InequalityRelation::Less, view(), &context, false));
         assert!(strict.contains("strict inequality"), "{strict}");
         assert!(strict.contains("<="), "it should say what to type instead: {strict}");
     }

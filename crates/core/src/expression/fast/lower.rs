@@ -483,9 +483,38 @@ impl Lowering<'_> {
             return None;
         }
         let mut range = None;
-        let body = lift_range(list, LANE, &mut range)?;
+        let mut needs = Vec::new();
+        let body = match list {
+            Expr::Comprehension(bindings, body) if bindings.len() == 1 => {
+                let (name, source) = &bindings[0];
+                let Expr::Sequence(a, None, b) = source else {
+                    return None;
+                };
+                let (a, b) = (signed_number(a)?, signed_number(b)?);
+                if a.fract() != 0.0 || b.fract() != 0.0 || a.abs() > 1e9 || b.abs() > 1e9 {
+                    return None;
+                }
+                // The body must be a scalar in the bound name: no range of its own (a
+                // range there would make each element a list), and the name must not
+                // be a function or already be the lane.
+                if name == LANE || self.context.functions.contains_key(name) {
+                    return None;
+                }
+                let renamed = rename_variable(body, name, LANE)?;
+                let mut none_allowed = Some((f64::NAN, f64::NAN));
+                let body = lift_range(&renamed, LANE, &mut none_allowed, &mut needs)?;
+                range = Some((a, b));
+                body
+            }
+            _ => lift_range(list, LANE, &mut range, &mut needs)?,
+        };
         let (start, end) = range?;
         if end < start || end - start >= crate::expression::limits::MAX_LIST_ITEMS as f64 {
+            return None;
+        }
+        // Every term must be defined: the list functions skip an undefined element but a
+        // series is undefined if any term is.
+        if !needs.iter().all(|(need, e)| need.holds(e, LANE, start, end)) {
             return None;
         }
         let product = matches!(name, "prod" | "product");
@@ -915,13 +944,16 @@ impl Lowering<'_> {
 /// arithmetic operators and the scalar functions, broadcast over the list.
 /// Anything that mixes elements (`sort`, `max`, a dot product, an index) returns
 /// `None`, as does more than one distinct range.
-fn lift_range(e: &Expr, lane: &str, range: &mut Option<(f64, f64)>) -> Option<Expr> {
+fn lift_range(
+    e: &Expr,
+    lane: &str,
+    range: &mut Option<(f64, f64)>,
+    needs: &mut Vec<(Need, Expr)>,
+) -> Option<Expr> {
     Some(match e {
         Expr::Num(_) | Expr::Var(_) => e.clone(),
         Expr::Sequence(start, None, end) => {
-            let (Expr::Num(a), Expr::Num(b)) = (start.as_ref(), end.as_ref()) else {
-                return None;
-            };
+            let (a, b) = (&signed_number(start)?, &signed_number(end)?);
             if a.fract() != 0.0 || b.fract() != 0.0 || a.abs() > 1e9 || b.abs() > 1e9 {
                 return None;
             }
@@ -932,13 +964,13 @@ fn lift_range(e: &Expr, lane: &str, range: &mut Option<(f64, f64)>) -> Option<Ex
             Expr::Var(lane.into())
         }
         Expr::Unary(op @ (TokenKind::Minus | TokenKind::Plus), x) => {
-            Expr::Unary(op.clone(), Box::new(lift_range(x, lane, range)?))
+            Expr::Unary(op.clone(), Box::new(lift_range(x, lane, range, needs)?))
         }
         Expr::Binary(op @ (TokenKind::Plus | TokenKind::Minus | TokenKind::Star), a, b) => {
             Expr::Binary(
                 op.clone(),
-                Box::new(lift_range(a, lane, range)?),
-                Box::new(lift_range(b, lane, range)?),
+                Box::new(lift_range(a, lane, range, needs)?),
+                Box::new(lift_range(b, lane, range, needs)?),
             )
         }
         // Division and powers are undefined for some elements, which the list
@@ -947,16 +979,37 @@ fn lift_range(e: &Expr, lane: &str, range: &mut Option<(f64, f64)>) -> Option<Ex
         Expr::Binary(TokenKind::Slash, a, b) if matches!(b.as_ref(), Expr::Num(d) if *d != 0.0) => {
             Expr::Binary(
                 TokenKind::Slash,
-                Box::new(lift_range(a, lane, range)?),
+                Box::new(lift_range(a, lane, range, needs)?),
                 b.clone(),
             )
+        }
+        Expr::Binary(TokenKind::Slash, a, b) => {
+            let divisor = lift_range(b, lane, range, needs)?;
+            needs.push((Need::NonZero, divisor.clone()));
+            Expr::Binary(
+                TokenKind::Slash,
+                Box::new(lift_range(a, lane, range, needs)?),
+                Box::new(divisor),
+            )
+        }
+        // A negative whole power divides by the base.
+        Expr::Binary(TokenKind::Caret, a, b) if signed_number(b).is_some_and(|n| n.fract() == 0.0 && (-64.0..0.0).contains(&n)) => {
+            let base = lift_range(a, lane, range, needs)?;
+            needs.push((Need::NonZero, base.clone()));
+            Expr::Binary(TokenKind::Caret, Box::new(base), b.clone())
         }
         Expr::Binary(TokenKind::Caret, a, b) if matches!(b.as_ref(), Expr::Num(n) if n.fract() == 0.0 && (0.0..=64.0).contains(n)) => {
             Expr::Binary(
                 TokenKind::Caret,
-                Box::new(lift_range(a, lane, range)?),
+                Box::new(lift_range(a, lane, range, needs)?),
                 b.clone(),
             )
+        }
+        Expr::Call(name, args) if args.len() == 1 && matches!(name.as_str(), "sqrt" | "ln" | "log") => {
+            let arg = lift_range(&args[0], lane, range, needs)?;
+            let need = if name == "sqrt" { Need::NonNegative } else { Need::Positive };
+            needs.push((need, arg.clone()));
+            Expr::Call(name.clone(), vec![arg])
         }
         Expr::Call(name, args)
             if args.len() == 1
@@ -978,8 +1031,118 @@ fn lift_range(e: &Expr, lane: &str, range: &mut Option<(f64, f64)>) -> Option<Ex
                         | "erfc"
                 ) =>
         {
-            Expr::Call(name.clone(), vec![lift_range(&args[0], lane, range)?])
+            Expr::Call(name.clone(), vec![lift_range(&args[0], lane, range, needs)?])
         }
+        _ => return None,
+    })
+}
+
+
+/// A number, possibly negated (`-3` parses as a negation of 3).
+fn signed_number(e: &Expr) -> Option<f64> {
+    match e {
+        Expr::Num(n) => Some(*n),
+        Expr::Unary(TokenKind::Minus, x) => signed_number(x).map(|n| -n),
+        _ => None,
+    }
+}
+
+/// What a lifted term needs of the lane for every element to be defined.
+#[derive(Clone, Copy)]
+enum Need {
+    NonZero,
+    NonNegative,
+    Positive,
+}
+impl Need {
+    /// Proved over every whole number of `[lo, hi]` from an enclosure of the expression;
+    /// anything the enclosure cannot bound fails.
+    fn holds(self, e: &Expr, lane: &str, lo: f64, hi: f64) -> bool {
+        let Some((a, b)) = lane_bounds(e, lane, lo, hi) else {
+            return false;
+        };
+        let slack = 1e-9 * a.abs().max(b.abs());
+        match self {
+            Need::NonZero => a > slack || b < -slack,
+            Need::NonNegative => a >= 0.0,
+            Need::Positive => a > slack,
+        }
+    }
+}
+
+/// A closed interval containing the value of `e` for every lane value in `[lo, hi]`.
+fn lane_bounds(e: &Expr, lane: &str, lo: f64, hi: f64) -> Option<(f64, f64)> {
+    let r = match e {
+        Expr::Num(n) => (*n, *n),
+        Expr::Var(v) if v == lane => (lo, hi),
+        Expr::Unary(TokenKind::Plus, x) => lane_bounds(x, lane, lo, hi)?,
+        Expr::Unary(TokenKind::Minus, x) => {
+            let (a, b) = lane_bounds(x, lane, lo, hi)?;
+            (-b, -a)
+        }
+        Expr::Binary(op @ (TokenKind::Plus | TokenKind::Minus | TokenKind::Star), a, b) => {
+            let (a0, a1) = lane_bounds(a, lane, lo, hi)?;
+            let (b0, b1) = lane_bounds(b, lane, lo, hi)?;
+            match op {
+                TokenKind::Plus => (a0 + b0, a1 + b1),
+                TokenKind::Minus => (a0 - b1, a1 - b0),
+                _ => {
+                    let p = [a0 * b0, a0 * b1, a1 * b0, a1 * b1];
+                    (p.iter().cloned().fold(f64::INFINITY, f64::min), p.iter().cloned().fold(f64::NEG_INFINITY, f64::max))
+                }
+            }
+        }
+        Expr::Binary(TokenKind::Caret, a, n) => {
+            let Expr::Num(n) = n.as_ref() else { return None };
+            if n.fract() != 0.0 || !(0.0..=64.0).contains(n) {
+                return None;
+            }
+            let (a0, a1) = lane_bounds(a, lane, lo, hi)?;
+            let n = *n as i32;
+            if n == 0 {
+                (1.0, 1.0)
+            } else if n % 2 == 1 {
+                (a0.powi(n), a1.powi(n))
+            } else if a0 >= 0.0 {
+                (a0.powi(n), a1.powi(n))
+            } else if a1 <= 0.0 {
+                (a1.powi(n), a0.powi(n))
+            } else {
+                (0.0, a0.abs().max(a1.abs()).powi(n))
+            }
+        }
+        Expr::Call(name, args) if args.len() == 1 && name == "abs" => {
+            let (a, b) = lane_bounds(&args[0], lane, lo, hi)?;
+            if a >= 0.0 {
+                (a, b)
+            } else if b <= 0.0 {
+                (-b, -a)
+            } else {
+                (0.0, a.abs().max(b.abs()))
+            }
+        }
+        _ => return None,
+    };
+    (r.0.is_finite() && r.1.is_finite()).then_some(r)
+}
+
+/// `e` with the free variable `from` renamed `to`; `None` if `e` rebinds `from`
+/// (a comprehension or a range) or is not one of the forms a lifted term may take.
+fn rename_variable(e: &Expr, from: &str, to: &str) -> Option<Expr> {
+    Some(match e {
+        Expr::Num(_) => e.clone(),
+        Expr::Var(v) if v == from => Expr::Var(to.into()),
+        Expr::Var(_) => e.clone(),
+        Expr::Unary(op, x) => Expr::Unary(op.clone(), Box::new(rename_variable(x, from, to)?)),
+        Expr::Binary(op, a, b) => Expr::Binary(
+            op.clone(),
+            Box::new(rename_variable(a, from, to)?),
+            Box::new(rename_variable(b, from, to)?),
+        ),
+        Expr::Call(name, args) => Expr::Call(
+            name.clone(),
+            args.iter().map(|a| rename_variable(a, from, to)).collect::<Option<_>>()?,
+        ),
         _ => return None,
     })
 }
