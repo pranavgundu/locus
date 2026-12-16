@@ -1,0 +1,70 @@
+# Scheduled benchmarks (not per push): engine backend, latency and first-load time, stored as an
+# artifact so two runs can be compared by hand. Numbers from shared runners are noisy: compare
+# trends over several runs, never gate on a single one.
+#
+# UNTESTED on GitHub Actions. The same commands were run locally (macOS) and work there.
+name: Bench
+
+on:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: 1.4.5
+  NODE_VERSION: 26
+  WASM_PACK_VERSION: 0.15.1
+
+jobs:
+  bench:
+    name: Benchmarks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Restore Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust-wasm
+      - name: Install wasm-pack
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack@${{ env.WASM_PACK_VERSION }}
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Install Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Build WASM and the web app
+        run: |
+          bun run wasm
+          bun run wasm:simd
+          bun run wasm:mathfield
+          bunx vite build
+      - name: Install Playwright Chromium
+        run: bunx playwright install --with-deps chromium
+      - name: Run benchmarks
+        run: |
+          mkdir -p bench-results
+          node scripts/bench/backend.mjs | tee bench-results/backend.txt
+          node scripts/bench/latency.mjs | tee bench-results/latency.txt
+          node scripts/bench/load.mjs dist 9 | tee bench-results/load.json
+          LOCUS_THROTTLE=4 node scripts/bench/load.mjs dist 9 | tee bench-results/load-4x.json
+          node scripts/check/size.mjs dist --print | tee bench-results/size.txt
+      - name: Upload results
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-${{ github.run_id }}
+          path: bench-results

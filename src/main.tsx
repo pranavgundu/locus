@@ -9,6 +9,7 @@ import { postNotice } from "./lib/notice";
 import { EMBED } from "./lib/embed";
 import { applyTheme } from "./state/theme";
 import { startVersionHistory } from "./io/versions";
+import { startOpenedGraphs } from "./io/opened";
 import { initTheme } from "./state/theme";
 import { useGraph } from "./state/store";
 import { cubeHalf, useScene } from "./engine/scene";
@@ -36,6 +37,7 @@ if (EMBED) {
   restore();
   startAutosave();
   startVersionHistory();
+  startOpenedGraphs();
   openExampleFromAddress();
 }
 openSharedFromAddress();

@@ -7,7 +7,7 @@ import { ExpressionList } from "./components/expressions/List";
 import { Keypad } from "./components/Keypad";
 import { Icon, TooltipProvider } from "./components/ui";
 import { Plot2D } from "./graph/Plane";
-import { Plot3D } from "./graph/Space";
+import { LazyPlot3D } from "./graph/Lazy";
 import { useGraph } from "./state/store";
 import { SliderPlayback } from "./state/playback";
 import { startSceneSync, useScene } from "./engine/scene";
@@ -143,7 +143,7 @@ function Calculator() {
             className="absolute -right-[3px] top-0 z-10 h-full w-[6px] cursor-col-resize hover:bg-rule/60 focus-visible:bg-accent"
             onPointerDown={onDividerDown} onPointerMove={onDividerMove} onPointerUp={onDividerUp} onPointerCancel={() => { resize.current = null; }} />}
         </aside>
-        <main data-plot className="relative min-h-0 min-w-0">{mode === "2d" ? <Plot2D /> : <Plot3D />}</main>
+        <main data-plot className="relative min-h-0 min-w-0">{mode === "2d" ? <Plot2D /> : <LazyPlot3D />}</main>
         {keypad && <Keypad mobile={mobile} />}
       </div>
       <ShortcutsDialog />
