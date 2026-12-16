@@ -64,7 +64,7 @@ jobs:
           LOCUS_THROTTLE=4 node scripts/bench/load.mjs dist 9 | tee bench-results/load-4x.json
           node scripts/check/size.mjs dist --print | tee bench-results/size.txt
       - name: Upload results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bench-${{ github.run_id }}
           path: bench-results
