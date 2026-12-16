@@ -567,7 +567,8 @@ pub(super) fn builtin(
         "rgb" | "rgb255" | "hsv" | "okhsv" | "oklab" | "oklch" | "tone" => {
             appearance::call(name, a)
         }
-        "histogram" | "dotplot" | "boxplot" => plots::call(name, a),
+        "histogram" | "dotplot" | "boxplot" | "barplot" | "qqplot" | "residplot" | "confband"
+        | "predband" => plots::call(name, a),
         "normaldist" | "uniformdist" | "tdist" | "chisqdist" | "binomialdist" | "poissondist"
         | "geodist" | "discretedist" | "pdf" | "cdf" | "inversecdf" | "random" | "shuffle" => {
             probability::call(name, a, rng)

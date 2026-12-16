@@ -25,7 +25,7 @@ pub(super) fn sample(
             expression,
             color_expression,
         } => {
-            let z_range = cube_z_range(viewport)?;
+            let z_range = cube_z_range(viewport, o)?;
             let field = compile_restricted(expression)?;
             let field = match field.expression.zero_set_residual(&graph_context) {
                 Some(residual) => field.with_expression(residual),
@@ -248,10 +248,15 @@ pub(super) fn sample(
     Ok(out)
 }
 
-/// The 3D view sends its cube as the x and y bounds; z spans the same interval as x,
-/// so a surface fills the cube at every zoom instead of stopping at a fixed height.
-fn cube_z_range(viewport: Viewport) -> Result<(f64, f64), String> {
-    valid_interval(viewport.x_min, viewport.x_max)
+/// The 3D view sends its box as the x and y bounds and the z bounds in the options. Without
+/// z bounds z spans the same interval as x (the cube), so a surface fills the cube at every
+/// zoom instead of stopping at a fixed height.
+fn cube_z_range(viewport: Viewport, o: SamplingOptions) -> Result<(f64, f64), String> {
+    match (o.z_min, o.z_max) {
+        (Some(lo), Some(hi)) => valid_interval(lo, hi),
+        (None, None) => valid_interval(viewport.x_min, viewport.x_max),
+        _ => Err("z_min and z_max must be given together".into()),
+    }
 }
 
 /// A 3D inequality as a solid clipped to the view cube: the boundary surface inside the cube,
@@ -263,7 +268,7 @@ fn inequality_solid(
     o: SamplingOptions,
     context: &mut Context,
 ) -> Result<Vec<SurfaceTriangle3d>, String> {
-    let z_range = cube_z_range(viewport)?;
+    let z_range = cube_z_range(viewport, o)?;
     let resolution = o.implicit_surface_resolution;
     let mut triangles = match field.split_region() {
         None => implicit_surface(field, None, viewport, z_range, resolution, context)?,
@@ -299,6 +304,8 @@ fn inequality_solid(
     let inset = 1e-4
         * (viewport.x_max - viewport.x_min)
             .abs()
+            .min((viewport.y_max - viewport.y_min).abs())
+            .min((z_range.1 - z_range.0).abs())
             .max(f64::MIN_POSITIVE);
     let (x, y, z) = (
         (viewport.x_min, viewport.x_max),

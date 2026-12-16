@@ -1,0 +1,15 @@
+{
+  "note": "Baselines from `vite build` at the commit that added this file (byte-identical across repeated builds, so noise is zero; margins cover toolchain drift and ordinary growth). Raise a baseline on purpose in the same change that grows it: node scripts/check/size.mjs dist --print.",
+  "files": [
+    { "name": "main script", "match": "^index-.*\\.js$", "count": 1, "bytes": 712264, "gzip": 230614, "margin": 0.04 },
+    { "name": "3D renderer chunk", "match": "^Space-.*\\.js$", "count": 1, "bytes": 34670, "gzip": 13106, "margin": 0.1 },
+    { "name": "example catalogue chunk", "match": "^examples-.*\\.js$", "count": 1, "bytes": 35998, "gzip": 11632, "margin": 0.15 },
+    { "name": "styles", "match": "^index-.*\\.css$", "count": 1, "bytes": 44926, "gzip": 9930, "margin": 0.1 },
+    { "name": "engine wasm (plain and SIMD, each)", "match": "^locus_wasm_bg-.*\\.wasm$", "count": 2, "bytes": 5518377, "gzip": 1736413, "margin": 0.08 },
+    { "name": "editor wasm", "match": "^mathfield_wasm_bg-.*\\.wasm$", "count": 1, "bytes": 160419, "gzip": 65690, "margin": 0.1 }
+  ],
+  "totals": [
+    { "name": "all scripts", "match": "\\.js$", "bytes": 828903, "margin": 0.05 },
+    { "name": "all wasm", "match": "\\.wasm$", "bytes": 11107101, "margin": 0.08 }
+  ]
+}

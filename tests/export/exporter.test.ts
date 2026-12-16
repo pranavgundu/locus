@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { exportPNG, exportSVG, registerPlot } from "../../src/graph/exporter";
+import { captureSequence, exportPNG, exportSVG, registerPlot, sizeRatio, MAX_EXPORT_PIXELS } from "../../src/graph/exporter";
+import { pixelRatio } from "../../src/graph/scale";
 import { useGraph } from "../../src/state/store";
 import { DEFAULT_SETTINGS, newImage } from "../../src/state/model";
 import type { Layer, Transform } from "../../src/graph/types";
@@ -149,4 +150,50 @@ test("SVG places image rows under the graphs, or over them in the foreground, wi
   expect(back).toBeGreaterThan(0);
   expect(svg).toContain('opacity="0.5" transform="translate(500.00 250.00) rotate(-90.0000) scale(-1 1)"');
   expect(back).toBeLessThan(curve); expect(front).toBeGreaterThan(curve);
+});
+
+test("sizeRatio turns a scale or a target width into a device ratio and clamps to the limits", () => {
+  const css = { width: 1000, height: 700 };
+  expect(sizeRatio(css, { scale: 2 })).toEqual({ ratio: 2, clamped: false });
+  expect(sizeRatio(css, { width: 3000 })).toEqual({ ratio: 3, clamped: false });
+  expect(sizeRatio(css, {})).toBeNull();
+  expect(sizeRatio({ width: 0, height: 0 }, { scale: 2 })).toBeNull();
+  const big = sizeRatio(css, { scale: 20 })!;
+  expect(big.clamped).toBe(true);
+  expect(1000 * big.ratio * 700 * big.ratio).toBeLessThanOrEqual(MAX_EXPORT_PIXELS * 1.0001);
+  expect(sizeRatio({ width: 100, height: 100 }, { scale: 1000 })!.ratio).toBeLessThanOrEqual(81.92);
+});
+test("a scaled PNG paints at the larger ratio and then restores the screen's", async () => {
+  const seen: number[] = [], rest: boolean[] = [];
+  const before = pixelRatio();
+  cleanup.push(registerPlot({ ...plot(), paint: () => { seen.push(pixelRatio()); }, rest: (on) => rest.push(on) }));
+  await exportPNG({ scale: 4 });
+  expect(seen).toEqual([4, before]);
+  expect(rest).toEqual([true, false]);
+  expect(pixelRatio()).toBe(before);
+  expect(blobs).toHaveLength(1);
+});
+test("a scaled PNG restores the ratio even when painting throws", async () => {
+  const before = pixelRatio();
+  cleanup.push(registerPlot({ ...plot(), paint: () => { throw new Error("lost context"); } }));
+  await expect(exportPNG({ scale: 2 })).rejects.toThrow("lost context");
+  expect(pixelRatio()).toBe(before);
+});
+test("a scaled PNG says when the size was reduced", async () => {
+  register();
+  const message = await exportPNG({ scale: 50 });
+  expect(message).toContain("The size was reduced");
+});
+test("a capture sequence holds one ratio for every frame and restores afterwards", async () => {
+  const seen: number[] = [];
+  cleanup.push(registerPlot({ ...plot(), paint: () => { seen.push(pixelRatio()); } }));
+  const before = pixelRatio();
+  let info: { width: number; height: number } | undefined;
+  await captureSequence({ width: 400 }, async (capture, i) => {
+    info = i;
+    expect(await capture()).not.toBeNull(); expect(await capture()).not.toBeNull();
+  });
+  expect(info).toEqual({ width: 400, height: 300, clamped: false });
+  expect(seen).toEqual([0.5, 0.5, before]);
+  expect(pixelRatio()).toBe(before);
 });

@@ -9,6 +9,7 @@ Choose **+ → Table** at the bottom of the expression list, or type `table` int
 - Cells are math, like the expression list: `1/2` becomes a fraction, and a cell can hold an expression such as `sqrt(2)` or a slider name.
 - Move between cells with <kbd>Tab</kbd>, <kbd>Enter</kbd> or the arrow keys.
 - Paste a block of cells straight from a spreadsheet (up to 2,000 rows and 32 columns).
+- Drop a `.csv` or `.tsv` file onto the expression list, or use **Import CSV or TSV** in the add menu. The delimiter (comma, semicolon or tab), a header row, quoted fields and decimal commas are detected; text columns are skipped and at most 10,000 rows and 32 columns are kept. A file's headers become a note if they are not valid column names. Long tables only mount the rows in view, so 10,000 rows stay fast.
 - Rename a column by editing its header. Add columns with the + beside the table; hover a column header to remove it, or a row number to delete that row.
 - The dot in a column header shows or hides that column's points.
 
@@ -27,3 +28,5 @@ Models that are not linear in their parameters are fitted numerically and can la
 :::
 
 <Examples section="tables" />
+
+Under a table, **Copy** puts it on the clipboard as tab-separated text (headers first), which spreadsheets paste into cells, and **CSV** downloads it as a CSV file. Blank cells stay blank.

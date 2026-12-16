@@ -1,4 +1,4 @@
-import { IMAGE_FIELDS, INKS, LABEL_ANCHORS, MAX_MATRIX_SIZE, PLAY_MODES, POINT_SHAPES, DEFAULT_SETTINGS, DEFAULT_VIEW, DEFAULT_CAMERA, isAxisArrowMode, validView, type Camera3D, type GraphSettings, type Row, type View2D } from "../state/model";
+import { IMAGE_FIELDS, INKS, LABEL_ANCHORS, MAX_MATRIX_SIZE, PLAY_MODES, POINT_SHAPES, DEFAULT_SETTINGS, DEFAULT_VIEW, DEFAULT_CAMERA, MAX_SPIN, isAxisArrowMode, validView, type Camera3D, type GraphSettings, type Row, type View2D } from "../state/model";
 import { MAX_CONTOURS } from "../graph/contours";
 
 export type SavedGraph = { title: string; rows: Row[]; settings?: Partial<GraphSettings>; view: View2D; mode?: "2d" | "3d"; camera?: Camera3D };
@@ -13,8 +13,10 @@ const color = (v: unknown) => text(v) && ((INKS as readonly string[]).includes(v
 /** Images are embedded pictures or web addresses; never script or other URL schemes. */
 export const imageSource = (src: string) => /^data:image\/(png|jpeg|avif|gif|webp|svg\+xml|bmp);/i.test(src) || /^https?:\/\//i.test(src);
 
-const BOOL_KEYS = ["grid", "minorGrid", "axisNumbers", "arrows", "xAxisNumbers", "yAxisNumbers", "lockAspect", "fractions", "complex", "polarGrid", "xAxis", "yAxis", "firstQuadrant", "lockViewport", "projector", "xLog", "yLog",
+const BOOL_KEYS = ["grid", "minorGrid", "axisNumbers", "arrows", "xAxisNumbers", "yAxisNumbers", "lockAspect", "fractions", "complex", "polarGrid", "xAxis", "yAxis", "firstQuadrant", "lockViewport", "projector", "xLog", "yLog", "decimalComma",
   "translucent", "noLighting", "richLighting", "noRotation", "noZoom", "noAxes3d", "noAxisNames"] as const;
+/** A saved spin: a nonzero finite turn rate within `MAX_SPIN`. Anything else means no spin. */
+const spinOf = (v: unknown): v is number => finite(v) && v !== 0 && Math.abs(v) <= MAX_SPIN;
 const unit = (v: unknown): v is number => finite(v) && v >= 0 && v <= 1;
 /** Largest line width, point size or label size (pixels) a saved graph may ask for; more only hangs the renderer. */
 export const MAX_SIZE = 100;
@@ -56,7 +58,8 @@ export function recoverSavedGraph(value: unknown): SavedGraph | null {
     settings: sanitizeSettings(value.settings) ?? DEFAULT_SETTINGS,
     view: validView(value.view) ? value.view : DEFAULT_VIEW,
     mode: value.mode === "3d" ? "3d" : "2d",
-    camera: camera && record(camera) && finite(camera.azimuth) && finite(camera.elevation) && finite(camera.zoom) && camera.zoom > 0 ? { azimuth: camera.azimuth, elevation: camera.elevation, zoom: camera.zoom } : DEFAULT_CAMERA,
+    camera: camera && record(camera) && finite(camera.azimuth) && finite(camera.elevation) && finite(camera.zoom) && camera.zoom > 0
+      ? { azimuth: camera.azimuth, elevation: camera.elevation, zoom: camera.zoom, ...(spinOf(camera.spin) ? { spin: camera.spin } : {}) } : DEFAULT_CAMERA,
   };
 }
 
@@ -117,7 +120,7 @@ export function validSavedGraph(value: unknown): value is SavedGraph {
   if (ids.size !== value.rows.length || !soundFolders(value.rows, folders)) return false;
   if (!validView(value.view)) return false;
   if (!optional(value.mode, m => m === "2d" || m === "3d")) return false;
-  if (!optional(value.camera, c => record(c) && finite(c.azimuth) && finite(c.elevation) && finite(c.zoom) && c.zoom > 0)) return false;
+  if (!optional(value.camera, c => record(c) && finite(c.azimuth) && finite(c.elevation) && finite(c.zoom) && c.zoom > 0 && optional(c.spin, finite))) return false;
   const s = value.settings;
   return s === undefined || (record(s)
     && BOOL_KEYS.every(k => optional(s[k], boolean)) && optional(s.perspective, unit)

@@ -41,6 +41,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "keypad", group: "General", label: "Show or hide the keypad", mac: ["Ctrl+K"], other: ["Alt+K"], whileTyping: true },
   { id: "mode", group: "General", label: "Switch between 2D and 3D", mac: ["Ctrl+Cmd+3"], other: ["Ctrl+Alt+3"], whileTyping: true },
   { id: "angle", group: "General", label: "Switch degrees and radians", mac: ["Ctrl+D"], other: ["Alt+D"], whileTyping: true },
+  { id: "present", group: "General", label: "Present: show only the graph", mac: ["Ctrl+Cmd+P"], other: ["Ctrl+Alt+P"], whileTyping: true },
   { id: "theme", group: "General", label: "Switch light and dark", mac: ["Ctrl+Cmd+N"], other: ["Ctrl+Alt+N"], whileTyping: true },
 
   { id: "list", group: "Expressions", label: "Go to the expression list", mac: ["Ctrl+Cmd+E"], other: ["Ctrl+Alt+E"], whileTyping: true },
@@ -84,7 +85,7 @@ export const SHORTCUTS: Shortcut[] = [
 
 /** Shortcuts the app-wide handler acts on; the rest are listed for help only. */
 export const HANDLED = new Set([
-  "help", "palette", "undo", "redo", "save", "open", "export", "clear", "settings", "guide", "keypad", "mode", "angle", "theme",
+  "help", "palette", "undo", "redo", "save", "open", "export", "clear", "settings", "guide", "keypad", "mode", "angle", "theme", "present",
   "list", "add-expression", "add-note", "add-folder", "add-table", "add-image", "duplicate", "delete", "hide", "style",
   "move-up", "move-down", "collapse-all", "expand-all", "select-all", "remove-selected", "deselect",
   "zoom-in", "zoom-out", "zoom-home", "zoom-fit", "focus-graph",

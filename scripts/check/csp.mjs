@@ -76,6 +76,41 @@ try {
     }
     await collect(page); await page.close();
   });
+  await check('a 2x image, a GIF and WebM animation, and Desmos JSON export under the policy', async () => {
+    const page = await open('?perf&example=aurora');
+    await settled(page);
+    const download = async (click) => {
+      const [d] = await Promise.all([page.waitForEvent('download'), click()]);
+      const path = await d.path();
+      return { name: d.suggestedFilename(), bytes: (await import('node:fs')).readFileSync(path) };
+    };
+    const menu = async item => { await page.getByRole('button', { name: 'Export', exact: true }).click(); await page.getByRole('menuitem', { name: item }).click(); };
+    const big = await download(() => menu('Export 2x image'));
+    assert.ok(big.name.endsWith('.png'));
+    const [width, height] = [big.bytes.readUInt32BE(16), big.bytes.readUInt32BE(20)];
+    const css = await page.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.width, r.height]; });
+    assert.deepEqual([width, height], [Math.round(css[0] * 2), Math.round(css[1] * 2)]);
+    const desmos = await download(() => menu('Export Desmos JSON'));
+    assert.ok(Array.isArray(JSON.parse(desmos.bytes.toString()).expressions.list));
+    const animate = async format => {
+      await menu('Export animation');
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('radio', { name: format === 'gif' ? 'GIF' : 'WebM' }).click();
+      await dialog.getByLabel('Seconds').fill('1'); await dialog.getByLabel('Width').fill('240'); await dialog.getByLabel('Frames per second').fill('10');
+      const file = await download(() => dialog.getByRole('button', { name: 'Export', exact: true }).click());
+      await page.waitForSelector('[role=dialog]', { state: 'detached' });
+      return file;
+    };
+    const gif = await animate('gif');
+    assert.equal(gif.bytes.subarray(0, 6).toString(), 'GIF89a');
+    let frames = 0; for (let i = 0; i < gif.bytes.length - 3; i++) if (gif.bytes[i] === 0x21 && gif.bytes[i + 1] === 0xf9 && gif.bytes[i + 2] === 4) frames++;
+    assert.equal(frames, 10);
+    if (await page.evaluate(() => typeof VideoEncoder === 'function' && VideoEncoder.isConfigSupported({ codec: 'vp8', width: 240, height: 200 }).then(r => r.supported))) {
+      const webm = await animate('webm');
+      assert.equal(webm.bytes.readUInt32BE(0), 0x1a45dfa3);
+    } else console.log('  (WebCodecs unavailable in this browser: WebM skipped)');
+    await collect(page); await page.close();
+  });
   await check('a picture can be added to a graph', async () => {
     const page = await open('?perf');
     await page.locator('input[type=file][accept="image/*"]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: png });

@@ -592,3 +592,102 @@ fn tab_skips_earlier_slots_and_reverse_tab_respects_the_caret() {
     assert!(editor.move_to_next_blank());
     assert!(editor.move_to_previous_blank());
 }
+
+fn app_pasted(text: &str) -> String {
+    let mut editor = app_editor();
+    editor.paste(text);
+    editor.latex()
+}
+
+#[test]
+fn pasted_ascii_is_typed_and_pasted_latex_is_read() {
+    // Plain text goes through the typing rules, exactly as if it had been typed.
+    for text in ["x+x", "(cos(t),sin(t)) for 0<=t<=2*pi", "a*b<=c", "2theta", "sin(x)/x"] {
+        assert_eq!(app_pasted(text), app_typed(text), "{text}");
+    }
+    assert_eq!(app_pasted("x^2+sqrt(x)"), "x^{2}+\\sqrt{x}");
+    assert_eq!(app_pasted("sqrt(x+1)/2"), "\\frac{\\sqrt{x+1}}{2}");
+    assert_eq!(app_pasted("sqrt(sqrt(x)+(1))"), "\\sqrt{\\sqrt{x}+\\left(1\\right)}");
+    assert_eq!(app_pasted("cbrt(8)+1"), "\\sqrt[3]{8}+1");
+    assert_eq!(app_pasted("sum_(k=1)^n k"), "\\sum_{k=1}^{n}\\ k");
+    assert_eq!(app_pasted("int_0^1 x^2"), "\\int_{0}^{1}\\ x^{2}");
+    assert_eq!(app_pasted("prod_(i=1)^(2n)i+1"), "\\prod_{i=1}^{2n}i+1");
+    // A term ends at the next operator, as in ASCII: x^2/3 is x squared over 3.
+    assert_eq!(app_pasted("1/2+3"), "\\frac{1}{2}+3");
+    assert_eq!(app_pasted("x^2/3"), "\\frac{x^{2}}{3}");
+    assert_eq!(app_pasted("x^2y+1"), "x^{2}y+1");
+    assert_eq!(app_pasted("e^-x+1"), "e^{-x}+1");
+    assert_eq!(app_pasted("e^(2x)/(a+b)"), "\\frac{e^{2x}}{a+b}");
+    assert_eq!(app_pasted("1/2^3+f(x)"), "\\frac{1}{2^{3}}+f\\left(x\\right)");
+    assert_eq!(app_pasted("x_1^2"), "x_{1}^{2}");
+    assert_eq!(app_pasted("a_n+1"), "a_{n}+1");
+    assert_eq!(app_pasted("e^sin(x)+1"), "e^{\\sin\\left(x\\right)}+1");
+    assert_eq!(app_pasted("a<=b"), "a\\le b");
+    // Blanks and line breaks collapse to one space that separates words.
+    assert_eq!(app_pasted("f(x)\n  for   x>0"), app_typed("f(x) for x>0"));
+    // Text with a backslash command or a braced script is LaTeX, as a copy from the editor is.
+    assert_eq!(app_pasted("\\frac{1}{2}"), "\\frac{1}{2}");
+    assert_eq!(app_pasted("x^{2}+1"), "x^{2}+1");
+    assert_eq!(app_pasted("x_{1}"), "x_{1}");
+}
+
+#[test]
+fn pasting_replaces_the_selection_and_copy_round_trips() {
+    let mut editor = app_editor();
+    editor.type_text("a+b");
+    editor.select_all();
+    editor.paste("x^2");
+    assert_eq!(editor.latex(), "x^{2}");
+    // A pasted `(` replaces the selection rather than wrapping it.
+    editor.select_all();
+    editor.paste("(1)");
+    assert_eq!(editor.latex(), "\\left(1\\right)");
+    // What the editor copies reads back unchanged.
+    let mut source = app_editor();
+    source.type_text("sqrt(x)/2+sum_(k=1)^n k");
+    let copied = source.latex();
+    source.select_all();
+    let selected = source.selected_latex().unwrap();
+    assert_eq!(selected, copied);
+    let mut target = app_editor();
+    target.paste(&selected);
+    assert_eq!(target.latex(), copied);
+}
+
+#[test]
+fn a_structure_word_firing_inside_a_longer_word_is_marked_and_backspace_takes_it_back() {
+    let marked = |e: &Editor| mathfield::html::render(e, true).contains("mf-conv");
+    // `point` is po then an integral, as in Desmos; Backspace restores the letters.
+    let mut editor = app_editor();
+    editor.type_text("point");
+    assert_eq!(editor.latex(), "po\\int");
+    assert!(marked(&editor));
+    assert!(editor.backspace());
+    assert_eq!(editor.latex(), "point");
+    assert!(!marked(&editor));
+    // `int` at the start of a run may be the start of `integral`: marked too, and the
+    // letters can then carry on as the word.
+    let mut options = mathfield::Options::default().with_words("sqrt sum prod int", "integral sin");
+    options.sum_starts_with_n_equals = true;
+    let mut editor = Editor::with_options(options);
+    editor.type_text("int");
+    assert!(marked(&editor));
+    editor.backspace();
+    assert_eq!(editor.latex(), "int");
+    editor.type_text("egral");
+    assert_eq!(editor.latex(), "\\operatorname{integral}");
+    // A word that cannot be the start of anything longer is a plain shortcut: no mark.
+    let mut editor = app_editor();
+    editor.type_text("prod");
+    assert!(!marked(&editor));
+    editor.backspace();
+    assert_eq!(editor.latex(), "");
+    // Moving on or typing more ends the offer.
+    let mut editor = app_editor();
+    editor.type_text("xsqrt");
+    assert!(marked(&editor));
+    editor.type_text("2");
+    assert!(!marked(&editor));
+    editor.backspace();
+    assert_eq!(editor.latex(), "x\\sqrt{}");
+}

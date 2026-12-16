@@ -78,7 +78,7 @@ const ENGINE_FUNCTIONS = [
   "rgb", "rgb255", "hsv", "okhsv", "oklab", "oklch", "tone", "midpoint", "distance", "dot",
   "cross", "line", "ray", "segment", "arc", "angle", "directedangle", "anglebisector", "parallel",
   "perpendicular", "intersections", "intersection", "glider", "point3", "circle", "sphere",
-  "triangle", "polygon", "area", "perimeter", "vertices", "histogram", "dotplot", "boxplot",
+  "triangle", "polygon", "area", "perimeter", "vertices", "histogram", "dotplot", "boxplot", "barplot", "qqplot", "residplot", "confband", "predband",
   "center", "radius", "rotate", "translate", "reflect", "dilate", "segments", "angles",
   "directedangles", "coterminal", "supplement", "normaldist", "uniformdist", "tdist", "chisqdist",
   "binomialdist", "poissondist", "geodist", "discretedist", "pdf", "cdf", "inversecdf", "shuffle",

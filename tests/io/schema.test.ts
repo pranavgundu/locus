@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { validSavedGraph } from "../../src/io/schema";
+import { recoverSavedGraph, validSavedGraph } from "../../src/io/schema";
 import { DEFAULT_CAMERA, DEFAULT_SETTINGS, DEFAULT_VIEW, expression } from "../../src/state/model";
 
 const graph = (row = expression("x=1", "ink", { id: "x" })) => ({
@@ -28,4 +28,14 @@ test("line width, point size and label size are capped", () => {
   expect(ok({ pointSize: 1e9 })).toBe(false);
   expect(ok({ labelSize: 1e9 })).toBe(false);
   expect(ok({ lineWidth: 100, pointSize: 100, labelSize: 100 })).toBe(true);
+});
+
+test("a spin saved with the camera survives validation and recovery, and a bad one is dropped", () => {
+  const withSpin = (spin: unknown) => ({ ...graph(), mode: "3d", camera: { azimuth: 1, elevation: 0.4, zoom: 2, spin } });
+  expect(validSavedGraph(withSpin(0.0005))).toBe(true);
+  expect(recoverSavedGraph(withSpin(0.0005))?.camera).toEqual({ azimuth: 1, elevation: 0.4, zoom: 2, spin: 0.0005 });
+  // Older saves have no spin and load exactly as before.
+  expect(recoverSavedGraph(withSpin(undefined))?.camera).toEqual({ azimuth: 1, elevation: 0.4, zoom: 2 });
+  for (const bad of [0, 5, -5, "fast", NaN, null]) expect(recoverSavedGraph(withSpin(bad))?.camera?.spin).toBeUndefined();
+  expect(validSavedGraph(withSpin("fast"))).toBe(false);
 });

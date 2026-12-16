@@ -115,6 +115,10 @@ export function SettingsPopover({ children }: { children: ReactNode }) {
           <span>Show exact fractions</span>
           <input type="checkbox" checked={settings.fractions} onChange={(e) => set({ fractions: e.target.checked })} className="h-3.5 w-3.5 accent-[var(--text)]" aria-label="Show exact fractions" />
         </div>
+        <div className="my-1.5 flex items-center justify-between" title="Results use 3,14 and lists use semicolons. Typing a lone 3,14 or a table cell 3,14 reads as 3.14; commas inside brackets and parentheses stay separators.">
+          <span>Decimal comma</span>
+          <input type="checkbox" checked={!!settings.decimalComma} onChange={(e) => set({ decimalComma: e.target.checked || undefined })} className="h-3.5 w-3.5 accent-[var(--text)]" aria-label="Decimal comma" />
+        </div>
         <div className="my-1.5 flex items-center justify-between">
           <span>Complex numbers</span>
           <input type="checkbox" checked={settings.complex} onChange={(e) => set({ complex: e.target.checked })} className="h-3.5 w-3.5 accent-[var(--text)]" aria-label="Complex numbers" />

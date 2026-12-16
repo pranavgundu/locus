@@ -395,6 +395,10 @@ pub struct SamplingOptions {
     /// Graph ids that stay on CPU geometry even when `prefer_implicit_shader` is set.
     #[serde(default)]
     pub cpu_implicit_ids: CpuImplicitIds,
+    /// Graph ids whose boundary lines the frontend does not draw (`hideLines`). A fill of such a
+    /// graph needs no boundary stroke, so a field with jumps or a strict relation can take the GPU.
+    #[serde(default)]
+    pub hidden_line_ids: CpuImplicitIds,
     #[serde(default = "default_implicit_surface_resolution")]
     pub implicit_surface_resolution: usize,
     #[serde(default)]
@@ -409,6 +413,12 @@ pub struct SamplingOptions {
     pub log_x: bool,
     #[serde(default)]
     pub log_y: bool,
+    /// The 3D view's z bounds. The x and y bounds travel in the viewport; with both of
+    /// these absent z spans the same interval as x, as a cube centered on the origin does.
+    #[serde(default)]
+    pub z_min: Option<f64>,
+    #[serde(default)]
+    pub z_max: Option<f64>,
 }
 fn default_sampling_constant() -> f64 {
     1.0
@@ -427,12 +437,15 @@ impl Default for SamplingOptions {
             contour_resolution: 180,
             prefer_implicit_shader: false,
             cpu_implicit_ids: CpuImplicitIds::default(),
+            hidden_line_ids: CpuImplicitIds::default(),
             implicit_surface_resolution: default_implicit_surface_resolution(),
             x_scale: SamplingScale::Linear,
             x_scale_constant: default_sampling_constant(),
             x_scale_exponent: default_sampling_exponent(),
             log_x: false,
             log_y: false,
+            z_min: None,
+            z_max: None,
         }
     }
 }

@@ -241,6 +241,8 @@ export type GraphSettings = {
    *  `graph/axes.ts`. Optional so older saves load unchanged. */
   xLog?: boolean;
   yLog?: boolean;
+  /** Read a lone `3,14` as 3.14 and write results with a decimal comma (lists and points then use `;`). */
+  decimalComma?: boolean;
   /** Draw each axis with its numbers. */
   xAxis: boolean;
   yAxis: boolean;
@@ -291,7 +293,10 @@ export function validView(value: unknown): value is View2D {
     span > 0 && Number.isFinite((hi + span / 4) - (lo - span / 4));
   return fits(xMin!, xMax!, xSpan) && fits(yMin!, yMax!, ySpan);
 }
-export type Camera3D = { azimuth: number; elevation: number; zoom: number };
+/** `spin` is a turn in progress, in radians per millisecond about the z axis, saved with the graph; absent means still. */
+export type Camera3D = { azimuth: number; elevation: number; zoom: number; spin?: number };
+/** The fastest saved spin accepted (radians per millisecond), so a corrupt value cannot blur the cube. */
+export const MAX_SPIN = 0.01;
 
 export const DEFAULT_SETTINGS: GraphSettings = {
   grid: true, minorGrid: true, axisNumbers: true, arrows: false, xAxisNumbers: true, yAxisNumbers: true, lockAspect: true,

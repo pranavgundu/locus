@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 // @ts-expect-error
 import process from "node:process";
 import { webPolicy } from "./csp";
+import { pwa } from "./pwa";
 const host = process.env.TAURI_DEV_HOST;
 
 /** Production pages only: the dev server needs inline scripts and a websocket for hot reload. */
@@ -18,7 +19,7 @@ export default defineConfig(() => ({
   // whose site lives under /<repo>/ (relative URLs also keep working behind a custom domain).
   base: process.env.LOCUS_BASE || "/",
 
-  plugins: [react(), tailwindcss(), contentSecurityPolicy()],
+  plugins: [react(), tailwindcss(), contentSecurityPolicy(), pwa()],
 
   optimizeDeps: { entries: ["index.html", "tests/harness/input.html"] },
 

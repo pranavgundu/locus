@@ -71,6 +71,8 @@ try {
       const { useScene } = window.__locusScene;
       return useScene.getState().result?.mode === mode && !useScene.getState().busy;
     }, mode);
+    // The 3D renderer is a lazily loaded chunk (src/graph/Lazy.tsx): its canvas can arrive after the scene.
+    await page.waitForSelector('[data-plot] canvas');
     const stats = await page.evaluate(async mode => {
       const { useGraph } = window.__locusGraph;
       const { useScene } = window.__locusScene;

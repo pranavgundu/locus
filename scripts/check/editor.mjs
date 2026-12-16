@@ -369,6 +369,101 @@ try {
     check(`typed ${text} evaluates correctly`, !row.error && Math.abs(row.value?.value-expected)<1e-8, {source,row});
   }
 
+  console.log("editor: pasted ASCII, scroll to caret, touch, composition, undo and speech");
+  const pasteText = (text) => page.evaluate((text) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", text);
+    document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, text);
+  await fresh();
+  await field.click();
+  await pasteText("x^2/3+sqrt(x+1)");
+  check("pasted ASCII builds structures", (await latex()) === "\\frac{x^{2}}{3}+\\sqrt{x+1}", await latex());
+  await fresh();
+  await field.click();
+  await pasteText("sum_(k=1)^3 k");
+  const summed = call({ operation: "scene", latex: true, viewport: { x_min: -2, x_max: 2, y_min: -2, y_max: 2 },
+    document: { expressions: [{ id: "s", source: await latex() }] } }).rows[0];
+  check("pasted sum_(k=1)^3 k evaluates to 6", !summed.error && summed.value?.value === 6, { source: await latex(), row: summed });
+  await fresh();
+  await field.click();
+  await pasteText("\\frac{1}{2}");
+  check("pasted LaTeX is still read as LaTeX", (await latex()) === "\\frac{1}{2}", await latex());
+
+  await fresh();
+  await field.click();
+  await page.evaluate(() => window.__locus.handle.perform({ latex: Array.from({ length: 60 }, (_, i) => i + 1).join("+") }));
+  await page.keyboard.type("7");
+  const visible = () => page.evaluate(() => {
+    const host = document.querySelector(".mf-field").getBoundingClientRect();
+    const caret = document.querySelector(".mf-caret").getBoundingClientRect();
+    return { scrolled: document.querySelector(".mf-field").scrollLeft, inside: caret.left >= host.left && caret.right <= host.right + 1 };
+  });
+  const atEnd = await visible();
+  check("typing at the end of a long row scrolls the caret into view", atEnd.scrolled > 0 && atEnd.inside, atEnd);
+  await page.keyboard.press("Home");
+  const atStart = await visible();
+  check("Home scrolls back to the start", atStart.scrolled === 0 && atStart.inside, atStart);
+
+  await fresh();
+  await field.click();
+  await page.evaluate(() => window.__locus.handle.perform({ latex: "ab" }));
+  await page.evaluate(() => {
+    const input = document.querySelector(".mf-input");
+    input.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+    input.dispatchEvent(new CompositionEvent("compositionupdate", { data: "にほ", bubbles: true }));
+  });
+  check("a composition is previewed at the caret", (await page.locator(".mf-composition").textContent()) === "にほ");
+  await page.evaluate(() => {
+    const input = document.querySelector(".mf-input");
+    input.value = "にほ";
+    input.dispatchEvent(new CompositionEvent("compositionend", { data: "にほ", bubbles: true }));
+  });
+  check("the preview goes when the composition ends", (await page.locator(".mf-composition").count()) === 0);
+  check("the composed text is typed", (await latex()) === "abにほ", await latex());
+
+  // Undo puts the caret back where it was before the edit.
+  await fresh();
+  await type("abc");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await page.waitForTimeout(700);
+  await page.keyboard.type("Z");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Control+z");
+  check("undo restores the text", (await latex()) === "abc", await latex());
+  await page.keyboard.type("Y");
+  check("undo restores the caret", (await latex()) === "aYbc", await latex());
+
+  // Moving through structure is announced.
+  await fresh();
+  await type("1/2");
+  await page.keyboard.press("ArrowLeft");
+  const said = () => page.locator("[aria-live]").first().textContent();
+  check("moving into a denominator is said", (await said()) === "in denominator" || (await said()) === "in denominator, start of fraction", await said());
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  check("moving into the numerator is said", (await said()).startsWith("in numerator"), await said());
+
+  // A word that fires inside another is marked, and Backspace gives the letters back.
+  await fresh();
+  await type("point");
+  check("a mid-word conversion is marked", (await page.locator(".mf-conv").count()) === 1);
+  await page.keyboard.press("Backspace");
+  check("Backspace takes the conversion back", (await latex()) === "point" && (await page.locator(".mf-conv").count()) === 0, await latex());
+
+  // Touch: a tap places the caret, a drag scrolls and does not.
+  const touchContext = await browser.newContext({ hasTouch: true, viewport: { width: 800, height: 600 } });
+  const touch = await touchContext.newPage();
+  await touch.goto(HARNESS, { timeout: 120_000 });
+  await touch.waitForSelector(".mf-field");
+  await touch.evaluate(() => window.__locus.handle.perform({ latex: "abcdef" }, false));
+  const box = await touch.locator(".mf-field").boundingBox();
+  await touch.touchscreen.tap(box.x + 1, box.y + box.height / 2);
+  await touch.keyboard.type("Q");
+  check("a tap places the caret and focuses", await touch.evaluate(() => window.__locus.latex) === "Qabcdef", await touch.evaluate(() => window.__locus.latex));
+  await touchContext.close();
+
   check("no failed asset requests (fonts, css, wasm)", badResponses.length === 0, badResponses);
   check("no console errors", consoleErrors.length === 0, consoleErrors);
 

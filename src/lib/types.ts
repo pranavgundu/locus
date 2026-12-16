@@ -38,6 +38,16 @@ export type Regression = {
   /** LaTeX of the fitted model in `x`, for exporting to a new row. */
   export_source?: string | null;
   input_variable?: string | null;
+  /** Standard errors, p-values and 95% intervals; absent for exact or degenerate fits. */
+  diagnostics?: RegressionDiagnostics | null;
+};
+
+export type RegressionDiagnostics = {
+  dof: number;
+  residual_se: number;
+  adjusted_r_squared: number;
+  level: number;
+  parameters: { name: string; value: number; std_error: number; t: number; p_value: number; ci_lower: number; ci_upper: number }[];
 };
 
 type DataPlot =
