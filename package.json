@@ -28,6 +28,8 @@
     "test:share": "node scripts/check/share.mjs",
     "test:resilience": "node scripts/check/resilience.mjs",
     "test:csp": "node scripts/check/csp.mjs",
+    "test:offline": "node scripts/check/offline.mjs",
+    "test:present": "node scripts/check/present.mjs",
     "test:embed": "node scripts/check/embed.mjs",
     "test:shortcuts": "node scripts/check/shortcuts.mjs",
     "test:log-axes": "node scripts/check/axes.mjs",
