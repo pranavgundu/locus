@@ -2,6 +2,7 @@ import { evaluateExpression } from "../lib/expr";
 import { SLIDER_SWEEP_SECONDS } from "../state/playback";
 import { evaluateNumericInput } from "../engine/numbers";
 import { imageSource, MAX_SIZE } from "./schema";
+import { discretizationRows } from "./discretization";
 import { DEFAULT_CAMERA, DEFAULT_SETTINGS, DEFAULT_SLIDER, LABEL_ANCHORS, isAxisArrowMode, POINT_SHAPES, expression, newId, validView, type Color, type ExpressionRow, type GraphSettings, type LabelAnchor, type Camera3D, type PlayMode, type PointShape, type Row, type View2D } from "../state/model";
 
 /** Desmos' default palette, mapped to the nearest ink. */
@@ -126,6 +127,8 @@ export function fromDesmos(state: unknown, title = "Imported graph", evaluatedBo
   const s = state as { graph?: Record<string, unknown>; expressions?: { list?: DesmosItem[]; ticker?: unknown } };
   const list = s?.expressions?.list;
   if (!Array.isArray(list)) throw new Error("That does not look like a Desmos graph state (no expressions list).");
+  const nativeRows = discretizationRows(list.filter(record));
+  if (nativeRows) return { title, rows: nativeRows, settings: { ...DEFAULT_SETTINGS }, mode: "3d", camera: DEFAULT_CAMERA };
   const folderIds = new Map<string, string>();
   const folderRows = new Map<DesmosItem, string>();
   const rows: Row[] = [];
@@ -164,6 +167,11 @@ export function fromDesmos(state: unknown, title = "Imported graph", evaluatedBo
       });
     } else if (item.type === "expression" || item.type === undefined) {
       const latex = String(item.latex ?? "");
+      // Desmos treats a leading `#` as a comment, often used to keep alternative formulas.
+      if (latex.trimStart().startsWith("#")) {
+        rows.push({ id: newId(), kind: "note", text: latex, folder });
+        continue;
+      }
       const bounds = sliderBounds(item);
       const domain = (record(item.parametricDomain) ? item.parametricDomain : record(item.polarDomain) ? item.polarDomain : undefined) as Record<string, unknown> | undefined;
       const bound = (v: unknown, fallback: number) => {

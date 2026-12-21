@@ -69,26 +69,9 @@ pub fn requires_viewport_preparation(document: &Document, latex: bool) -> bool {
                 row.source.clone()
             };
             let body = crate::document::assignment(&source).map_or(source.as_str(), |(_, rhs)| rhs);
-            // A comprehension, `p[r] for r=[1...n]`, runs over its lists, never over
-            // the viewport.
-            body.contains(" for ") && !binds_lists_only(body)
+            // A list comprehension needs no viewport, but a mixed list/interval family does.
+            crate::generalize::has_interval_binding(body)
         })
-}
-
-/// Whether every ` for ` in `source` begins a comprehension's bindings (`for r=…`),
-/// rather than a continuous domain such as `for 0<=t<=2pi`.
-fn binds_lists_only(source: &str) -> bool {
-    source.split(" for ").skip(1).all(|clause| {
-        let clause = clause.trim_start();
-        let name_len = clause
-            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-            .unwrap_or(clause.len());
-        let rest = clause[name_len..].trim_start();
-        name_len > 0
-            && clause.starts_with(|c: char| c.is_ascii_alphabetic())
-            && rest.starts_with('=')
-            && !rest.starts_with("==")
-    })
 }
 
 /// What one preparation keeps so the next, of an edited document, evaluates only the
@@ -486,7 +469,7 @@ pub fn sample_selected_with_cancel(
                     row.graph = outputs.pop();
                     if parametric.is_none()
                         && let (Some(graph), Some(field)) = (row.graph.as_mut(), field)
-                        && let Err(error) = apply_color_field(graph, field, &prepared.context)
+                        && let Err(error) = apply_color_field(graph, field, &prepared.context, viewport)
                     {
                         row.result.error.get_or_insert(error);
                     }

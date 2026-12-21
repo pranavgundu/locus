@@ -8,6 +8,108 @@ use std::collections::HashSet;
 use std::hash::Hash;
 use std::hash::Hasher;
 
+/// A numeric recurrence with a literal base and an unchanged accumulator input:
+/// `f(c,n)={n=0: seed, f(c,n-1)^p+c}`. This is an ordinary bounded recurrence,
+/// not an escape-time approximation: every iteration uses the interpreter's arithmetic.
+pub(super) struct PowerRecurrence {
+    index: usize,
+    seed: f64,
+    exponent: f64,
+}
+
+impl PowerRecurrence {
+    pub(super) fn recognize(name: &str, parameters: &[String], ast: &Expr) -> Option<Self> {
+        if parameters.len() != 2 {
+            return None;
+        }
+        let Expr::Piece(branches) = ast else {
+            return None;
+        };
+        let [(Some(condition), Expr::Num(seed)), (None, update)] = branches.as_slice() else {
+            return None;
+        };
+        let Expr::CompareChain(operands, operators) = condition else {
+            return None;
+        };
+        if !matches!(operators.as_slice(), [TokenKind::Eq | TokenKind::EqEq]) {
+            return None;
+        }
+        let [Expr::Var(index), Expr::Num(0.0)] = operands.as_slice() else {
+            return None;
+        };
+        let index = parameters.iter().position(|p| p == index)?;
+        let argument = &parameters[1 - index];
+        // The interpreter treats these identifiers as constants even when used as parameter names.
+        if &parameters[index] == argument
+            || parameters.iter().any(|p| super::evaluation::is_constant_name(p))
+        {
+            return None;
+        }
+        let Expr::Binary(TokenKind::Plus, power, value) = update else {
+            return None;
+        };
+        if !matches!(value.as_ref(), Expr::Var(v) if v == argument) {
+            return None;
+        }
+        let Expr::Binary(TokenKind::Caret, previous, exponent) = power.as_ref() else {
+            return None;
+        };
+        let (Expr::Call(callee, args), Expr::Num(exponent)) = (previous.as_ref(), exponent.as_ref()) else {
+            return None;
+        };
+        if callee != name || args.len() != 2
+            || !matches!(&args[1 - index], Expr::Var(v) if v == argument)
+            || !matches!(&args[index], Expr::Binary(TokenKind::Minus, a, b)
+                if matches!(a.as_ref(), Expr::Var(v) if v == &parameters[index]) && matches!(b.as_ref(), Expr::Num(1.0)))
+        {
+            return None;
+        }
+        Some(Self { index, seed: *seed, exponent: *exponent })
+    }
+
+    pub(super) fn evaluate(
+        &self,
+        args: &[Value],
+        complex_mode: bool,
+        depth: usize,
+        state: &mut EvaluationState,
+    ) -> Option<Result<Value, String>> {
+        let Value::Number(count) = args[self.index] else {
+            return None;
+        };
+        let value = &args[1 - self.index];
+        let finite_scalar = match value {
+            Value::Number(v) => v.is_finite(),
+            Value::Complex(re, im) => re.is_finite() && im.is_finite(),
+            _ => false,
+        };
+        if count.fract() != 0.0 || !(0.0..=64.0).contains(&count) || !finite_scalar {
+            return None;
+        }
+        let count = count as usize;
+        // Keep the same resource limits as the ordinary evaluator (which remains the fallback).
+        if depth + 4 * count + 4 > super::MAX_DEPTH
+            || state.function_call_depth + count + 1 > super::MAX_FUNCTION_CALL_DEPTH
+        {
+            return None;
+        }
+        // Charge the AST work of the base case and all updates, even if arithmetic fails early.
+        state.remaining = state.remaining.checked_sub(5 + 13 * count)?;
+        Some((0..count).try_fold(Value::Number(self.seed), |previous, _| {
+            let power = super::power_in_mode(previous, Value::Number(self.exponent), complex_mode)?;
+            super::binary(&TokenKind::Plus, power, value.clone())
+        }))
+    }
+}
+
+#[test]
+fn recognizes_a_literal_decrement_but_not_a_changing_input() {
+    let parameters = ["c".into(), "n".into()];
+    let body = |source| compile(source).unwrap().ast;
+    assert!(PowerRecurrence::recognize("f", &parameters, &body("{n=0:0,f(c,n-1)^2+c}")).is_some());
+    assert!(PowerRecurrence::recognize("f", &parameters, &body("{n=0:0,f(2c,n-1)^2+c}")).is_none());
+}
+
 pub(super) fn recursive_prefix(
     name: &str,
     context: &Context,

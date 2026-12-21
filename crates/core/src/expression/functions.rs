@@ -78,6 +78,7 @@ fn free_variables(name: &str, c: &Context, state: &mut EvaluationState) -> Optio
 pub(super) struct ResolvedFunction {
     pub(super) ast: std::rc::Rc<Expr>,
     component: std::cell::OnceCell<Vec<(String, super::FunctionDef, Expr)>>,
+    power_recurrence: Option<super::recursion::PowerRecurrence>,
 }
 
 impl ResolvedFunction {
@@ -106,8 +107,10 @@ fn resolve(
     if let Some(resolved) = state.resolved.get(name) {
         return Ok(resolved.clone());
     }
+    let ast = compile(&function.body)?.ast;
     let resolved = std::rc::Rc::new(ResolvedFunction {
-        ast: std::rc::Rc::new(compile(&function.body)?.ast),
+        power_recurrence: super::recursion::PowerRecurrence::recognize(name, &function.parameters, &ast),
+        ast: std::rc::Rc::new(ast),
         component: std::cell::OnceCell::new(),
     });
     state.resolved.insert(name.to_string(), resolved.clone());
@@ -390,6 +393,11 @@ pub(super) fn eval_call(
         ));
     }
     let resolved = resolve(name, function, c, state)?;
+    if let Some(recurrence) = &resolved.power_recurrence
+        && let Some(result) = recurrence.evaluate(&values, c.complex_mode, d, state)
+    {
+        return result;
+    }
     let ast = resolved.ast.clone();
     // A recursive function applied to a list maps over it item by item, like any other function: with r(n)=n
     // r(n-1), r([1...5]) is [1,2,6,24,120].

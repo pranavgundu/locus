@@ -3,10 +3,11 @@ use super::{Value, num};
 pub(super) fn call(name: &str, a: Vec<Value>) -> Result<Value, String> {
     match name {
         "rgb" | "rgb255" | "hsv" | "okhsv" | "oklab" | "oklch" => {
-            if !(3..=4).contains(&a.len()) {
-                return Err(format!("{name} expects three or four numeric channels"));
-            }
-            let mut v = a.into_iter().map(num).collect::<Result<Vec<_>, _>>()?;
+            let mut v = match a.as_slice() {
+                [Value::Point3(x, y, z)] => vec![*x, *y, *z],
+                [_, _, _] | [_, _, _, _] => a.into_iter().map(num).collect::<Result<Vec<_>, _>>()?,
+                _ => return Err(format!("{name} expects a three-coordinate point or three or four numeric channels")),
+            };
             if v.len() == 3 {
                 v.push(1.0)
             }

@@ -67,3 +67,4 @@ pub use types::{
 use types::{empty_output, merge_output};
 use validation::{checked_options, validate_graph_symbols};
 pub use colors::{apply_color_field, expand_definitions};
+pub(crate) use colors::expand_definitions_except;

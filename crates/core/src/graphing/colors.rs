@@ -3,7 +3,7 @@
 
 use super::syntax::replace_identifier;
 use super::types::{ItemStart, NO_COLOR, Rgb, VertexColors};
-use super::{GraphOutput, Point};
+use super::{GraphOutput, Point, Viewport};
 use crate::expression::{Context, Value, compile};
 use crate::geometry::Vec3;
 use crate::interaction::Color;
@@ -17,6 +17,8 @@ struct Painter {
     context: Context,
     cache: HashMap<[u64; 3], Rgb>,
     failure: Option<String>,
+    undefined: Option<String>,
+    painted: bool,
     evaluations: usize,
 }
 
@@ -61,7 +63,12 @@ impl Painter {
                 let color = match value {
                     Ok(Value::Color(color)) => {
                         let Color { r, g, b, .. } = *color;
+                        self.painted = true;
                         [r as f32, g as f32, b as f32]
+                    }
+                    Ok(Value::Undefined) => {
+                        self.undefined.get_or_insert_with(|| "color field is undefined".into());
+                        NO_COLOR
                     }
                     Ok(_) => {
                         self.failure.get_or_insert_with(|| {
@@ -71,9 +78,12 @@ impl Painter {
                         NO_COLOR
                     }
                     Err(error) => {
-                        self.failure.get_or_insert_with(|| {
-                            format!("color field at ({x:.3}, {y:.3}, {z:.3}): {error}")
-                        });
+                        // A singularity can affect one vertex without invalidating the rest of the field.
+                        let failure = match error.as_str() {
+                            "division by zero" | "zero cannot be raised to this power" => &mut self.undefined,
+                            _ => &mut self.failure,
+                        };
+                        failure.get_or_insert_with(|| format!("color field at ({x:.3}, {y:.3}, {z:.3}): {error}"));
                         NO_COLOR
                     }
                 };
@@ -104,6 +114,14 @@ impl Painter {
 /// Inlines definitions that could not evaluate on their own because they use the plot variables, as in
 /// `C=rgb(x,y,z)`.
 pub fn expand_definitions(source: &str, context: &Context) -> (String, Vec<String>) {
+    expand_definitions_except(source, context, |_| false)
+}
+
+pub(crate) fn expand_definitions_except(
+    source: &str,
+    context: &Context,
+    bound: impl Fn(&str) -> bool,
+) -> (String, Vec<String>) {
     let mut source = source.to_string();
     let mut used = Vec::new();
     for _ in 0..8 {
@@ -115,6 +133,7 @@ pub fn expand_definitions(source: &str, context: &Context) -> (String, Vec<Strin
             .into_iter()
             .filter(|name| {
                 !["x", "y", "z"].contains(&name.as_str())
+                    && !bound(name)
                     && !context.variables.contains_key(name)
                     && context.definitions.contains_key(name)
             })
@@ -132,12 +151,67 @@ pub fn expand_definitions(source: &str, context: &Context) -> (String, Vec<Strin
     (source, used)
 }
 
+/// Geometry samplers may reduce a straight line to two endpoints, but the color along it
+/// need not be linear. Keep short existing edges and add samples along long chords.
+fn subdivide<P: Copy>(
+    path: &mut Vec<P>,
+    coords: impl Fn(P) -> [f64; 3],
+    point: impl Fn([f64; 3]) -> P,
+    steps_per_unit: [f64; 3],
+    remaining: &mut usize,
+) {
+    let parts = |a, b| {
+        let a = coords(a);
+        let b = coords(b);
+        let length = (0..3)
+            .map(|i| (b[i] - a[i]).abs() * steps_per_unit[i])
+            .fold(0.0_f64, f64::max);
+        // Use an even count on split edges so that the midpoint is evaluated, not interpolated.
+        if length > 1.0 { 2 * (length / 2.0).ceil().clamp(1.0, 128.0) as usize } else { 1 }
+    };
+    if *remaining == 0 || !path.windows(2).any(|pair| parts(pair[0], pair[1]) > 1) {
+        return;
+    }
+    let original = std::mem::take(path);
+    *path = Vec::with_capacity(original.len());
+    path.push(original[0]);
+    for pair in original.windows(2) {
+        let [a, b] = [coords(pair[0]), coords(pair[1])];
+        let count = parts(pair[0], pair[1]).min(*remaining + 1);
+        for k in 1..count {
+            let t = k as f64 / count as f64;
+            path.push(point(std::array::from_fn(|i| (1.0 - t) * a[i] + t * b[i])));
+        }
+        *remaining -= count - 1;
+        path.push(pair[1]);
+    }
+}
+
+fn subdivide_strokes(output: &mut GraphOutput, viewport: Viewport) {
+    let width = viewport.x_max - viewport.x_min;
+    let height = viewport.y_max - viewport.y_min;
+    let scale = [128.0 / width, 128.0 / height, 128.0 / width.max(height)];
+    let mut remaining = 32_768;
+    for path in output.segments.iter_mut().chain(&mut output.contours)
+        .chain(output.styled_contours.iter_mut().map(|c| &mut c.points))
+        .chain(output.connected_paths.iter_mut().map(|p| &mut p.points))
+    {
+        subdivide(path, |p| [p.x, p.y, 0.0], |[x, y, _]| Point { x, y }, scale, &mut remaining);
+    }
+    for path in output.space_segments.iter_mut()
+        .chain(output.connected_paths3d.iter_mut().map(|p| &mut p.points))
+    {
+        subdivide(path, |p| [p.x, p.y, p.z], |[x, y, z]| Vec3 { x, y, z }, scale, &mut remaining);
+    }
+}
+
 /// Colors every vertex of `output` by `source`, an expression such as `C(x,y,z)` or `rgb(255*abs(sin(x)), 40,
 /// 200)`.
 pub fn apply_color_field(
     output: &mut GraphOutput,
     source: &str,
     context: &Context,
+    viewport: Viewport,
 ) -> Result<(), String> {
     let (source, _) = expand_definitions(source, context);
     let expression = compile(&source)?;
@@ -168,11 +242,14 @@ pub fn apply_color_field(
             _ => Err("color must be a color like rgb(r, g, b), or a list of colors".into()),
         };
     }
+    subdivide_strokes(output, viewport);
     let mut painter = Painter {
         expression: expression.into(),
         context: context.clone(),
         cache: HashMap::new(),
         failure: None,
+        undefined: None,
+        painted: false,
         evaluations: 0,
     };
     let mut colors = VertexColors {
@@ -248,7 +325,7 @@ pub fn apply_color_field(
         };
     }
     output.vertex_colors = Some(colors);
-    painter.failure.map_or(Ok(()), Err)
+    painter.failure.or(if painter.painted { None } else { painter.undefined }).map_or(Ok(()), Err)
 }
 
 fn rgb(color: Color) -> Rgb {

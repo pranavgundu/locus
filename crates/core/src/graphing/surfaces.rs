@@ -1205,7 +1205,7 @@ mod tests {
                 let outputs = sample_source("g", src, small, options, &ctx);
                 let Ok(mut outputs) = outputs else { continue };
                 for out in &mut outputs {
-                    let r = apply_color_field(out, field, &ctx);
+                    let r = apply_color_field(out, field, &ctx, small);
                     fingerprint(&format!("{field} on {src}"), format!("{r:?}{}", serde_json::to_string(&*out).unwrap_or_default()));
                 }
             }

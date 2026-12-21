@@ -317,6 +317,11 @@ impl Color {
         Self::rgb(clip(r), clip(g), clip(b), a)
     }
     pub fn oklab(l: f64, a: f64, b: f64, alpha: f64) -> Result<Self, String> {
+        let (l, a, b) = if clamping() {
+            (l.clamp(0., 1.), a.clamp(-0.4, 0.4), b.clamp(-0.4, 0.4))
+        } else {
+            (l, a, b)
+        };
         if !l.is_finite()
             || !(0. ..=1.).contains(&l)
             || !a.is_finite()
@@ -336,6 +341,11 @@ impl Color {
         )
     }
     pub fn oklch(l: f64, c: f64, h: f64, alpha: f64) -> Result<Self, String> {
+        let (l, c) = if clamping() {
+            (l.clamp(0., 1.), c.clamp(0., 0.4))
+        } else {
+            (l, c)
+        };
         if !l.is_finite()
             || !(0. ..=1.).contains(&l)
             || !c.is_finite()
@@ -355,6 +365,11 @@ impl Color {
         )
     }
     pub fn okhsv(h: f64, s: f64, v: f64, alpha: f64) -> Result<Self, String> {
+        let (s, v) = if clamping() {
+            (s.clamp(0., 1.), v.clamp(0., 1.))
+        } else {
+            (s, v)
+        };
         if !h.is_finite()
             || [s, v]
                 .iter()

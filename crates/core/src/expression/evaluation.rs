@@ -165,12 +165,13 @@ impl EvaluationState {
     }
 }
 
+pub(super) fn is_constant_name(name: &str) -> bool {
+    matches!(name, "pi" | "π" | "e" | "tau" | "infinity" | "infty" | "∞" | "__degree")
+}
+
 fn shared_list_variable_exists(e: &Expr, c: &Context) -> bool {
     let Expr::Var(s) = e else { return false };
-    !matches!(
-        s.as_str(),
-        "pi" | "π" | "e" | "tau" | "infinity" | "infty" | "∞" | "__degree"
-    ) && matches!(c.variables.get(s), Some(Value::List(_)))
+    !is_constant_name(s) && matches!(c.variables.get(s), Some(Value::List(_)))
 }
 
 /// A list stored in a variable, read without copying it.
@@ -181,10 +182,7 @@ pub(super) fn shared_list_variable(
     budget: &mut EvaluationState,
 ) -> Option<Result<std::sync::Arc<Value>, String>> {
     let Expr::Var(s) = e else { return None };
-    if matches!(
-        s.as_str(),
-        "pi" | "π" | "e" | "tau" | "infinity" | "infty" | "∞" | "__degree"
-    ) {
+    if is_constant_name(s) {
         return None;
     }
     let value = c.variables.get_shared(s)?;

@@ -7,6 +7,30 @@ const state = (list: unknown[], graph: unknown = {}) => ({ expressions: { list }
 const expr = (patch = {}) => ({ id: "e", type: "expression", latex: "a=1", ...patch });
 
 describe("Desmos import", () => {
+  test("imports the Discretization demo inputs as native 3D instead of its 2D renderer", () => {
+    const inputs = { folderId: "inputs" };
+    const rows = [
+      { type: "text", text: "⟨𝛿ℝ³ ∣ 𝟑𝐃 𝐃𝐢𝐬𝐜𝐫𝐞𝐭𝐢𝐳𝐚𝐭𝐢𝐨𝐧⟩\n- Implicit Space-Curve Reconstruction" },
+      { type: "folder", id: "inputs", title: "𝐄𝐪𝐮𝐚𝐭𝐢𝐨𝐧 𝐈𝐧𝐩𝐮𝐭𝐬" },
+      { ...inputs, type: "text", text: "𝐈𝐦𝐩𝐥𝐢𝐜𝐢𝐭 𝐢𝐬𝐨𝐬𝐮𝐫𝐟𝐚𝐜𝐞 𝐳𝐞𝐫𝐨 𝐬𝐞𝐭:" },
+      expr({ ...inputs, latex: "f=x^2+y^2+z^2-1" }),
+      expr({ ...inputs, latex: "#f=x^2+y^2+z^2-4" }),
+      expr({ latex: "R_ender=not_supported" }),
+    ];
+    const imported = fromDesmos(state(rows));
+    expect(imported.mode).toBe("3d");
+    expect(imported.rows.filter(row => row.kind === "expression").map(row => row.latex)).toEqual(["0=x^2+y^2+z^2-1"]);
+    expect(imported.rows.some(row => row.kind === "note" && row.text === "#f=x^2+y^2+z^2-4")).toBe(true);
+    const ordinary = fromDesmos(state(rows.slice(1)));
+    expect(ordinary.mode).toBe("2d");
+    expect(ordinary.rows.some(row => row.kind === "note" && row.text === "#f=x^2+y^2+z^2-4")).toBe(true);
+
+    rows[2].text = "Implicit Space Curve:";
+    rows[3] = expr({ ...inputs, latex: String.raw`f=\begin{bmatrix}x^2+y^2-1\\z\end{bmatrix}` });
+    const curve = fromDesmos(state(rows));
+    expect(curve.mode).toBe("3d");
+    expect(curve.rows[1]).toMatchObject({ latex: String.raw`0=\left(x^2+y^2-1\right)\left\{z=0\right\}` });
+  });
   test("preserves every supported row type and folder membership, including forward references", () => {
     const imported = fromDesmos(state([
       expr({ folderId: "f", hidden: true, color: "#2D70B3", lineStyle: "DASHED", lineOpacity: "0.5" }),

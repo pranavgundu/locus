@@ -155,6 +155,29 @@ pub(crate) fn has_bindings(source: &str) -> bool {
     split_for(source).is_ok()
 }
 
+pub(crate) fn has_interval_binding(source: &str) -> bool {
+    let Ok((_, mut tail)) = split_for(source) else { return false };
+    loop {
+        let (bindings, rest) = split_for(tail)
+            .map_or((tail, None), |(bindings, rest)| (bindings, Some(rest)));
+        if let Ok((groups, _)) = split_matrix_groups(bindings)
+            && groups
+                .into_iter()
+                .filter_map(|group| split_top_level(group, ',').ok())
+                .flatten()
+                .any(|raw| {
+                    !raw.trim().split_once('=').is_some_and(|(name, rhs)| {
+                        valid_identifier(name.trim()) && !rhs.starts_with('=')
+                    })
+                })
+        {
+            return true;
+        }
+        let Some(rest) = rest else { return false };
+        tail = rest;
+    }
+}
+
 fn split_for(source: &str) -> Result<(&str, &str), String> {
     let bytes = source.as_bytes();
     let (mut depth, mut i) = (0_i32, 0_usize);
@@ -533,8 +556,13 @@ fn graph_output(
     if list_combinations.len() > 128 {
         return Err("mixed list/interval families are limited to 128 graphs".into());
     }
+    // A point-valued definition may mention parameters that only exist in this `for`.
+    let (body, _) = crate::graphing::expand_definitions_except(body, context, |name| {
+        intervals.iter().chain(lists).any(|binding| binding.name == name)
+    });
     // A body with one point is one curve; a body whose value is a list of
     // points, `g(t) + [(0,0), (1,1)]`, is one curve per point.
+    let body = body.as_str();
     let lanes = match tuple_coordinates(body) {
         Ok(coordinates) if (2..=3).contains(&coordinates.len()) => vec![coordinates],
         _ => point_lanes(body, intervals, list_combinations.first(), context)
