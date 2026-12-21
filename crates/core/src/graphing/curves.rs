@@ -189,8 +189,19 @@ fn below_resolution(x0: f64, x1: f64, viewport: Viewport) -> bool {
     (x1 - x0).abs() <= (viewport.x_max - viewport.x_min) * 1e-4
 }
 
+type Cached = Option<Option<crate::expression::Bound>>;
+type Work = (f64, Point, f64, Point, usize, Cached);
+
+/// Buffers one curve's intervals share, so refining hundreds of them allocates once.
+#[derive(Default)]
+pub(super) struct RefineScratch {
+    out: Vec<Option<Point>>,
+    stack: Vec<Work>,
+}
+
 #[allow(clippy::too_many_arguments)]
-pub(super) fn adaptive_function_points(
+pub(super) fn adaptive_function_points<'a>(
+    scratch: &'a mut RefineScratch,
     expr: &RestrictedExpression,
     x0: f64,
     p0: Point,
@@ -201,12 +212,24 @@ pub(super) fn adaptive_function_points(
     depth: usize,
     remaining: &mut usize,
     partial: &mut bool,
-) -> Vec<Option<Point>> {
-    let mut out = Vec::new();
+) -> &'a [Option<Point>] {
+    scratch.out.clear();
+    scratch.stack.clear();
     adaptive_function_points_into(
-        &mut out, expr, x0, p0, x1, p1, viewport, context, depth, remaining, partial,
+        &mut scratch.out,
+        &mut scratch.stack,
+        expr,
+        x0,
+        p0,
+        x1,
+        p1,
+        viewport,
+        context,
+        depth,
+        remaining,
+        partial,
     );
-    out
+    &scratch.out
 }
 
 /// Refines `[x0, x1]` depth-first, left half before right half, appending the points of each settled interval
@@ -214,6 +237,7 @@ pub(super) fn adaptive_function_points(
 #[allow(clippy::too_many_arguments)]
 fn adaptive_function_points_into(
     out: &mut Vec<Option<Point>>,
+    stack: &mut Vec<Work>,
     expr: &RestrictedExpression,
     x0: f64,
     p0: Point,
@@ -230,8 +254,10 @@ fn adaptive_function_points_into(
     // Resolved once: every probe below asks for the same program.
     let fast = expr.fast_for(&[("x", x0)], true, context);
     let has_jumps = fast.is_some_and(|fast| fast.has_jumps);
-    let mut stack = vec![(x0, p0, x1, p1, depth)];
-    while let Some((x0, p0, x1, p1, depth)) = stack.pop() {
+    // Each entry carries its interval's enclosure when its parent already computed it
+    // (`None`: not yet; `Some(None)`: computed, and the program has none).
+    stack.push((x0, p0, x1, p1, depth, None));
+    while let Some((x0, p0, x1, p1, depth, whole_bound)) = stack.pop() {
         // Out of budget or depth: stay connected unless the step jumps a whole screen, which is a pole rather
         // than a steep stretch of curve.
         if has_jumps && (depth == 0 || below_resolution(x0, x1, viewport)) {
@@ -280,7 +306,7 @@ fn adaptive_function_points_into(
             || points.iter().all(|p| p.x < viewport.x_min - width * 0.01);
         // Both checks below enclose the interval with the same bound; compute it once,
         // and only when one of them is actually consulted.
-        let mut enclosure = None;
+        let mut enclosure = whole_bound;
         let mut bound = || {
             *enclosure.get_or_insert_with(|| {
                 fast.and_then(|fast| fast.expression.bound(&[(x0, x1)]))
@@ -302,6 +328,7 @@ fn adaptive_function_points_into(
         let error = ((pm.x - chord_mid.x) / width).hypot((pm.y - chord_mid.y) / height);
         // Equal endpoint and midpoint values are not proof of a flat interval.
         let tolerance = height * 1e-4;
+        let mut halves: [Cached; 2] = [None, None];
         let mut hidden_variation = || {
             let excess = |b: Option<crate::expression::Bound>, lo: f64, hi: f64| {
                 b.filter(|b| !b.is_empty() && b.hi >= viewport.y_min && b.lo <= viewport.y_max)
@@ -318,16 +345,11 @@ fn adaptive_function_points_into(
             let Some(fast) = fast else {
                 return true;
             };
-            let left = excess(
-                fast.expression.bound(&[(x0, xm)]),
-                p0.y.min(pm.y),
-                p0.y.max(pm.y),
-            );
-            let right = excess(
-                fast.expression.bound(&[(xm, x1)]),
-                pm.y.min(p1.y),
-                pm.y.max(p1.y),
-            );
+            let left_bound = fast.expression.bound(&[(x0, xm)]);
+            let right_bound = fast.expression.bound(&[(xm, x1)]);
+            halves = [Some(left_bound), Some(right_bound)];
+            let left = excess(left_bound, p0.y.min(pm.y), p0.y.max(pm.y));
+            let right = excess(right_bound, pm.y.min(p1.y), pm.y.max(p1.y));
             left.max(right) > whole * 0.6
         };
         // Target 0.2px midpoint error on a 2000px viewport, independent of world scale.
@@ -358,8 +380,8 @@ fn adaptive_function_points_into(
         }
         // Horizontal width alone is not a stopping criterion: a subpixel-wide interval can contain a visible
         // quadratic minimum several pixels below all probes.
-        stack.push((xm, pm, x1, p1, depth - 1));
-        stack.push((x0, p0, xm, pm, depth - 1));
+        stack.push((xm, pm, x1, p1, depth - 1, halves[1]));
+        stack.push((x0, p0, xm, pm, depth - 1, halves[0]));
     }
 }
 
@@ -477,7 +499,17 @@ pub(super) fn function_domain_edge(
         match eval_function_point(expr, mid, context) {
             Ok(next) => {
                 adaptive_function_points_into(
-                    &mut points, expr, x, point, mid, next, viewport, context, 32, remaining,
+                    &mut points,
+                    &mut Vec::new(),
+                    expr,
+                    x,
+                    point,
+                    mid,
+                    next,
+                    viewport,
+                    context,
+                    32,
+                    remaining,
                     partial,
                 );
                 steps.push(((mid - x).abs(), next.y - point.y));

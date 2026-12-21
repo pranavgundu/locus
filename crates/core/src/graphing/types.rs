@@ -13,6 +13,7 @@ pub(super) fn empty_output(id: &str) -> GraphOutput {
         points: vec![],
         contours: vec![],
         implicit_shader: None,
+        shader_tiles: vec![],
         shader_note: None,
         periodic_lines: vec![],
         inequality_mesh: vec![],
@@ -75,6 +76,7 @@ pub(super) fn merge_output(into: &mut GraphOutput, from: GraphOutput) {
     into.points.extend(from.points);
     into.contours.extend(from.contours);
     into.implicit_shader = into.implicit_shader.take().or(from.implicit_shader);
+    into.shader_tiles.extend(from.shader_tiles);
     into.shader_note = into.shader_note.take().or(from.shader_note);
     into.periodic_lines.extend(from.periodic_lines);
     into.inequality_mesh.extend(from.inequality_mesh);
@@ -458,6 +460,10 @@ pub struct GraphOutput {
     pub contours: Vec<Vec<Point>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub implicit_shader: Option<ImplicitShader>,
+    /// World rectangles `[x_min, x_max, y_min, y_max]` outside which the shader draws nothing, proven
+    /// by interval arithmetic. Empty: draw the whole view.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shader_tiles: Vec<[f64; 4]>,
     /// Why a graph the GPU could have drawn was drawn on the CPU (a clause that follows
     /// "drawn on the CPU because"). Only set when a shader was asked for and declined.
     #[serde(default, skip_serializing_if = "Option::is_none")]

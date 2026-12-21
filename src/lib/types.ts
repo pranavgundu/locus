@@ -96,6 +96,8 @@ export type GraphOutput = {
   points: Pt[];
   contours: Pt[][];
   implicit_shader?: ImplicitShader | null;
+  /** World rectangles outside which the expression shader draws nothing (absent: draw the whole view). */
+  shader_tiles?: [number, number, number, number][];
   /** Why a graph the GPU was offered was drawn on the CPU (follows "drawn on the CPU because"). */
   shader_note?: string | null;
   periodic_lines?: { axis: "x" | "y"; offset: number; spacing: number }[];

@@ -106,3 +106,49 @@ fn standalone_api_rejects_ambiguous_inputs_and_preserves_piecewise_programs() {
     let output = request(vec!["x".into()]).execute().unwrap();
     assert!(output["function"].as_str().unwrap().contains("ls_select"));
 }
+
+/// The rectangles reported for a shader-drawn curve must contain every point of the curve the CPU
+/// path finds, and a localized curve must leave most of the view out.
+#[test]
+fn shader_tiles_contain_the_curve_and_skip_the_rest() {
+    let wide = Viewport { x_min: -20.0, x_max: 20.0, y_min: -20.0, y_max: 20.0 };
+    let mut shaded_count = 0;
+    for (source, localized) in [
+        ("(x-3)^2+(y+5)^2-4", true),
+        ("x^2/9+y^2/4-1", true),
+        ("x*y-1", false),
+        ("sin(x)+sin(y)-sin(x*y)", false),
+        ("y-x^2+15", false),
+        ("x^2+y^2-400", false),
+    ] {
+        let shaded = graph(source, true, wide);
+        let reference = graph(source, false, wide);
+        if shaded.implicit_shader.is_none() {
+            eprintln!("{source}: not drawn by shader ({:?})", shaded.shader_note);
+            continue;
+        }
+        shaded_count += 1;
+        let tiles = &shaded.shader_tiles;
+        if tiles.is_empty() {
+            assert!(!localized, "{source}: expected a localized curve to be culled");
+            continue;
+        }
+        let area: f64 = tiles.iter().map(|t| (t[1] - t[0]) * (t[3] - t[2])).sum();
+        if localized {
+            assert!(area < 0.3 * 40.0 * 40.0, "{source}: tiles cover {area}");
+        }
+        let points = reference.contours.iter().flatten();
+        let mut checked = 0;
+        for p in points {
+            checked += 1;
+            assert!(
+                tiles.iter().any(|t| p.x >= t[0] && p.x <= t[1] && p.y >= t[2] && p.y <= t[3]),
+                "{source}: ({}, {}) lies outside every tile",
+                p.x,
+                p.y
+            );
+        }
+        assert!(checked > 0, "{source}: no reference curve");
+    }
+    assert!(shaded_count > 0, "no curve was drawn by the shader");
+}

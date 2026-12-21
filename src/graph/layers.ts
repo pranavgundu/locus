@@ -128,7 +128,8 @@ export function build2D(result: SceneResult, rows: Row[], scale = 1): Built2D {
     fill(g.polygon_mesh, g.polygon_mesh_colors, style.fillOpacity ?? DEFAULT_POLYGON_FILL);
     if (shader?.kind === "expression" && !style.hideLines) {
       layers.push({ id, kind: "implicit", shader: shader.program, color, alpha: a, width: w,
-        ...(shader.mask ? { mask: shader.mask } : {}), ...(shader.polar ? { polar: true } : {}) });
+        ...(shader.mask ? { mask: shader.mask } : {}), ...(shader.polar ? { polar: true } : {}),
+        ...(g.shader_tiles?.length && !shader.polar ? { tiles: g.shader_tiles, tilesBounds: b } : {}) });
       if(g.contours.length) layers.push({id,kind:"line",paths:g.contours,color,alpha:a,width:w,dash:"solid",fallbackFor:id,colored:g.contours.some(p=>p.some(q=>q.c))});
       pick.exact.push({ id, owner: style.owner });
     } else if (shader?.kind === "fill") {

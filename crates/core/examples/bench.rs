@@ -81,6 +81,18 @@ fn main() {
         locus_core::graphing::sample_graphs_with_context(&graphs, viewport, options, &ctx).unwrap()
     });
 
+    // Groups: cost per row as the family grows.
+    for n in [1usize, 10, 100] {
+        let waves: Vec<String> = (0..n)
+            .map(|k| format!("y={}*sin({}x)+{}", 1 + k % 5, 1 + k % 9, k % 11))
+            .collect();
+        let refs: Vec<&str> = waves.iter().map(String::as_str).collect();
+        let document = scene(&refs);
+        time(&format!("group of {n} waves y=a sin(bx)+c"), 5, || {
+            locus_core::scene::scene(&document, viewport, options, false).unwrap()
+        });
+    }
+
     for (label, sources) in [
         ("explicit y=sin(x)x^2", vec!["y=sin(x)x^2"]),
         (

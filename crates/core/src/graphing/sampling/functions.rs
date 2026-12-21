@@ -2,7 +2,7 @@ use super::{
     Context, FastProgram, GraphExpression, GraphKind, GraphOutput, MAX_TOTAL_EVALUATIONS, Point,
     SamplingOptions, SamplingQuality, Viewport, accumulation_graph_spec, adaptive_function_points,
     compile_restricted, empty_output, eval_function_point_with, flush_segment, function_domain_edge,
-    function_evaluation_limit, push_curve_point, recover_function_interval, sample_x_values,
+    function_evaluation_limit, push_curve_point, RefineScratch, recover_function_interval, sample_x_values,
 };
 
 pub(super) fn sample(
@@ -87,6 +87,7 @@ pub(super) fn sample(
                 (Some(compiled), samples)
             };
             let mut seg = vec![];
+            let mut scratch = RefineScratch::default();
             let mut remaining = function_evaluation_limit(o.samples).saturating_sub(xs.len());
             let mut partial = false;
             if let Some(point) = samples[0] {
@@ -101,10 +102,11 @@ pub(super) fn sample(
             for i in 0..samples.len() - 1 {
                 match (samples[i], samples[i + 1]) {
                     (Some(p0), Some(p1)) => {
-                        let refined = if affine.is_some() {
-                            vec![Some(p1)]
+                        let refined: &[Option<Point>] = if affine.is_some() {
+                            &[Some(p1)]
                         } else if let Some(compiled) = &compiled {
                             adaptive_function_points(
+                                &mut scratch,
                                 compiled,
                                 xs[i],
                                 p0,
@@ -117,9 +119,9 @@ pub(super) fn sample(
                                 &mut partial,
                             )
                         } else {
-                            vec![Some(p1)]
+                            &[Some(p1)]
                         };
-                        for point in refined {
+                        for &point in refined {
                             if let Some(point) = point {
                                 push_curve_point(
                                     &mut out.segments,

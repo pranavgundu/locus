@@ -58,6 +58,10 @@ export type ImplicitLayer = {
   mask?: ShaderProgram;
   /** Stroke pass only: polar field with a cut across the negative x axis. */
   polar?: boolean;
+  /** World rectangles [x_min, x_max, y_min, y_max] holding every pixel the stroke can reach inside
+   * `tilesBounds`; the layer is drawn nowhere else there. Outside `tilesBounds` nothing is known. */
+  tiles?: [number, number, number, number][];
+  tilesBounds?: { x_min: number; x_max: number; y_min: number; y_max: number };
 };
 export type Layer = (
   | LineLayer

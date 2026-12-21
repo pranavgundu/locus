@@ -21,13 +21,34 @@ const prepared=JSON.parse(engine(JSON.stringify({operation:'prepare_scene',docum
 const ids=prepared.graphs.map(g=>g.id);
 const selected={...prepared,rows:prepared.rows.filter(r=>ids.includes(r.id))};
 cases.prepared_scene={operation:'sample_scene',prepared:selected,viewport:{x_min:-10,x_max:10,y_min:-10,y_max:10},options:{samples:600,discontinuity_threshold:8,contour_resolution:32}};
+// Groups of equations: scene preparation and sampling as the row count grows.
+// Families share structure (`y=k*sin(x)`), as slider and list-driven documents do.
+const families = {
+  lines: k => `y=${k}x+${k}`,
+  waves: k => `y=${1 + (k % 5)}*sin(${1 + (k % 9)}x)+${k % 11}`,
+  circles: k => `(x-${k % 7})^2+(y-${k % 5})^2=${1 + (k % 4)}`,
+};
+const groupViewport = { x_min: -10, x_max: 10, y_min: -10, y_max: 10 };
+const groupOptions = { samples: 600, discontinuity_threshold: 8, contour_resolution: 32 };
+for (const [family, source] of Object.entries(families)) {
+  for (const n of [10, 100, 500]) {
+    const document = { expressions: Array.from({ length: n }, (_, i) => ({ id: 'g' + i, source: source(i + 1) })) };
+    const prepare = JSON.stringify({ operation: 'prepare_scene', document });
+    cases[`group_prepare_${family}_${n}`] = JSON.parse(prepare);
+    const prepared = JSON.parse(engine(prepare));
+    cases[`group_sample_${family}_${n}`] = { operation: 'sample_scene', prepared, viewport: groupViewport, options: groupOptions };
+  }
+}
 const output = [];
 for (const [name,request] of Object.entries(cases)) {
   const encoded = JSON.stringify(request);
   const run = () => JSON.parse(engine(encoded));
-  run(); run();
-  const times = Array.from({length:7},()=>{const start=performance.now();run();return performance.now()-start;}).sort((a,b)=>a-b);
-  output.push({name,median_ms:Number(times[3].toFixed(3))});
+  if (process.env.BENCH_ONLY && !name.includes(process.env.BENCH_ONLY)) continue;
+  try {
+    run(); run();
+    const times = Array.from({length:7},()=>{const start=performance.now();run();return performance.now()-start;}).sort((a,b)=>a-b);
+    output.push({name,median_ms:Number(times[3].toFixed(3))});
+  } catch (error) { output.push({name,error:String(error?.message ?? error)}); }
 }
 if(wasm.SceneSession) {
   const session=new wasm.SceneSession(JSON.stringify(prepared));

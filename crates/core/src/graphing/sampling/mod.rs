@@ -13,7 +13,7 @@ use super::{
     HEIGHT_FIELD_GRID, ImplicitShader, InequalityRelation, LineStyle, MAX_CONTOUR_CELLS,
     MAX_EXPRESSIONS, MAX_POINTS_PER_ROW, MAX_TOTAL_EVALUATIONS, MAX_TOTAL_POINTS, PeriodicLines,
     Point, SPACE_FIELD_GRID, SamplingOptions, SamplingQuality, StyledContour, SurfaceTriangle3d,
-    Viewport, accumulation_graph_spec, adaptive_function_points, angle_from_cartesian,
+    Viewport, accumulation_graph_spec, adaptive_function_points, RefineScratch, angle_from_cartesian,
     boolean_contours, checked_options, classify_source, clipped_inequality_mesh, clipped_line,
     compile_restricted, contour, convert_plot_geometry, empty_output, eval_boolean_restricted,
     eval_color, eval_compiled, eval_function_point, eval_function_point_with, eval_restricted, expression_shader_for,

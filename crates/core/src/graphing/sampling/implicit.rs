@@ -180,6 +180,9 @@ pub(super) fn sample(
                     // the driver compiles. It never triggers progressive refinement.
                     let (preview, _) = contour(&compiled, viewport, 8, &mut graph_context)?;
                     out.contours.extend(preview);
+                    if let Some(program) = &program {
+                        out.shader_tiles = zero_set_tiles(program, viewport);
+                    }
                     out.implicit_shader = Some(shader);
                     out.quality = SamplingQuality::Partial;
                 } else {
@@ -330,4 +333,102 @@ pub(super) fn sample(
         _ => return Err("graph routed to the wrong sampling family".into()),
     }
     Ok(out)
+}
+
+/// Finest subdivision of the view, per axis, that `zero_set_tiles` resolves (2^5 = 32).
+const TILE_DEPTH: u32 = 5;
+/// Most rectangles reported; beyond it the answer is their bounding box.
+const MAX_TILES: usize = 48;
+
+/// The parts of `viewport` where the zero set of `program` (inputs x, y) can be drawn, as merged
+/// rectangles, or empty when the whole view must be drawn. A cell is dropped only when the interval
+/// enclosure of the field excludes zero over it and over its eight neighbours, so a stroke that
+/// reaches across a cell edge is kept.
+fn zero_set_tiles(program: &FastProgram, viewport: Viewport) -> Vec<[f64; 4]> {
+    let n = 1usize << TILE_DEPTH;
+    let mut live = vec![false; n * n];
+    let (w, h) = (viewport.x_max - viewport.x_min, viewport.y_max - viewport.y_min);
+    if !(w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0) {
+        return vec![];
+    }
+    // Quadtree descent: only the parts that may hold the curve are refined.
+    let mut stack = vec![(0usize, 0usize, n)];
+    while let Some((i, j, size)) = stack.pop() {
+        let x0 = viewport.x_min + w * i as f64 / n as f64;
+        let x1 = viewport.x_min + w * (i + size) as f64 / n as f64;
+        let y0 = viewport.y_min + h * j as f64 / n as f64;
+        let y1 = viewport.y_min + h * (j + size) as f64 / n as f64;
+        let excluded = program
+            .bound(&[(x0, x1), (y0, y1)])
+            .is_some_and(|b| !b.is_empty() && (b.lo > 0.0 || b.hi < 0.0));
+        if excluded {
+            continue;
+        }
+        if size == 1 {
+            live[j * n + i] = true;
+        } else {
+            let half = size / 2;
+            for (di, dj) in [(0, 0), (half, 0), (0, half), (half, half)] {
+                stack.push((i + di, j + dj, half));
+            }
+        }
+    }
+    let seed = live.clone();
+    let mut any = false;
+    for j in 0..n {
+        for i in 0..n {
+            if seed[j * n + i] {
+                any = true;
+                for dj in j.saturating_sub(1)..=(j + 1).min(n - 1) {
+                    for di in i.saturating_sub(1)..=(i + 1).min(n - 1) {
+                        live[dj * n + di] = true;
+                    }
+                }
+            }
+        }
+    }
+    if live.iter().all(|&cell| cell) {
+        return vec![];
+    }
+    if !any {
+        // Nothing to draw: one empty rectangle, so the renderer skips the layer.
+        return vec![[viewport.x_min, viewport.x_min, viewport.y_min, viewport.y_min]];
+    }
+    // Horizontal runs, then runs with the same extent in adjacent rows are stacked.
+    let mut rects: Vec<(usize, usize, usize, usize)> = vec![];
+    for j in 0..n {
+        let mut i = 0;
+        while i < n {
+            if !live[j * n + i] {
+                i += 1;
+                continue;
+            }
+            let start = i;
+            while i < n && live[j * n + i] {
+                i += 1;
+            }
+            match rects.iter_mut().find(|r| r.0 == start && r.1 == i && r.3 == j) {
+                Some(r) => r.3 = j + 1,
+                None => rects.push((start, i, j, j + 1)),
+            }
+        }
+    }
+    if rects.len() > MAX_TILES {
+        let lo_i = rects.iter().map(|r| r.0).min().unwrap_or(0);
+        let hi_i = rects.iter().map(|r| r.1).max().unwrap_or(n);
+        let lo_j = rects.iter().map(|r| r.2).min().unwrap_or(0);
+        let hi_j = rects.iter().map(|r| r.3).max().unwrap_or(n);
+        rects = vec![(lo_i, hi_i, lo_j, hi_j)];
+    }
+    rects
+        .into_iter()
+        .map(|(i0, i1, j0, j1)| {
+            [
+                viewport.x_min + w * i0 as f64 / n as f64,
+                viewport.x_min + w * i1 as f64 / n as f64,
+                viewport.y_min + h * j0 as f64 / n as f64,
+                viewport.y_min + h * j1 as f64 / n as f64,
+            ]
+        })
+        .collect()
 }

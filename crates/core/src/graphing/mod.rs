@@ -19,7 +19,7 @@ mod validation;
 mod colors;
 
 use curves::{
-    accumulation_graph_spec, adaptive_function_points, flush_segment, function_domain_edge,
+    accumulation_graph_spec, adaptive_function_points, RefineScratch, flush_segment, function_domain_edge,
     function_evaluation_limit, push_curve_point, recover_function_interval, sample_x_values,
 };
 use geometry::{

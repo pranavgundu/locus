@@ -47,6 +47,7 @@ type Gpu = {
 };
 type Slot = { vao: WebGLVertexArrayObject; buf: WebGLBuffer; cap: number };
 /** Spare buffer/VAO pairs kept for reuse; the rest are deleted. */
+import { tileScissors } from "../culling";
 const POOL_LIMIT = 48;
 type Target = { fbo: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number };
 /** Identity of a shader instance: equal objects draw the same picture for a given view. */
@@ -599,7 +600,7 @@ export class Renderer2D {
     // each boundary) can be drawn.
     const readyImplicit = new Set(implicit.flatMap(({ b }) => (waiting.has(b.id) ? [] : [b.id])));
     /** Draws the ready per-pixel layers into the bound framebuffer at `detail` resolution. */
-    const drawImplicit = (detail: number, fw: number, fh: number) => {
+    const drawImplicit = (detail: number, fw: number, fh: number, clip?: [number, number, number, number]) => {
       const implicitScale = [detail * t.sx * dpr, detail * t.sy * dpr], implicitRes = [fw, fh];
       // Document order is kept (blending), so only consecutive layers sharing a program
       // skip the program switch and the per-frame view uniforms.
@@ -621,7 +622,16 @@ export class Renderer2D {
         if (b.layer.shader.phases.length)
           gl.uniform4fv(shader.u.ls_phases, shader.anchors.update([t.cx, t.cy, 0]));
         gl.uniform1f(shader.u.u_width, Math.max(1, b.layer.width * dpr * detail));
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        const rects = tileScissors(b.layer, t, dpr * detail, fw, fh, clip);
+        if (rects) {
+          gl.enable(gl.SCISSOR_TEST);
+          for (const r of rects) {
+            gl.scissor(r[0], r[1], r[2], r[3]);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          }
+          if (!clip) gl.disable(gl.SCISSOR_TEST);
+          else gl.scissor(clip[0], clip[1], clip[2], clip[3]);
+        } else gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
     };
     const into = (target: Target, fw: number, fh: number, clear: boolean) => {
@@ -683,8 +693,9 @@ export class Renderer2D {
               into(full, w, h, false);
               gl.enable(gl.SCISSOR_TEST);
               // Top rows first (GL rows count from the bottom).
-              gl.scissor(0, h - acc.rows - rows, w, rows);
-              drawImplicit(1, w, h);
+              const clip: [number, number, number, number] = [0, h - acc.rows - rows, w, rows];
+              gl.scissor(...clip);
+              drawImplicit(1, w, h, clip);
               gl.disable(gl.SCISSOR_TEST);
               acc.rows += rows;
               band = rows / h;
