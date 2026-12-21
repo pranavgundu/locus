@@ -7,7 +7,8 @@ codegen-units = 1
 lto = true
 opt-level = 3
 panic = "abort"
-strip = true
+# Keep Wasm feature metadata for wasm-bindgen; wasm-opt strips the final artifacts.
+strip = "debuginfo"
 
 # The math editor ships to the browser on every page load; favor size.
 [profile.release.package.mathfield-wasm]

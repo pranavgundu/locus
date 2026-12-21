@@ -248,7 +248,7 @@ fn a_sum_past_the_list_limit_is_undefined_in_both_evaluators() {
                 Ok(Value::Number(n)) => Some(n),
                 _ => None,
             };
-            let expected = (!terms.is_nan()).then(|| terms * x);
+            let expected = (!terms.is_nan()).then_some(terms * x);
             assert_eq!(program.eval(&[x]), expected, "{source} at {x}");
             assert_eq!(slow, expected, "interpreter: {source} at {x}");
         }

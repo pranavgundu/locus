@@ -548,7 +548,7 @@ fn two_lane_interpreter_matches_scalar_on_every_vectorised_operation() {
     // Chained use of earlier results, including a destination that reuses a source.
     code.push(Op::Bin { d: 0, op: Bin::Add, a: 0, b: 1 });
     code.push(Op::Neg { d: 1, a: 1 });
-    let nregs = next as usize + 1;
+    let nregs = next + 1;
 
     let m = AWKWARD.len();
     for n in [1, 2, 3, 5, 7, m * m % BLOCK, 255, BLOCK] {
@@ -610,7 +610,7 @@ fn two_lane_interpreter_matches_scalar_and_the_tree_on_random_programs() {
         }
         for n in [1, 2, 3, points.len().min(BLOCK), 129] {
             let n = n.min(points.len());
-            let mut run = |runner: fn(&[Op], &mut [f64], usize)| {
+            let run = |runner: fn(&[Op], &mut [f64], usize)| {
                 let mut regs = vec![0.0; tape.nregs * BLOCK];
                 for l in 0..n {
                     regs[l] = points[l][0];

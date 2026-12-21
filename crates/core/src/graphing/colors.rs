@@ -227,8 +227,8 @@ pub fn apply_color_field(
             .iter()
             .flat_map(|t| t.vertices.map(|v| [v.x, v.y, v.z])),
     );
-    for (triangle, vertex) in output.surface_triangles.iter_mut().zip(surface.chunks_exact(3)) {
-        let [a, b, c] = [vertex[0], vertex[1], vertex[2]];
+    let (face_colors, _) = surface.as_chunks::<3>();
+    for (triangle, &[a, b, c]) in output.surface_triangles.iter_mut().zip(face_colors) {
         let color = |[r, g, b]: Rgb| {
             if r < 0.0 {
                 // The surface keeps the row's color wherever the field is undefined.

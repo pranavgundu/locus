@@ -786,10 +786,7 @@ impl Builder {
         let mut rest_skips: Vec<usize> = Vec::new();
         let mut open = 0;
         for (condition, value) in branches {
-            let c = match condition {
-                Some(c) => Some(self.node(c)),
-                None => None,
-            };
+            let c = condition.as_ref().map(|c| self.node(c));
             match c.and_then(|c| self.k(c)) {
                 // Never taken, or undefined (which the interpreter reads as false): the branch
                 // and its value are dead.

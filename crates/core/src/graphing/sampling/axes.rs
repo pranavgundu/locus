@@ -208,7 +208,7 @@ impl Axes {
                 run.1.extend(ca);
             }
             let before = run.0.len();
-            self.subdivide(start, end, vs, ve, tolerance, 0, &mut run.0);
+            self.subdivide((start, vs), (end, ve), tolerance, 0, &mut run.0);
             if let (Some(ca), Some(cb)) = (ca, cb) {
                 let added = run.0.len() - before;
                 run.1.extend((0..added).map(|k| if 2 * (k + 1) <= added { ca } else { cb }));
@@ -223,15 +223,16 @@ impl Axes {
         runs
     }
 
-    /// Push the view-coordinate points after `a` up to and including `b`.
-    fn subdivide(self, a: Point, b: Point, va: Point, vb: Point, tolerance: f64, depth: u32, out: &mut Vec<Point>) {
+    /// Each endpoint carries its world and view coordinates. Push the view points
+    /// after `a` up to and including `b`.
+    fn subdivide(self, (a, va): (Point, Point), (b, vb): (Point, Point), tolerance: f64, depth: u32, out: &mut Vec<Point>) {
         let m = Point { x: (a.x + b.x) / 2.0, y: (a.y + b.y) / 2.0 };
         if depth < MAX_DEPTH
             && let Some(vm) = self.view(m)
             && (vm.x - (va.x + vb.x) / 2.0).hypot(vm.y - (va.y + vb.y) / 2.0) > tolerance
         {
-            self.subdivide(a, m, va, vm, tolerance, depth + 1, out);
-            self.subdivide(m, b, vm, vb, tolerance, depth + 1, out);
+            self.subdivide((a, va), (m, vm), tolerance, depth + 1, out);
+            self.subdivide((m, vm), (b, vb), tolerance, depth + 1, out);
         } else {
             out.push(vb);
         }

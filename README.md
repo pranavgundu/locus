@@ -8,11 +8,11 @@ Locus is a graphing calculator for 2D and 3D that accepts Desmos-style input. It
 
 - [User guide](site/src/content/docs/) (published beside the calculator at `guide/`, and behind the **?** button in the toolbar)
 - [Engine reference](docs/HELP.md): syntax, the JSON API, numerical limits
-- [Agent and contributor notes](AGENTS.md): architecture, every command, conventions
+- [Contributing locally](#test): test and lint commands
 
 ## Run it
 
-Needs [Bun](https://bun.sh), Rust with the `wasm32-unknown-unknown` target, and [wasm-pack](https://rustwasm.github.io/wasm-pack/).
+Needs [Bun](https://bun.sh), [Node.js](https://nodejs.org/) for build and check tooling, Rust with the `wasm32-unknown-unknown` target, and [wasm-pack](https://rustwasm.github.io/wasm-pack/).
 
 ```sh
 bun install && bun install --cwd site
@@ -47,3 +47,5 @@ bun run test:all
 ```
 
 Rebuilds both WASM packages, then runs the Rust, frontend, WASM and browser checks. Install the browser once with `bunx playwright install chromium`.
+
+For quicker checks, run `bun run test:clippy` (non-desktop Rust, with warnings treated as errors) or `bun run typecheck` (app and build tooling; requires generated WASM bindings).

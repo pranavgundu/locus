@@ -583,7 +583,7 @@ mod tests {
     }
 
     fn why(result: Result<ImplicitShader, Declined>) -> String {
-        result.err().expect("expected the GPU to decline")
+        result.expect_err("expected the GPU to decline")
     }
 
     #[test]

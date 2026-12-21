@@ -1102,8 +1102,8 @@ mod tests {
             let (lr, li) = *lambda;
             for row in 0..3 {
                 let mut av = C::default();
-                for col in 0..3 {
-                    av = av.add(C::new(a.data[row][col], 0.).mul(C::new(v[col].0, v[col].1)));
+                for (&coefficient, &(re, im)) in a.data[row].iter().zip(&v) {
+                    av = av.add(C::new(coefficient, 0.).mul(C::new(re, im)));
                 }
                 let lv = C::new(lr, li).mul(C::new(v[row].0, v[row].1));
                 assert!(av.sub(lv).abs() < 1e-7);

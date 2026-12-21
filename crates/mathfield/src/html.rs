@@ -164,11 +164,6 @@ impl Renderer<'_> {
         self.cursor.filter(|c| c.path == path).map(|c| c.offset)
     }
 
-    /// Whether the caret is in this row or one inside it.
-    fn caret_within(&self, path: &[Step]) -> bool {
-        self.cursor.is_some_and(|c| c.path.starts_with(path))
-    }
-
     fn selected(&self, path: &[Step], index: usize) -> bool {
         self.selection
             .as_ref()
@@ -233,12 +228,12 @@ impl Renderer<'_> {
         out.push_str("</mrow>");
     }
 
-    fn slot(&self, node: &Node, index: usize, slot: usize, path: &mut Vec<Step>, class: &str, script: bool, out: &mut String) {
-        if let Some(row) = node.slot(slot) {
+    fn slot(&self, node: &Node, step: Step, path: &mut Vec<Step>, class: &str, script: bool, out: &mut String) {
+        if let Some(row) = node.slot(step.slot) {
             if script {
                 self.script.set(self.script.get() + 1);
             }
-            path.push(Step { node: index, slot });
+            path.push(step);
             self.row(row, path, class, out);
             path.pop();
             if script {
@@ -275,7 +270,7 @@ impl Renderer<'_> {
             _ => None,
         };
         let mut primes_after = 0;
-        if script.map_or(true, |(_, sup, _)| !sup) {
+        if script.is_none_or(|(_, sup, _)| !sup) {
             while is_prime(next) {
                 next += 1;
                 primes_after += 1;
@@ -351,11 +346,11 @@ impl Renderer<'_> {
         let sub_slot = usize::from(sup.is_some());
         let class = |base: &str| if marked { format!("{base} mf-sel") } else { base.to_string() };
         if sub.is_some() {
-            self.slot(&row[at], at, sub_slot, path, &class("mf-sub"), true, out);
+            self.slot(&row[at], Step { node: at, slot: sub_slot }, path, &class("mf-sub"), true, out);
         }
         if sup.is_some() {
             self.lead.set(lead);
-            self.slot(&row[at], at, sup_slot, path, &class("mf-sup"), true, out);
+            self.slot(&row[at], Step { node: at, slot: sup_slot }, path, &class("mf-sup"), true, out);
         }
     }
 
@@ -426,20 +421,20 @@ impl Renderer<'_> {
             }
             Node::Frac { .. } => {
                 out.push_str(&format!("<mfrac class=\"mf-frac{mark}\">"));
-                self.slot(node, index, 0, path, "mf-numer", false, out);
-                self.slot(node, index, 1, path, "mf-denom", false, out);
+                self.slot(node, Step { node: index, slot: 0 }, path, "mf-numer", false, out);
+                self.slot(node, Step { node: index, slot: 1 }, path, "mf-denom", false, out);
                 out.push_str("</mfrac>");
             }
             Node::Sqrt { index: has_index, .. } => {
                 let radicand = usize::from(has_index.is_some());
                 if has_index.is_some() {
                     out.push_str(&format!("<mroot class=\"mf-sqrt{mark}\">"));
-                    self.slot(node, index, radicand, path, "mf-radicand", false, out);
-                    self.slot(node, index, 0, path, "mf-rindex", true, out);
+                    self.slot(node, Step { node: index, slot: radicand }, path, "mf-radicand", false, out);
+                    self.slot(node, Step { node: index, slot: 0 }, path, "mf-rindex", true, out);
                     out.push_str("</mroot>");
                 } else {
                     out.push_str(&format!("<msqrt class=\"mf-sqrt{mark}\">"));
-                    self.slot(node, index, 0, path, "mf-radicand", false, out);
+                    self.slot(node, Step { node: index, slot: 0 }, path, "mf-radicand", false, out);
                     out.push_str("</msqrt>");
                 }
             }
@@ -463,24 +458,24 @@ impl Renderer<'_> {
                     }
                 };
                 out.push_str(&format!("<mrow class=\"mf-delim{mark}\">{}", fence(*open, "prefix")));
-                self.slot(node, index, 0, path, "mf-inner", false, out);
+                self.slot(node, Step { node: index, slot: 0 }, path, "mf-inner", false, out);
                 out.push_str(&fence(*close, "postfix"));
                 out.push_str("</mrow>");
             }
-            Node::BigOp { kind, lower, upper } => {
+            Node::BigOp { kind, .. } => {
                 let glyph = kind.glyph();
                 let op = format!("<mo class=\"mf-bigop{mark}\" largeop=\"true\" movablelimits=\"true\" lspace=\"0\" rspace=\"0\" stretchy=\"false\">{glyph}</mo>");
                 if *kind == BigKind::Int {
                     // An integral keeps its limits beside it. Both are always there, so an empty
                     // one is a box to click; the stylesheet hides empty ones in a field not being edited.
                     out.push_str(&format!("<msubsup class=\"mf-int\">{}", op.replace("movablelimits=\"true\"", "movablelimits=\"false\"")));
-                    self.slot(node, index, 0, path, "mf-lower", true, out);
-                    self.slot(node, index, 1, path, "mf-upper", true, out);
+                    self.slot(node, Step { node: index, slot: 0 }, path, "mf-lower", true, out);
+                    self.slot(node, Step { node: index, slot: 1 }, path, "mf-upper", true, out);
                     out.push_str("</msubsup>");
                 } else {
                     out.push_str(&format!("<munderover class=\"mf-limits\">{op}"));
-                    self.slot(node, index, 0, path, "mf-lower", true, out);
-                    self.slot(node, index, 1, path, "mf-upper", true, out);
+                    self.slot(node, Step { node: index, slot: 0 }, path, "mf-lower", true, out);
+                    self.slot(node, Step { node: index, slot: 1 }, path, "mf-upper", true, out);
                     out.push_str("</munderover>");
                 }
             }

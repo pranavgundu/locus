@@ -504,9 +504,11 @@ fn rendering_groups_a_node_with_its_scripts() {
 #[test]
 fn a_sign_typed_first_belongs_to_the_exponent() {
     let typed_app = |text: &str| {
-        let mut o = mathfield::Options::default();
-        o.break_out_of_scripts = "+-=<>~,*".into();
-        o.scripts_require_operand = true;
+        let o = mathfield::Options {
+            break_out_of_scripts: "+-=<>~,*".into(),
+            scripts_require_operand: true,
+            ..Default::default()
+        };
         let mut e = Editor::with_options(o);
         e.type_text(text);
         e.latex()

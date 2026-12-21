@@ -51,10 +51,6 @@ fn graph_source(source: &str, opts: Json, three_d: bool) -> String {
            "options":opts,"context":{"three_d":three_d}}).to_string()
 }
 
-fn evaluate(source: &str) -> String {
-    json!({"operation":"evaluate","source":source}).to_string()
-}
-
 /// Scalar expression shapes, evaluated through explicit sampling.
 fn scalar_shapes(c: &mut Criterion) {
     let shapes = [

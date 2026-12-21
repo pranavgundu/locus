@@ -57,7 +57,7 @@ impl<T: Copy> Paged<T> {
     /// Writes the `s` x `s` block at (i, j); `s` is a power of two and `i`, `j` multiples of it
     /// (at most one page), so the block lies in one page.
     fn fill_block(&mut self, i: usize, j: usize, s: usize, value: T) {
-        debug_assert!(s <= Self::SIDE && i % s == 0 && j % s == 0);
+        debug_assert!(s <= Self::SIDE && i.is_multiple_of(s) && j.is_multiple_of(s));
         *self.slot(i, j) = value;
         let page = &mut self.pages[(j >> Self::BITS) * self.pages_per_row + (i >> Self::BITS)];
         let (pi, pj) = (i & (Self::SIDE - 1), j & (Self::SIDE - 1));

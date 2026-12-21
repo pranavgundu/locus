@@ -81,13 +81,15 @@ pub(super) fn live_cells(
     .collect()
 }
 
+type AxisRange = (f64, f64);
+type FastCellBound = (Option<CellBound>, Option<Option<FastProgram>>);
+
 /// The range query for a compiled `(x, y)` field, for [`clipped_inequality_mesh_pruned`] with state
 /// `Option<FastProgram>`.
 pub(super) fn fast_cell_bound(
     root: Option<&FastProgram>,
     unrestricted: bool,
-) -> impl FnMut((f64, f64), (f64, f64), &Option<FastProgram>, bool) -> (Option<CellBound>, Option<Option<FastProgram>>)
-{
+) -> impl FnMut(AxisRange, AxisRange, &Option<FastProgram>, bool) -> FastCellBound {
     let root = root.cloned();
     move |x, y, inherited, splits| {
         let Some(program) = inherited.as_ref().or(root.as_ref()) else {

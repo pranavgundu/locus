@@ -296,12 +296,16 @@ pub fn decode_frame(frame: &[u8]) -> Result<Packed, String> {
     let json = String::from_utf8(at(HEADER, jl)?.to_vec()).map_err(|_| bad())?;
     let layout = String::from_utf8(at(HEADER + jl, ll)?.to_vec()).map_err(|_| bad())?;
     let f64s = at(start, nf64 * 8)?
-        .chunks_exact(8)
-        .map(|c| f64::from_le_bytes(c.try_into().unwrap()))
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|&bytes| f64::from_le_bytes(bytes))
         .collect();
     let f32s = at(start + nf64 * 8, nf32 * 4)?
-        .chunks_exact(4)
-        .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|&bytes| f32::from_le_bytes(bytes))
         .collect();
     Ok(Packed { json, layout, f64s, f32s })
 }

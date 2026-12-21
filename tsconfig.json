@@ -22,10 +22,5 @@
   "include": [
     "src",
     "tests/harness"
-  ],
-  "references": [
-    {
-      "path": "./tsconfig.node.json"
-    }
   ]
 }

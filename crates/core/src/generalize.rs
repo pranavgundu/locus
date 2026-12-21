@@ -981,6 +981,16 @@ fn is_ident_byte(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
 }
 
+/// In complex mode a complex number is a point of the plane, so a complex-valued
+/// body such as `e^{i t}` traces the curve (real, imaginary).
+pub(crate) fn complex_coordinates(body: &str, context: &Context) -> Option<Vec<String>> {
+    if !context.complex_mode {
+        return None;
+    }
+    expression::compile(body).ok()?;
+    Some(vec![format!("real({body})"), format!("imag({body})")])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1212,14 +1222,4 @@ mod tests {
         .unwrap();
         assert!(!sphere_sample[0].surface_triangles.is_empty());
     }
-}
-
-/// In complex mode a complex number is a point of the plane, so a complex-valued
-/// body such as `e^{i t}` traces the curve (real, imaginary).
-pub(crate) fn complex_coordinates(body: &str, context: &Context) -> Option<Vec<String>> {
-    if !context.complex_mode {
-        return None;
-    }
-    expression::compile(body).ok()?;
-    Some(vec![format!("real({body})"), format!("imag({body})")])
 }

@@ -1,10 +1,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-// @ts-expect-error
 import process from "node:process";
-import { webPolicy } from "./csp";
-import { pwa } from "./pwa";
+import { webPolicy } from "./csp.ts";
+import { pwa } from "./pwa.ts";
 const host = process.env.TAURI_DEV_HOST;
 
 /** Production pages only: the dev server needs inline scripts and a websocket for hot reload. */
@@ -20,6 +19,15 @@ export default defineConfig(() => ({
   base: process.env.LOCUS_BASE || "/",
 
   plugins: [react(), tailwindcss(), contentSecurityPolicy(), pwa()],
+
+  build: {
+    rolldownOptions: {
+      output: {
+        // Keep dependencies cacheable across app releases instead of baking them into the entry chunk.
+        codeSplitting: { groups: [{ name: "vendor", test: /[\\/]node_modules[\\/]/ }] },
+      },
+    },
+  },
 
   optimizeDeps: { entries: ["index.html", "tests/harness/input.html"] },
 

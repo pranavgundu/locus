@@ -28,6 +28,7 @@ const appFiles = {
 };
 
 export default defineConfig({
+	site: process.env.LOCUS_SITE_URL || 'https://locus.gundu.dev/',
 	base,
 	trailingSlash: 'always',
 	outDir: '../dist/guide',

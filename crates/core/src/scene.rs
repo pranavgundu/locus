@@ -598,7 +598,7 @@ fn missing_variables(row: &ExpressionRow, context: &crate::expression::Context) 
     let signature = head.split_once('(');
     let function = signature
         .map(|(name, _)| name.trim())
-        .filter(|name| context.function_ids.get(*name) == Some(&row.id))
+        .filter(|name| context.function_ids.get(name) == Some(&row.id))
         .and_then(|name| context.functions.get(name));
     // Use the registered body so multiplication and local bindings agree with evaluation.
     let (body, params): (&str, Vec<&str>) = if let Some(function) = function {
@@ -1012,7 +1012,7 @@ pub fn sample_cached_with_cancel(
     let Ok(configuration) = serde_json::to_string(&(viewport, options)) else {
         return sample_with_cancel(prepared, viewport, options, check);
     };
-    let (hits, fresh): (std::collections::HashMap<String, (Option<GraphOutput>, Option<Option<String>>)>, Vec<String>) = {
+    let (hits, fresh) = {
         let mut cache = cache.lock().map_err(|e| e.to_string())?;
         let position = cache.configurations.iter().position(|(key, _)| *key == configuration);
         if let Some(position) = position {

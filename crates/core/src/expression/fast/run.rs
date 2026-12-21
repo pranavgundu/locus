@@ -230,10 +230,10 @@ pub(super) fn pow_class(y: f64) -> PowClass {
         return PowClass::Undefined;
     }
     match super::real_power(-1.0, y).ok().and_then(|v| v.as_number().ok()) {
-        Some(v) if v == -1.0 => {
+        Some(-1.0) => {
             PowClass::Odd(crate::expression::arithmetic::negative_base_rational(y))
         }
-        Some(v) if v == 1.0 => {
+        Some(1.0) => {
             PowClass::Even(crate::expression::arithmetic::negative_base_rational(y))
         }
         _ => PowClass::Undefined,

@@ -1,6 +1,7 @@
 /** The engine's function list (crates/core/src/expression/signatures.rs), fetched once. The palette,
  *  the suggestions under the editor and the error hints all read it from here, so there is no
  *  second list to keep in step. */
+import { engine } from "../engine/backend";
 import { AUTO_COMMANDS } from "./words";
 
 export type FunctionInfo = { name: string; signature: string; description: string };
@@ -22,7 +23,7 @@ export function onCatalog(listener: () => void) {
 /** Ask the engine once; a failed request may be retried by the next caller. */
 export function loadCatalog(): Promise<FunctionInfo[]> {
   if (catalog.length) return Promise.resolve(catalog);
-  loading ??= import("../engine/backend").then(({ engine }) => engine<FunctionInfo[]>({ operation: "catalog" }))
+  loading ??= engine<FunctionInfo[]>({ operation: "catalog" })
     .then((list) => { setCatalog(list); return list; })
     .finally(() => { loading = null; });
   return loading;
