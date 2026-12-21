@@ -66,7 +66,6 @@ export function toDesmos({ rows, settings: s, view, mode = "2d", camera }: Input
     }
   }
   const dropped = [...lost].map(([what, n]) => `${n} ${what}${n === 1 ? "" : "s"}`);
-  if (s.xLog || s.yLog) dropped.push("logarithmic axes (the view is written as linear bounds)");
   if (mode === "3d" && (s.perspective !== undefined || s.translucent || s.noLighting || s.richLighting)) dropped.push("3D lighting and perspective options");
 
   const log = (on: boolean | undefined, lo: number, hi: number) => on ? [10 ** lo, 10 ** hi] : [lo, hi];
@@ -114,6 +113,7 @@ function expressionItem(r: ExpressionRow, id: string, folder: object): Record<st
   if (r.surfaceDomain) { item.parametricDomain3Du = { ...r.surfaceDomain.u }; item.parametricDomain3Dv = { ...r.surfaceDomain.v }; }
   if (r.pointStyle && r.pointStyle !== "point") item.pointStyle = r.pointStyle.toUpperCase();
   if (r.pointSize) item.pointSize = String(r.pointSize * 2);
+  item.pointOpacity = String(r.pointOpacity ?? r.opacity);
   if (r.hidePoints) item.points = false;
   if (r.connectPoints) item.lines = true;
   if (r.hideLines) item.lines = false;

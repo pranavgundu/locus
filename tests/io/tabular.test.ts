@@ -1,11 +1,28 @@
 import { beforeAll, expect, test } from "bun:test";
 import { buildDocument } from "../../src/engine/document";
+import { tableToCsv } from "../../src/io/csv";
 import { MAX_IMPORT_ROWS, detectDelimiter, importDelimited, numberCell, parseDelimited } from "../../src/lib/csv";
 import { newTable, tableFromImport } from "../../src/lib/table";
 import init, { engine } from "../../src/wasm/locus_wasm.js";
 
 beforeAll(async () => {
   await init({ module_or_path: await Bun.file(new URL("../../src/wasm/locus_wasm_bg.wasm", import.meta.url)).arrayBuffer() });
+});
+
+test("quoted multiline headers and decimal-comma exponents survive CSV export and re-import", () => {
+  const data = importDelimited('"time\n(seconds)";value\n1,25e3;2\n2,5e3;4\n');
+  expect(data.delimiter).toBe(";");
+  expect(data.names).toEqual(["time\n(seconds)", "value"]);
+  expect(data.decimalComma).toBe(true);
+  expect(data.columns[0]).toEqual([String.raw`1.25\cdot 10^{3}`, String.raw`2.5\cdot 10^{3}`]);
+  const { table } = tableFromImport(data, [], "times.csv");
+  expect(importDelimited(tableToCsv(table)).columns).toEqual(data.columns);
+});
+
+test("a large file below the size cap keeps the first 10,000 rows", () => {
+  const imported = importDelimited("x,y\n" + "1,2\n".repeat(150_000));
+  expect(imported.columns.map(c => c.length)).toEqual([MAX_IMPORT_ROWS, MAX_IMPORT_ROWS]);
+  expect(imported.messages[0]).toContain("150,000");
 });
 
 test("quoted fields keep delimiters, quotes and line breaks", () => {

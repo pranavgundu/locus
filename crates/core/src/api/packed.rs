@@ -48,7 +48,7 @@ struct SurfaceLayout {
     colors: Option<Range>,
 }
 
-/// Ranges (in the `f64` buffer, three numbers per color) of `VertexColors`.
+/// Ranges (in the `f64` buffer, four numbers per color) of `VertexColors`.
 #[derive(Serialize, Default)]
 struct ColorLayout {
     segments: Vec<Range>,
@@ -96,10 +96,10 @@ impl Writer {
     fn triangles(&mut self, tris: &[[Point; 3]]) -> Result<Range, String> {
         self.values(tris.iter().flatten().flat_map(|p| [p.x, p.y]))
     }
-    fn colors<'a>(&mut self, colors: impl IntoIterator<Item = &'a [f32; 3]>) -> Result<Range, String> {
+    fn colors<'a>(&mut self, colors: impl IntoIterator<Item = &'a [f32; 4]>) -> Result<Range, String> {
         self.values(colors.into_iter().flatten().map(|&c| f64::from(c)))
     }
-    fn color_paths(&mut self, paths: &[Vec<[f32; 3]>]) -> Result<Vec<Range>, String> {
+    fn color_paths(&mut self, paths: &[Vec<[f32; 4]>]) -> Result<Vec<Range>, String> {
         paths.iter().map(|path| self.colors(path)).collect()
     }
     fn floats(&mut self, values: impl IntoIterator<Item = f32>) -> Range {
@@ -206,8 +206,8 @@ fn take_graph(graph: &mut GraphOutput, out: &mut Writer) -> Result<RowLayout, St
         let colors = tris.iter().any(|t| t.colors.is_some()).then(|| {
             out.floats(tris.iter().flat_map(|t| {
                 (0..3).flat_map(move |j| match &t.colors {
-                    Some(c) => [c[j].r as f32, c[j].g as f32, c[j].b as f32],
-                    None => [-1.0; 3],
+                    Some(c) => [c[j].r as f32, c[j].g as f32, c[j].b as f32, c[j].a as f32],
+                    None => [-1.0; 4],
                 })
             }))
         });

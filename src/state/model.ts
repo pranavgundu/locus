@@ -121,6 +121,8 @@ export type ExpressionRow = Base & {
    *  halo in the background color. */
   pointStyle?: PointShape;
   pointSize?: number;
+  /** Imported point opacity when it differs from the row's line opacity. */
+  pointOpacity?: number;
   pointOutline?: boolean;
   /** Point lists: leave out the marks, and/or join the points in order with a line. */
   hidePoints?: boolean;

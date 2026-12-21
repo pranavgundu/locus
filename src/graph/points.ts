@@ -35,9 +35,11 @@ const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 export const isNumber = (s: string) => NUMBER.test(s.trim()) && Number.isFinite(Number(s));
 
 /** Slider assignment `a=1.5` → name and value. */
-export function sliderParts(latex: string): { name: string; value: number } | null {
+export function sliderParts(latex: string, decimalComma = false): { name: string; value: number } | null {
   const m = /^([A-Za-z](?:_\{?[A-Za-z0-9]+\}?)?|\\[A-Za-z]+(?:_\{?[A-Za-z0-9]+\}?)?)\s*=\s*(.+)$/.exec(latex.trim());
-  return m && NUMBER.test(m[2]) && Number.isFinite(Number(m[2])) ? { name: m[1], value: Number(m[2]) } : null;
+  if (!m) return null;
+  const value = decimalComma ? m[2].replace(/^([+-]?\d+),(\d+)$/, "$1.$2") : m[2];
+  return isNumber(value) ? { name: m[1], value: Number(value) } : null;
 }
 
 /** Round to the precision one screen pixel represents, so dragged values stay readable. */

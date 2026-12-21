@@ -255,7 +255,7 @@ export class Renderer2D {
           : layer.paths;
         let n = 0;
         for (const p of paths) n += Math.max(0, p.length - 1);
-        const colored = !!layer.colored, stride = colored ? 11 : 5;
+        const colored = !!layer.colored, stride = colored ? 13 : 5;
         const data = this.scratchOf(n * stride);
         let k = 0;
         for (const path of paths) {
@@ -272,7 +272,9 @@ export class Renderer2D {
             data[k++] = b.x - ox;
             data[k++] = b.y - oy;
             data[k++] = arc;
-            if (colored) for (const c of [a.c ?? layer.color, b.c ?? layer.color]) data.set(c, (k += 3) - 3);
+            if (colored) for (const c of [a.c ?? layer.color, b.c ?? layer.color]) {
+              data[k++] = c[0]; data[k++] = c[1]; data[k++] = c[2]; data[k++] = c[3] ?? 1;
+            }
             arc += Math.hypot((b.x - a.x) * ppu, (b.y - a.y) * arcSy);
           }
         }
@@ -284,9 +286,9 @@ export class Renderer2D {
         gl.vertexAttribPointer(1, 1, gl.FLOAT, false, stride * 4, 16);
         gl.vertexAttribDivisor(1, 1);
         if (colored)
-          for (const [loc, at] of [[2, 20], [3, 32]]) {
+          for (const [loc, at] of [[2, 20], [3, 36]]) {
             gl.enableVertexAttribArray(loc);
-            gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, stride * 4, at);
+            gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, stride * 4, at);
             gl.vertexAttribDivisor(loc, 1);
           }
         this.batches.push({
@@ -339,12 +341,15 @@ export class Renderer2D {
           layer,
         });
       } else {
-        const colored = !!layer.colored, stride = colored ? 5 : 2;
+        const colored = !!layer.colored, stride = colored ? 6 : 2;
         const data = this.scratchOf(layer.points.length * stride).subarray(0, layer.points.length * stride);
         layer.points.forEach((p, i) => {
           data[i * stride] = p.x - ox;
           data[i * stride + 1] = p.y - oy;
-          if (colored) data.set(p.c ?? layer.color, i * stride + 2);
+          if (colored) {
+            const c = p.c ?? layer.color;
+            data.set([c[0], c[1], c[2], c[3] ?? 1], i * stride + 2);
+          }
         });
         slot = this.upload(data);
         gl.enableVertexAttribArray(0);
@@ -352,7 +357,7 @@ export class Renderer2D {
         gl.vertexAttribDivisor(0, 1);
         if (colored) {
           gl.enableVertexAttribArray(1);
-          gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride * 4, 8);
+          gl.vertexAttribPointer(1, 4, gl.FLOAT, false, stride * 4, 8);
           gl.vertexAttribDivisor(1, 1);
         }
         this.batches.push({

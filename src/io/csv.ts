@@ -12,8 +12,12 @@ export function tableGrid(row: TableRow): string[][] {
 
 const field = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
+// Numeric imports and the editor can store scientific notation as calculator LaTeX.
+const delimitedGrid = (row: TableRow) => tableGrid(row).map((line, i) => i === 0 ? line : line.map(v =>
+  v.replace(/^([+-]?(?:\d+\.?\d*|\.\d+))\s*(?:\\cdot|\\times|·|×)\s*10\^\{([+-]?\d+)\}$/, "$1e$2")));
+
 /** RFC 4180 text: quoted where a cell holds a comma, quote or line break. */
-export const tableToCsv = (row: TableRow) => tableGrid(row).map(line => line.map(field).join(",")).join("\r\n") + "\r\n";
+export const tableToCsv = (row: TableRow) => delimitedGrid(row).map(line => line.map(field).join(",")).join("\r\n") + "\r\n";
 
 /** Tab-separated text, which spreadsheets paste into cells and a Locus table pastes back. */
-export const tableToTsv = (row: TableRow) => tableGrid(row).map(line => line.map(v => v.replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n") + "\n";
+export const tableToTsv = (row: TableRow) => delimitedGrid(row).map(line => line.map(v => v.replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n") + "\n";

@@ -29,13 +29,13 @@ void main() {
 export const LINE_VS = `#version 300 es
 layout(location=0) in vec4 seg;
 layout(location=1) in float arc0;
-layout(location=2) in vec3 ca;
-layout(location=3) in vec3 cb;
+layout(location=2) in vec4 ca;
+layout(location=3) in vec4 cb;
 uniform vec2 u_scale, u_offset, u_res;
 uniform float u_half, u_arcScale;
 out vec2 v_local;
 out float v_len, v_arc0;
-flat out vec3 v_ca, v_cb;
+flat out vec4 v_ca, v_cb;
 void main() {
   vec2 a = (seg.xy + u_offset) * u_scale, b = (seg.zw + u_offset) * u_scale;
   vec2 d = b - a;
@@ -58,7 +58,7 @@ uniform float u_width, u_vary;
 uniform vec2 u_dash;
 in vec2 v_local;
 in float v_len, v_arc0;
-flat in vec3 v_ca, v_cb;
+flat in vec4 v_ca, v_cb;
 out vec4 o;
 void main() {
   float x = clamp(v_local.x, 0.0, v_len);
@@ -73,8 +73,8 @@ void main() {
   float a = clamp(u_width * 0.5 + 0.5 - d, 0.0, 1.0);
   if (a <= 0.0) discard;
   // A colored stroke blends its two end colors along the segment.
-  vec3 rgb = u_vary > 0.5 ? mix(v_ca, v_cb, v_len > 1e-6 ? clamp(v_local.x / v_len, 0.0, 1.0) : 0.0) : u_color.rgb;
-  o = vec4(rgb, u_color.a * a);
+  vec4 color = u_vary > 0.5 ? mix(v_ca, v_cb, v_len > 1e-6 ? clamp(v_local.x / v_len, 0.0, 1.0) : 0.0) : vec4(u_color.rgb, 1.0);
+  o = vec4(color.rgb, color.a * u_color.a * a);
 }`;
 
 export const FILL_VS = `#version 300 es
@@ -90,11 +90,11 @@ void main() { o = u_color; }`;
 
 export const POINT_VS = `#version 300 es
 layout(location=0) in vec2 c;
-layout(location=1) in vec3 pc;
+layout(location=1) in vec4 pc;
 uniform vec2 u_scale, u_offset, u_res;
 uniform float u_size, u_extent;
 out vec2 v_q;
-flat out vec3 v_c;
+flat out vec4 v_c;
 void main() {
   vec2 q = vec2(gl_VertexID == 0 || gl_VertexID == 2 ? -1.0 : 1.0, gl_VertexID < 2 ? -1.0 : 1.0);
   v_q = q * u_extent;
@@ -116,7 +116,7 @@ uniform vec4 u_color, u_fill;
 uniform float u_size, u_ring, u_vary, u_outline;
 uniform int u_shape;
 in vec2 v_q;
-flat in vec3 v_c;
+flat in vec4 v_c;
 out vec4 o;
 float box(vec2 p, vec2 b) { vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
 float bars(vec2 p, float s) { float w = max(1.0, 0.24 * s); return min(box(p, vec2(s, w)), box(p, vec2(w, s))); }
@@ -156,8 +156,11 @@ void main() {
   float halo = u_outline > 0.0 ? clamp(0.5 - (d - u_outline), 0.0, 1.0) : 0.0;
   if (outer <= 0.0 && halo <= 0.0) discard;
   float inner = u_ring > 0.0 ? clamp(d + u_ring + 0.5, 0.0, 1.0) : 1.0;
-  vec4 c = mix(u_fill, vec4(u_vary > 0.5 ? v_c : u_color.rgb, u_color.a), inner);
+  vec4 own = u_vary > 0.5 ? v_c : vec4(u_color.rgb, 1.0);
+  float alpha = own.a * u_color.a;
+  if (alpha <= 0.0) discard;
+  vec4 c = mix(vec4(u_fill.rgb, u_fill.a * alpha), vec4(own.rgb, alpha), inner);
   o = u_outline > 0.0
-    ? vec4(mix(u_fill.rgb, c.rgb, outer), max(halo * u_color.a, c.a * outer))
+    ? vec4(mix(u_fill.rgb, c.rgb, outer), max(halo * alpha, c.a * outer))
     : vec4(c.rgb, c.a * outer);
 }`;

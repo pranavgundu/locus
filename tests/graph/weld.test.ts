@@ -28,6 +28,15 @@ test("colors take part in the key and -0 differs from 0", () => {
   expect(weldMesh(f(0,0,0, 1,0,0, 0,1,0,  -0,0,0, 1,0,0, 0,1,0), nor, null)!.positions.length / 3).toBe(4);
 });
 
+test("RGBA vertices with different opacity cannot weld together", () => {
+  const pos = f(0,0,0, 1,0,0, 0,1,0, 0,0,0, 1,0,0, 0,1,0);
+  const nor = f(0,0,1, 0,0,1, 0,0,1, 0,0,1, 0,0,1, 0,0,1);
+  const colors = f(1,0,0,1, 1,0,0,1, 1,0,0,1, 1,0,0,0.25, 1,0,0,1, 1,0,0,1);
+  const welded = weldMesh(pos, nor, colors)!;
+  expect(welded.positions.length / 3).toBe(4);
+  expect([...welded.indices].flatMap(i => [...welded.colors!.subarray(i * 4, i * 4 + 4)])).toEqual([...colors]);
+});
+
 test("grid welds to ~1/4 of the vertices", () => {
   const N = 40, pos: number[] = [], nor: number[] = [];
   const z = (i: number, j: number) => Math.sin(i * 0.3) * Math.cos(j * 0.2);

@@ -8,8 +8,8 @@ import { DEFAULT_SLIDER } from "./model";
 export const MIN_FPS = 10, MAX_FPS = 60, MAX_FRAMES = 900, MAX_SECONDS = 30;
 
 /** Rows that can be animated: a definition like `a=2` that is shown as a slider. */
-export function animatableSliders(rows: Row[]): ExpressionRow[] {
-  return rows.filter((row): row is ExpressionRow => row.kind === "expression" && !row.noSlider && !!sliderParts(row.latex) && validSliderBounds(row.slider ?? DEFAULT_SLIDER));
+export function animatableSliders(rows: Row[], decimalComma = false): ExpressionRow[] {
+  return rows.filter((row): row is ExpressionRow => row.kind === "expression" && !row.noSlider && !!sliderParts(row.latex, decimalComma) && validSliderBounds(row.slider ?? DEFAULT_SLIDER));
 }
 
 /** One pass of the slider's motion: a sweep, or a back-and-forth for bounce. */
@@ -23,9 +23,9 @@ export type FramePlan = { fps: number; seconds: number; latex: string[] };
 
 /** The slider's value at each frame, stepping `SliderPlayback` by `1 / fps` exactly as live playback would,
  *  so the file shows the motion the screen does. The first frame is the slider as it stands. */
-export function planFrames(rows: Row[], id: string, fps: number, seconds: number): FramePlan | null {
+export function planFrames(rows: Row[], id: string, fps: number, seconds: number, decimalComma = false): FramePlan | null {
   const row = rows.find(r => r.id === id);
-  if (!row || row.kind !== "expression" || !sliderParts(row.latex)) return null;
+  if (!row || row.kind !== "expression" || !sliderParts(row.latex, decimalComma)) return null;
   fps = Math.round(Math.min(MAX_FPS, Math.max(MIN_FPS, Number.isFinite(fps) ? fps : 30)));
   seconds = Math.min(MAX_SECONDS, Math.max(1 / fps, Number.isFinite(seconds) ? seconds : defaultSeconds(row)));
   const count = Math.min(MAX_FRAMES, Math.max(1, Math.round(seconds * fps)));
@@ -34,7 +34,7 @@ export function planFrames(rows: Row[], id: string, fps: number, seconds: number
   let current: Row[] = rows.map(r => r.id === id ? { ...r, playing: true } : r.kind === "expression" && r.playing ? { ...r, playing: false } : r);
   const latex = [row.latex];
   while (latex.length < count) {
-    current = playback.advance(current, 1 / fps);
+    current = playback.advance(current, 1 / fps, decimalComma);
     latex.push((current.find(r => r.id === id) as ExpressionRow).latex);
   }
   return { fps, seconds: count / fps, latex };

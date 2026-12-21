@@ -29,8 +29,8 @@ export async function sceneSettled(timeoutMs = 20000) {
 
 /** Export a playing slider as an animation. Returns a message to show, or null. The graph is restored afterwards. */
 export async function exportAnimation(o: AnimationOptions): Promise<string | null> {
-  const original = useGraph.getState().rows;
-  const plan = planFrames(original, o.id, o.fps, o.seconds);
+  const { rows: original, settings } = useGraph.getState();
+  const plan = planFrames(original, o.id, o.fps, o.seconds, settings.decimalComma);
   if (!plan) return "That row is not a slider.";
   let message: string | null = null;
   const paused = original.map((r): Row => r.kind === "expression" && r.playing ? { ...r, playing: false } : r);

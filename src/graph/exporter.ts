@@ -209,7 +209,7 @@ function svgImage(im: ImagePlacement, t: Transform, src: string) {
   return `<image href="${xml(src)}" x="${(-w / 2).toFixed(2)}" y="${(-h / 2).toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" preserveAspectRatio="none" opacity="${im.opacity}" transform="${transform}"/>`;
 }
 
-const hex = (c: [number, number, number]) => `#${c.map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("")}`;
+const hex = (c: readonly [number, number, number, number?]) => `#${[c[0], c[1], c[2]].map(v => Math.round(v * 255).toString(16).padStart(2, "0")).join("")}`;
 const xml = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]!);
 
 /** Vector export of the 2D view: grid, axes, numbers and every visible layer. */
@@ -310,9 +310,10 @@ export async function exportSVG(): Promise<string | null> {
           const a = path[i - 1], c = path[i];
           if (!Number.isFinite(a.x + a.y + c.x + c.y)) continue;
           const ca = a.c ?? layer.color, cb = c.c ?? layer.color;
-          strokes.push(`<path d="M${X(a.x)} ${Y(a.y)}L${X(c.x)} ${Y(c.y)}" stroke="${hex([(ca[0] + cb[0]) / 2, (ca[1] + cb[1]) / 2, (ca[2] + cb[2]) / 2])}"/>`);
+          const alpha = layer.alpha * ((ca[3] ?? 1) + (cb[3] ?? 1)) / 2;
+          strokes.push(`<path d="M${X(a.x)} ${Y(a.y)}L${X(c.x)} ${Y(c.y)}" stroke="${hex([(ca[0] + cb[0]) / 2, (ca[1] + cb[1]) / 2, (ca[2] + cb[2]) / 2])}" stroke-opacity="${alpha}"/>`);
         }
-        out.push(`<g fill="none" stroke-opacity="${layer.alpha}" stroke-width="${layer.width}" stroke-linecap="round" stroke-linejoin="round"${dash}>${strokes.join("")}</g>`);
+        out.push(`<g fill="none" stroke-width="${layer.width}" stroke-linecap="round" stroke-linejoin="round"${dash}>${strokes.join("")}</g>`);
         continue;
       }
       let d = "";
@@ -343,7 +344,7 @@ export async function exportSVG(): Promise<string | null> {
     } else {
       for (const p of layer.points) {
         const own = p.c ? hex(p.c) : color;
-        out.push(svgMark(layer.shape ?? (layer.open ? "open" : "point"), Number(X(p.x)), Number(Y(p.y)), layer.size, own, layer.alpha, layer.outline ? v("--graph") : undefined, v("--graph")));
+        out.push(svgMark(layer.shape ?? (layer.open ? "open" : "point"), Number(X(p.x)), Number(Y(p.y)), layer.size, own, layer.alpha * (p.c?.[3] ?? 1), layer.outline ? v("--graph") : undefined, v("--graph")));
       }
     }
   }

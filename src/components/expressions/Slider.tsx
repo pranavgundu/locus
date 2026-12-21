@@ -14,7 +14,7 @@ function togglePlay(row: ExpressionRow) {
   const s = useGraph.getState();
   const group = s.selection.includes(row.id) ? s.selection : [row.id];
   const playing = !row.playing;
-  s.commit((st) => ({ rows: st.rows.map((r) => (group.includes(r.id) && r.kind === "expression" && sliderParts(r.latex) && !r.noSlider ? { ...r, playing } : r)) }));
+  s.commit((st) => ({ rows: st.rows.map((r) => (group.includes(r.id) && r.kind === "expression" && sliderParts(r.latex, st.settings.decimalComma) && !r.noSlider ? { ...r, playing } : r)) }));
 }
 
 export function SliderControl({ row, name, value }: { row: ExpressionRow; name: string; value: number }) {
@@ -31,14 +31,14 @@ export function SliderControl({ row, name, value }: { row: ExpressionRow; name: 
     if (!text.trim() && key !== "step") return;
     const scope: Record<string, number> = {};
     for (const r of useGraph.getState().rows) {
-      const parts = r.kind === "expression" && r.id !== row.id ? sliderParts(r.latex) : null;
+      const parts = r.kind === "expression" && r.id !== row.id ? sliderParts(r.latex, settings.decimalComma) : null;
       if (parts) scope[parts.name] = parts.value;
     }
     const next = text.trim() ? await evaluateNumericInput(text, settings, scope) : 0;
     if (next === null || id !== revision.current[key]) return;
     const state = useGraph.getState();
     const live = state.rows.find(r => r.id === row.id);
-    if (live?.kind !== "expression" || sliderParts(live.latex)?.name !== name) return;
+    if (live?.kind !== "expression" || sliderParts(live.latex, state.settings.decimalComma)?.name !== name) return;
     const slider = { ...(live.slider ?? DEFAULT_SLIDER), [key]: next };
     if (validSliderBounds(slider)) state.updateRow(row.id, { slider });
   };

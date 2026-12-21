@@ -68,8 +68,8 @@ export function attachGeometry(scene: { rows: unknown[] }, layout: (RowLayout | 
     row.connected_paths3d?.forEach((r, j) => { graph.connected_paths3d![j].points = run(xyz, r); });
     row.polygons?.forEach((r, j) => { graph.polygons![j].vertices = run(xy, r); });
     if (row.vertex_colors) {
-      // Runs of [r, g, b] triples; an empty one is the empty array the JSON route has.
-      const c = row.vertex_colors, rgb = (r: Range) => (r[1] ? run([], r, 3) : []);
+      // Runs of [r, g, b, a]; an empty one is the empty array the JSON route has.
+      const c = row.vertex_colors, rgb = (r: Range) => (r[1] ? run([], r, 4) : []);
       graph.vertex_colors = {
         segments: c.segments.map(rgb), contours: c.contours.map(rgb), styled_contours: c.styled_contours.map(rgb),
         connected_paths: c.connected_paths.map(rgb), points: rgb(c.points), space_segments: c.space_segments.map(rgb),

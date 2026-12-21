@@ -28,17 +28,37 @@ export function discretizationRows(items: readonly Record<string, unknown>[]): R
   }
   if (active.length !== 1) return;
   const [{ kind: domain, source }] = active;
+  // The template supplies these coordinate aliases outside the input folder. Inline their
+  // saved definitions: they depend on each sampled point, not on calculator scalar values.
+  const aliases = new Map<string, string>();
+  for (const item of items) {
+    if (item.type !== "expression" || typeof item.latex !== "string") continue;
+    const definition = /^\s*(R(?:_\{s\})?|\\alpha|\\phi)\s*=\s*(.+)$/s.exec(item.latex);
+    if (definition) aliases.set(definition[1], definition[2]);
+  }
+  let remaining = 32_768;
+  const inline = (text: string, stack: readonly string[] = []): string => text.replace(
+    /\\[A-Za-z]+|[A-Za-z](?:_\{[A-Za-z0-9]+\}|_[A-Za-z0-9])?/g,
+    name => {
+      const definition = aliases.get(name);
+      if (!definition) return name;
+      if (remaining < definition.length || stack.includes(name)) { remaining = -1; return name; }
+      remaining -= definition.length;
+      return `\\left(${inline(definition, [...stack, name])}\\right)`;
+    },
+  );
   let latex: string;
   if (domain === "implicit isosurface zero set:" && !source.startsWith(String.raw`\begin{`)) {
-    latex = `0=${source}`;
+    latex = `0=${inline(source)}`;
   } else if (domain === "implicit space curve:") {
     const matrix = /^\\begin\{bmatrix\}([\s\S]+)\\end\{bmatrix\}$/.exec(source);
     const pair = matrix?.[1].split(String.raw`\\`);
     if (pair?.length !== 2 || pair.some(part => !part.trim())) return;
-    latex = String.raw`0=\left(${pair[0]}\right)\left\{${pair[1]}=0\right\}`;
+    latex = String.raw`0=\left(${inline(pair[0])}\right)\left\{${inline(pair[1])}=0\right\}`;
   } else {
     return;
   }
+  if (remaining < 0) return;
   const rows: Row[] = [
     { id: newId(), kind: "note", text: "Imported the active implicit Discretization equation into Locus’s native 3D renderer. The original Desmos renderer, controls, and ticker were not imported." },
     expression(latex, "prussian", color ? { colorField: String.raw`\operatorname{rgb}\left(G_{raphColor}\left(x,y,z\right)\right)` } : {}),

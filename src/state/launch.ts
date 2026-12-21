@@ -8,7 +8,7 @@ export function playAllSliders(): number {
   let started = 0;
   useGraph.setState((s) => ({
     rows: s.rows.map((r) => {
-      if (r.kind !== "expression" || r.noSlider || r.playing || !sliderParts(r.latex)) return r;
+      if (r.kind !== "expression" || r.noSlider || r.playing || !sliderParts(r.latex, s.settings.decimalComma)) return r;
       started++;
       return { ...r, playing: true };
     }),

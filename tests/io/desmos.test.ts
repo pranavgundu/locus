@@ -25,11 +25,23 @@ describe("Desmos import", () => {
     expect(ordinary.mode).toBe("2d");
     expect(ordinary.rows.some(row => row.kind === "note" && row.text === "#f=x^2+y^2+z^2-4")).toBe(true);
 
+    rows.push(expr({ latex: String.raw`R_{s}=\sqrt{x^2+y^2+z^2}` }));
+    rows[3] = expr({ ...inputs, latex: String.raw`f=R_{s}-1` });
+    expect(fromDesmos(state(rows)).rows[1]).toMatchObject({ latex: String.raw`0=\left(\sqrt{x^2+y^2+z^2}\right)-1` });
+
     rows[2].text = "Implicit Space Curve:";
     rows[3] = expr({ ...inputs, latex: String.raw`f=\begin{bmatrix}x^2+y^2-1\\z\end{bmatrix}` });
     const curve = fromDesmos(state(rows));
     expect(curve.mode).toBe("3d");
     expect(curve.rows[1]).toMatchObject({ latex: String.raw`0=\left(x^2+y^2-1\right)\left\{z=0\right\}` });
+  });
+  test("keeps notes literal, point opacity separate, and a malformed 3D camera finite", () => {
+    const text = String.raw`Type \token{A1} here`;
+    const imported = fromDesmos(state([
+      { type: "text", text }, expr({ latex: String.raw`(\token{A1},2)`, pointOpacity: "0.2", lineOpacity: "0.8" }),
+    ], { threeDMode: true, worldRotation3D: Array(9).fill(0) }));
+    expect(imported.rows).toMatchObject([{ text }, { latex: "(T_{okenA1},2)", opacity: .8, pointOpacity: .2 }]);
+    expect(imported.camera).toMatchObject({ azimuth: -.75, elevation: .5, zoom: 1 });
   });
   test("preserves every supported row type and folder membership, including forward references", () => {
     const imported = fromDesmos(state([

@@ -156,6 +156,16 @@ test.each(["a=1e999", "a=NaN", "a=Infinity", "a=2+3", "a=x", "y=sin(x)", "a=", "
   expect(sliderParts(latex)).toBeNull();
 });
 
+test("loop playback carries overshoot across the wrap and recognizes a decimal-comma slider", () => {
+  const playback = new SliderPlayback();
+  const start = slider({ latex: "a=9,0", slider: { min: 0, max: 10, step: 0 }, playMode: "loop", playSpeed: 20 });
+  expect(sliderParts(start.latex)).toBeNull();
+  expect(sliderParts(start.latex, true)).toEqual({ name: "a", value: 9 });
+  const rows = playback.advance([start], .1, true);
+  expect(sliderParts((rows[0] as ExpressionRow).latex)?.value).toBeCloseTo(7 / 3, 12);
+  expect(sliderParts((playback.advance(rows, .1, true)[0] as ExpressionRow).latex)?.value).toBeCloseTo(17 / 3, 12);
+});
+
 test("play modes: loop wraps, bounce turns back, once stops, forever passes the maximum", () => {
   const run = (patch: Partial<ExpressionRow>, seconds: number) => {
     const playback = new SliderPlayback();

@@ -1,5 +1,5 @@
 /** `c` is the vertex color from a row's color field, as r, g, b in 0..1. */
-export type VertexColor = [number, number, number];
+export type VertexColor = [number, number, number, number?];
 export type Pt = { x: number; y: number; c?: VertexColor };
 export type Pt3 = { x: number; y: number; z: number; c?: VertexColor };
 export type Triangle = [Pt, Pt, Pt];

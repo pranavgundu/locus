@@ -392,27 +392,28 @@ fn parametric_color(
     field: &str,
     context: &crate::expression::Context,
 ) -> Option<GraphExpression> {
-    let GraphKind::ParametricSurface3d {
-        u_parameter,
-        v_parameter,
-        ..
-    } = &expression.kind
-    else {
-        return None;
-    };
+    fn paint(kind: &mut GraphKind, source: &str, deps: &std::collections::HashSet<String>) -> bool {
+        match kind {
+            GraphKind::ParametricSurface3d { u_parameter, v_parameter, color_expression, .. }
+                if deps.contains(u_parameter) || deps.contains(v_parameter) =>
+            {
+                *color_expression = Some(source.to_owned());
+                true
+            }
+            GraphKind::Group { items } => {
+                let mut painted = false;
+                for item in items {
+                    painted |= paint(item, source, deps);
+                }
+                painted
+            }
+            _ => false,
+        }
+    }
     let (source, _) = crate::graphing::expand_definitions(field, context);
-    let dependencies = crate::expression::compile(&source).ok()?.dependencies();
-    if !dependencies.contains(u_parameter) && !dependencies.contains(v_parameter) {
-        return None;
-    }
+    let dependencies = crate::expression::compile(&source).ok()?.dependencies_with_functions(context);
     let mut surface = expression.clone();
-    if let GraphKind::ParametricSurface3d {
-        color_expression, ..
-    } = &mut surface.kind
-    {
-        *color_expression = Some(source);
-    }
-    Some(surface)
+    paint(&mut surface.kind, &source, &dependencies).then_some(surface)
 }
 
 pub fn sample_with_cancel(
@@ -469,7 +470,7 @@ pub fn sample_selected_with_cancel(
                     row.graph = outputs.pop();
                     if parametric.is_none()
                         && let (Some(graph), Some(field)) = (row.graph.as_mut(), field)
-                        && let Err(error) = apply_color_field(graph, field, &prepared.context, viewport)
+                        && let Err(error) = apply_color_field(graph, field, &prepared.context, viewport, options)
                     {
                         row.result.error.get_or_insert(error);
                     }

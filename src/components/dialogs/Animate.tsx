@@ -9,7 +9,8 @@ import { Check, Dialog, DialogClose, DialogContent, Segmented } from "../ui";
 /** Export a slider's motion as a WebM video or a GIF. */
 export function AnimateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const rows = useGraph((s) => s.rows);
-  const sliders = useMemo(() => animatableSliders(rows), [rows]);
+  const decimalComma = useGraph((s) => s.settings.decimalComma);
+  const sliders = useMemo(() => animatableSliders(rows, decimalComma), [rows, decimalComma]);
   const [id, setId] = useState("");
   const [format, setFormat] = useState<"webm" | "gif">(webmSupported() ? "webm" : "gif");
   const [fps, setFps] = useState(30);
@@ -58,7 +59,7 @@ export function AnimateDialog({ open, onOpenChange }: { open: boolean; onOpenCha
               <select value={chosen.id} disabled={busy} aria-label="Slider"
                 onChange={(e) => { setId(e.target.value); const r = sliders.find((s) => s.id === e.target.value); if (r) setSeconds(defaultSeconds(r)); }}
                 className="rounded border border-rule bg-graph px-2 py-0.5 outline-none focus:border-text">
-                {sliders.map((r) => <option key={r.id} value={r.id}>{sliderParts(r.latex)?.name ?? r.latex}</option>)}
+                {sliders.map((r) => <option key={r.id} value={r.id}>{sliderParts(r.latex, decimalComma)?.name ?? r.latex}</option>)}
               </select>
             </label>
             <Segmented value={format} onChange={setFormat} options={[{ value: "webm", label: "WebM" }, { value: "gif", label: "GIF" }]} />

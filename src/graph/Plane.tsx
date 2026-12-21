@@ -466,7 +466,10 @@ export function Plot2D() {
     const movable = (s: string) => isNumber(s) || !!sliderRow(s.trim());
     return movable(parts.x) || movable(parts.y) ? { kind: "point", row, ...parts } : null;
   };
-  const sliderRow = (name: string) => useGraph.getState().rows.find((r) => r.kind === "expression" && sliderParts(r.latex)?.name === name) as ExpressionRow | undefined;
+  const sliderRow = (name: string) => {
+    const { rows, settings } = useGraph.getState();
+    return rows.find((r) => r.kind === "expression" && sliderParts(r.latex, settings.decimalComma)?.name === name) as ExpressionRow | undefined;
+  };
 
   /** Formatting uses numerical tolerance, independent of camera scale. */
   const keyText = (p: { x: number; y: number }) => {
@@ -637,7 +640,7 @@ export function Plot2D() {
       const setSlider = (row: ExpressionRow, value: number) => {
         const bounds = row.slider ?? DEFAULT_SLIDER;
         const display = sliderDisplay(value, bounds);
-        updates.set(row.id, `${sliderParts(row.latex)!.name}=${display}`);
+        updates.set(row.id, `${sliderParts(row.latex, s.settings.decimalComma)!.name}=${display}`);
       };
       if (sx && sy && sx.id === sy.id) {
         // Minimize the distance in screen pixels to the diagonal x = y.

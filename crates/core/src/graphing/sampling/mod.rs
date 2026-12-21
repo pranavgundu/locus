@@ -4,7 +4,7 @@ mod distributions;
 mod functions;
 mod geometry;
 mod implicit;
-mod axes;
+pub(super) mod axes;
 mod parametric;
 mod surfaces;
 

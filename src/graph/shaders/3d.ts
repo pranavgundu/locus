@@ -1,10 +1,11 @@
 export const SURF_VS = `#version 300 es
 layout(location=0) in vec3 p;
 layout(location=1) in vec3 n;
-layout(location=2) in vec3 col;
+layout(location=2) in vec4 col;
 uniform mat4 u_mvp;
 uniform float u_half;
-out vec3 v_n, v_p, v_col;
+out vec3 v_n, v_p;
+out vec4 v_col;
 void main() { v_n = n; v_p = p; v_col = col; gl_Position = u_mvp * vec4(p / u_half, 1.0); }`;
 
 export const SURF_FS = `#version 300 es
@@ -12,7 +13,8 @@ precision highp float;
 uniform vec4 u_color;
 uniform vec3 u_light, u_paper, u_view;
 uniform float u_half, u_lit, u_rich;
-in vec3 v_n, v_p, v_col;
+in vec3 v_n, v_p;
+in vec4 v_col;
 out vec4 o;
 void main() {
   if (any(greaterThan(abs(v_p), vec3(u_half * 1.0001)))) discard;
@@ -20,7 +22,9 @@ void main() {
   float l = abs(dot(n, u_light));
   // Ink on paper: on light paper shadowed faces are denser ink and lit faces let the paper through; on dark
   // paper light reveals the ink and shadow falls to paper.
-  vec3 base = v_col.r >= 0.0 ? v_col : u_color.rgb;
+  vec3 base = v_col.r >= 0.0 ? v_col.rgb : u_color.rgb;
+  float alpha = (v_col.r >= 0.0 ? v_col.a : 1.0) * u_color.a;
+  if (alpha <= 0.0) discard;
   float paperLuma = dot(u_paper, vec3(0.299, 0.587, 0.114));
   float dark = 1.0 - smoothstep(0.35, 0.65, paperLuma);
   float shade = mix(1.0 - l, l, dark);
@@ -35,19 +39,19 @@ void main() {
     ink = clamp(ink + mix(0.55, -0.45, dark) * rim, 0.0, 1.0) * (1.0 - 0.4 * far);
   }
   vec3 c = mix(u_paper, base, ink);
-  o = vec4(c, u_color.a);
+  o = vec4(c, alpha);
 }`;
 
 export const LINE_VS = `#version 300 es
 layout(location=0) in vec3 a;
 layout(location=1) in vec3 b;
-layout(location=2) in vec3 ca;
-layout(location=3) in vec3 cb;
+layout(location=2) in vec4 ca;
+layout(location=3) in vec4 cb;
 uniform mat4 u_mvp;
 uniform vec2 u_res;
 uniform float u_half, u_width, u_clip;
 out vec2 v_q;
-out vec3 v_c;
+out vec4 v_c;
 void main() {
   // Clip to the cube BEFORE perspective division: old geometry stays on screen while zooming, and off-box
   // tails could otherwise cross the camera and explode.
@@ -84,18 +88,23 @@ precision highp float;
 uniform vec4 u_color;
 uniform float u_width, u_vary;
 in vec2 v_q;
-in vec3 v_c;
+in vec4 v_c;
 out vec4 o;
-void main() { float a = clamp(u_width * 0.5 + 0.5 - abs(v_q.y), 0.0, 1.0); if (a <= 0.0) discard; o = vec4(u_vary > 0.5 ? v_c : u_color.rgb, u_color.a * a); }`;
+void main() {
+  vec4 c = u_vary > 0.5 ? v_c : vec4(u_color.rgb, 1.0);
+  float a = clamp(u_width * 0.5 + 0.5 - abs(v_q.y), 0.0, 1.0) * c.a * u_color.a;
+  if (a <= 0.0) discard;
+  o = vec4(c.rgb, a);
+}`;
 
 export const PT_VS = `#version 300 es
 layout(location=0) in vec3 c;
-layout(location=1) in vec3 pc;
+layout(location=1) in vec4 pc;
 uniform mat4 u_mvp;
 uniform vec2 u_res;
 uniform float u_half, u_extent;
 out vec2 v_q;
-flat out vec3 v_c;
+flat out vec4 v_c;
 void main() {
   vec2 q = vec2(gl_VertexID == 0 || gl_VertexID == 2 ? -1.0 : 1.0, gl_VertexID < 2 ? -1.0 : 1.0);
   vec4 p = u_mvp * vec4(c / u_half, 1.0);

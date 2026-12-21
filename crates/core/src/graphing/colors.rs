@@ -2,8 +2,8 @@
 //! evaluated at every vertex of the sampled geometry.
 
 use super::syntax::replace_identifier;
-use super::types::{ItemStart, NO_COLOR, Rgb, VertexColors};
-use super::{GraphOutput, Point, Viewport};
+use super::types::{ItemStart, NO_COLOR, Rgba, VertexColors};
+use super::{GraphOutput, Point, SamplingOptions, Viewport};
 use crate::expression::{Context, Value, compile};
 use crate::geometry::Vec3;
 use crate::interaction::Color;
@@ -15,7 +15,8 @@ const MAX_EVALUATIONS: usize = 400_000;
 struct Painter {
     expression: super::ColorField,
     context: Context,
-    cache: HashMap<[u64; 3], Rgb>,
+    cache: HashMap<[u64; 3], Rgba>,
+    log_axes: [bool; 2],
     failure: Option<String>,
     undefined: Option<String>,
     painted: bool,
@@ -24,13 +25,21 @@ struct Painter {
 
 impl Painter {
     /// The colors at `points`, in order.
-    fn colors(&mut self, points: impl Iterator<Item = [f64; 3]>) -> Vec<Rgb> {
-        let mut slots: Vec<Result<Rgb, usize>> = Vec::with_capacity(points.size_hint().0);
+    fn colors(&mut self, points: impl Iterator<Item = [f64; 3]>) -> Vec<Rgba> {
+        let mut slots: Vec<Result<Rgba, usize>> = Vec::with_capacity(points.size_hint().0);
         let mut jobs: Vec<[f64; 3]> = Vec::new();
         let mut keys: Vec<[u64; 3]> = Vec::new();
         let mut queued: HashMap<[u64; 3], usize> = HashMap::new();
         let mut capped = false;
         for [x, y, z] in points {
+            // Geometry from the log-axis sampler is already in view coordinates.
+            let world = |v: f64, log: bool| if log { 10f64.powf(v) } else { v };
+            let [u, v] = self.log_axes;
+            if (u && x == super::sampling::axes::OFF_AXIS) || (v && y == super::sampling::axes::OFF_AXIS) {
+                slots.push(Ok(NO_COLOR));
+                continue;
+            }
+            let (x, y) = (world(x, u), world(y, v));
             if !(x.is_finite() && y.is_finite() && z.is_finite()) {
                 slots.push(Ok(NO_COLOR));
                 continue;
@@ -51,7 +60,7 @@ impl Painter {
                 keys.push(key);
             }
         }
-        let mut computed: Vec<Rgb> = Vec::with_capacity(jobs.len());
+        let mut computed: Vec<Rgba> = Vec::with_capacity(jobs.len());
         if !jobs.is_empty() {
             let column = |axis: usize| -> Vec<f64> { jobs.iter().map(|p| p[axis]).collect() };
             let (xs, ys, zs) = (column(0), column(1), column(2));
@@ -62,9 +71,8 @@ impl Painter {
             for (value, &[x, y, z]) in values.into_iter().zip(&jobs) {
                 let color = match value {
                     Ok(Value::Color(color)) => {
-                        let Color { r, g, b, .. } = *color;
                         self.painted = true;
-                        [r as f32, g as f32, b as f32]
+                        rgba(*color)
                     }
                     Ok(Value::Undefined) => {
                         self.undefined.get_or_insert_with(|| "color field is undefined".into());
@@ -103,10 +111,10 @@ impl Painter {
             .collect()
     }
 
-    fn flat(&mut self, points: &[Point]) -> Vec<Rgb> {
+    fn flat(&mut self, points: &[Point]) -> Vec<Rgba> {
         self.colors(points.iter().map(|p| [p.x, p.y, 0.0]))
     }
-    fn space(&mut self, points: &[Vec3]) -> Vec<Rgb> {
+    fn space(&mut self, points: &[Vec3]) -> Vec<Rgba> {
         self.colors(points.iter().map(|p| [p.x, p.y, p.z]))
     }
 }
@@ -167,7 +175,7 @@ fn subdivide<P: Copy>(
             .map(|i| (b[i] - a[i]).abs() * steps_per_unit[i])
             .fold(0.0_f64, f64::max);
         // Use an even count on split edges so that the midpoint is evaluated, not interpolated.
-        if length > 1.0 { 2 * (length / 2.0).ceil().clamp(1.0, 128.0) as usize } else { 1 }
+        if length > 1.0 { 2 * (length / 2.0).ceil().clamp(1.0, 512.0) as usize } else { 1 }
     };
     if *remaining == 0 || !path.windows(2).any(|pair| parts(pair[0], pair[1]) > 1) {
         return;
@@ -179,7 +187,10 @@ fn subdivide<P: Copy>(
         let [a, b] = [coords(pair[0]), coords(pair[1])];
         let count = parts(pair[0], pair[1]).min(*remaining + 1);
         for k in 1..count {
-            let t = k as f64 / count as f64;
+            // Keep the midpoint exact. Dither the other positions within their cells so
+            // a periodic field cannot vanish just because its zeros match the grid.
+            let jitter = if 2 * k == count { 0.0 } else { ((k as f64 * 0.618_033_988_75).fract() - 0.5) * 0.5 };
+            let t = (k as f64 + jitter) / count as f64;
             path.push(point(std::array::from_fn(|i| (1.0 - t) * a[i] + t * b[i])));
         }
         *remaining -= count - 1;
@@ -190,7 +201,7 @@ fn subdivide<P: Copy>(
 fn subdivide_strokes(output: &mut GraphOutput, viewport: Viewport) {
     let width = viewport.x_max - viewport.x_min;
     let height = viewport.y_max - viewport.y_min;
-    let scale = [128.0 / width, 128.0 / height, 128.0 / width.max(height)];
+    let scale = [512.0 / width, 512.0 / height, 512.0 / width.max(height)];
     let mut remaining = 32_768;
     for path in output.segments.iter_mut().chain(&mut output.contours)
         .chain(output.styled_contours.iter_mut().map(|c| &mut c.points))
@@ -212,26 +223,27 @@ pub fn apply_color_field(
     source: &str,
     context: &Context,
     viewport: Viewport,
+    options: SamplingOptions,
 ) -> Result<(), String> {
     let (source, _) = expand_definitions(source, context);
     let expression = compile(&source)?;
     // A field that does not read the position is one color, or one color per
     // item of a list graph: evaluate it once.
     let positional = expression
-        .dependencies()
+        .dependencies_with_functions(context)
         .iter()
         .any(|name| matches!(name.as_str(), "x" | "y" | "z") && !context.variables.contains_key(name));
     if !positional {
         return match crate::interaction::clamping_channels(|| expression.evaluate(context))? {
             Value::Color(color) => {
-                output.color = Some(rgb(*color));
+                output.color = Some(rgba(*color));
                 Ok(())
             }
             Value::List(items) => {
                 let colors = items
                     .iter()
                     .map(|item| match item {
-                        Value::Color(color) => Ok(rgb(**color)),
+                        Value::Color(color) => Ok(rgba(**color)),
                         Value::Undefined => Ok(NO_COLOR),
                         _ => Err("a list of colors must hold only colors".to_string()),
                     })
@@ -247,6 +259,7 @@ pub fn apply_color_field(
         expression: expression.into(),
         context: context.clone(),
         cache: HashMap::new(),
+        log_axes: [options.log_x, options.log_y],
         failure: None,
         undefined: None,
         painted: false,
@@ -306,7 +319,7 @@ pub fn apply_color_field(
     );
     let (face_colors, _) = surface.as_chunks::<3>();
     for (triangle, &[a, b, c]) in output.surface_triangles.iter_mut().zip(face_colors) {
-        let color = |[r, g, b]: Rgb| {
+        let color = |[r, g, b, a]: Rgba| {
             if r < 0.0 {
                 // The surface keeps the row's color wherever the field is undefined.
                 None
@@ -315,7 +328,7 @@ pub fn apply_color_field(
                     r: r as f64,
                     g: g as f64,
                     b: b as f64,
-                    a: 1.0,
+                    a: a as f64,
                 })
             }
         };
@@ -328,12 +341,12 @@ pub fn apply_color_field(
     painter.failure.or(if painter.painted { None } else { painter.undefined }).map_or(Ok(()), Err)
 }
 
-fn rgb(color: Color) -> Rgb {
-    [color.r as f32, color.g as f32, color.b as f32]
+fn rgba(color: Color) -> Rgba {
+    [color.r as f32, color.g as f32, color.b as f32, color.a as f32]
 }
 
 /// Item k of a list graph takes color k. A plain point list is one item per point.
-fn paint_items(output: &mut GraphOutput, colors: &[Rgb]) {
+fn paint_items(output: &mut GraphOutput, colors: &[Rgba]) {
     let mut items = output.items.clone();
     if items.is_empty() {
         items = (0..output.points.len().max(output.points3d.len()))
@@ -411,7 +424,7 @@ fn paint_items(output: &mut GraphOutput, colors: &[Rgb]) {
             r: c[0] as f64,
             g: c[1] as f64,
             b: c[2] as f64,
-            a: 1.0,
+            a: c[3] as f64,
         };
         for i in span(k, |s| s.surface_triangles) {
             output.surface_triangles[i].colors = Some([color; 3]);

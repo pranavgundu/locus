@@ -187,6 +187,11 @@ impl CompiledExpression {
         Ok(settle_infinite(value))
     }
 
+    /// Variables read directly or by user functions called by this expression.
+    pub(crate) fn dependencies_with_functions(&self, context: &Context) -> std::collections::HashSet<String> {
+        functions::expanded_dependencies(self, context)
+    }
+
     pub fn dependencies(&self) -> std::collections::HashSet<String> {
         let mut output = std::collections::HashSet::new();
         collect_dependencies(&self.ast, &mut Vec::new(), &mut output);

@@ -16,14 +16,21 @@ export function simplifyStroke(path: Pt[], sx: number, sy: number, tolerance = 0
     const end = work.pop()!, start = work.pop()!;
     const a = path[start], b = path[end];
     const dx = (b.x - a.x) * sx, dy = (b.y - a.y) * sy, length = dx * dx + dy * dy;
-    let furthest = -1, distance = tolerance * tolerance;
+    let furthest = -1, distance = 1;
     for (let i = start + 1; i < end; i++) {
       // A pathological oscillatory stroke must not turn simplification into
       // quadratic main-thread work. Returning the original is always safe.
       if (++checks > 250_000) return path;
       const x = (path[i].x - a.x) * sx, y = (path[i].y - a.y) * sy;
       const t = length ? Math.max(0, Math.min(1, (x * dx + y * dy) / length)) : 0;
-      const d = (x - t * dx) ** 2 + (y - t * dy) ** 2;
+      let d = ((x - t * dx) ** 2 + (y - t * dy) ** 2) / (tolerance * tolerance);
+      const c = path[i].c;
+      if (a.c && b.c && c) {
+        for (let channel = 0; channel < 4; channel++) {
+          const lo = a.c[channel] ?? 1, hi = b.c[channel] ?? 1;
+          d = Math.max(d, 255 * Math.abs((c[channel] ?? 1) - (lo + (hi - lo) * t)));
+        }
+      } else if ((!a.c !== !b.c) || (!a.c !== !c)) d = Math.max(d, 2);
       if (d > distance) { distance = d; furthest = i; }
     }
     if (furthest !== -1) {

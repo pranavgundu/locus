@@ -36,10 +36,10 @@ test("attachGeometry rebuilds polygons, vertex colors and curves like the JSON r
       vertex_colors: undefined,
     } }],
   };
-  const f64 = [0, 1, 2, 3, /* polygon 0 */ 0, 0, 1, 0, 1, 1, /* polygon 1 */ 5, 6, 7, 8, /* colors */ 0.5, 0, 1, -1, -1, -1];
+  const f64 = [0, 1, 2, 3, /* polygon 0 */ 0, 0, 1, 0, 1, 1, /* polygon 1 */ 5, 6, 7, 8, /* colors */ 0.5, 0, 1, 0.25, -1, -1, -1, -1];
   const layout = [{
     segments: [[0, 4]], polygons: [[4, 6], [10, 4]],
-    vertex_colors: { segments: [[14, 6]], contours: [], styled_contours: [], connected_paths: [], space_segments: [], connected_paths3d: [],
+    vertex_colors: { segments: [[14, 8]], contours: [], styled_contours: [], connected_paths: [], space_segments: [], connected_paths3d: [],
       points: [0, 0], points3d: [0, 0], polygons: [], polygon_mesh: [0, 0], inequality_mesh: [0, 0] },
   }];
   attachGeometry(scene, layout, new Float64Array(f64), new Float32Array(0), []);
@@ -52,7 +52,7 @@ test("attachGeometry rebuilds polygons, vertex colors and curves like the JSON r
     { vertices: [{ x: 5, y: 6 }, { x: 7, y: 8 }] },
   ]));
   expect(json(graph.vertex_colors)).toBe(json({
-    segments: [[[0.5, 0, 1], [-1, -1, -1]]], contours: [], styled_contours: [], connected_paths: [], points: [],
+    segments: [[[0.5, 0, 1, 0.25], [-1, -1, -1, -1]]], contours: [], styled_contours: [], connected_paths: [], points: [],
     space_segments: [], connected_paths3d: [], points3d: [],
   }));
 });
@@ -79,8 +79,8 @@ test("a surface packed without normals averages them from its positions, as surf
 
 test("a surface with exact normals and colors keeps them", () => {
   const scene: any = { rows: [{ graph: { surface_triangles: [{}] } }] };
-  const p = [0, 0, 0, 1, 0, 0, 0, 1, 0], n = [0, 0, 1, 0, 0, 1, 0, 0, 1], c = [1, 0, 0, -1, -1, -1, 0, 0, 1];
-  attachGeometry(scene, [{ surface: { positions: [0, 9], normals: [9, 9], colors: [18, 9] } }],
+  const p = [0, 0, 0, 1, 0, 0, 0, 1, 0], n = [0, 0, 1, 0, 0, 1, 0, 0, 1], c = [1, 0, 0, 0.5, -1, -1, -1, -1, 0, 0, 1, 1];
+  attachGeometry(scene, [{ surface: { positions: [0, 9], normals: [9, 9], colors: [18, 12] } }],
     new Float64Array(0), new Float32Array([...p, ...n, ...c]), []);
   const mesh = scene.rows[0].graph.surface_mesh;
   expect([...mesh.normals]).toEqual(n);

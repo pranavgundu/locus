@@ -1,7 +1,7 @@
 //! Logarithmic axes.
 
 use super::{GraphExpression, GraphKind, GraphOutput, Point, SamplingOptions, Viewport, empty_output, merge_output};
-use crate::graphing::types::{ItemStart, PlotGeometry, Rgb};
+use crate::graphing::types::{ItemStart, PlotGeometry, Rgba};
 
 /// Where a coordinate that a log axis cannot show (zero or negative) is put, in view
 /// coordinates, so that point lists keep their indices: far below anything on screen.
@@ -178,9 +178,9 @@ impl Axes {
 
     /// A path in ordinary coordinates as one or more runs in view coordinates, each straight
     /// edge subdivided until it is within `tolerance` of the true curve.
-    fn path(self, points: &[Point], colors: Option<&[Rgb]>, floor: Point, tolerance: f64) -> Vec<(Vec<Point>, Vec<Rgb>)> {
+    fn path(self, points: &[Point], colors: Option<&[Rgba]>, floor: Point, tolerance: f64) -> Vec<(Vec<Point>, Vec<Rgba>)> {
         let mut runs = Vec::new();
-        let mut run: (Vec<Point>, Vec<Rgb>) = (Vec::new(), Vec::new());
+        let mut run: (Vec<Point>, Vec<Rgba>) = (Vec::new(), Vec::new());
         let color = |i: usize| colors.and_then(|c| c.get(i)).copied();
         let lerp = |a: Point, b: Point, t: f64| Point { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
         if points.len() == 1 {
@@ -241,7 +241,7 @@ impl Axes {
     fn map_output(self, o: &mut GraphOutput, viewport: Viewport, tolerance: f64) {
         let floor = Point { x: 10f64.powf((viewport.x_min - 1.0).max(-MAX_DECADE)), y: 10f64.powf((viewport.y_min - 1.0).max(-MAX_DECADE)) };
         let mut colors = o.vertex_colors.take();
-        let paths = |paths: Vec<Vec<Point>>, colors: Option<&mut Vec<Vec<Rgb>>>| {
+        let paths = |paths: Vec<Vec<Point>>, colors: Option<&mut Vec<Vec<Rgba>>>| {
             let mut out_paths = Vec::new();
             let mut out_colors = Vec::new();
             let old = colors.as_ref().map(|c| (*c).clone()).unwrap_or_default();

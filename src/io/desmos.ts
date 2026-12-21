@@ -3,7 +3,7 @@ import { SLIDER_SWEEP_SECONDS } from "../state/playback";
 import { evaluateNumericInput } from "../engine/numbers";
 import { imageSource, MAX_SIZE } from "./schema";
 import { discretizationRows } from "./discretization";
-import { DEFAULT_CAMERA, DEFAULT_SETTINGS, DEFAULT_SLIDER, LABEL_ANCHORS, isAxisArrowMode, POINT_SHAPES, expression, newId, validView, type Color, type ExpressionRow, type GraphSettings, type LabelAnchor, type Camera3D, type PlayMode, type PointShape, type Row, type View2D } from "../state/model";
+import { DEFAULT_CAMERA, DEFAULT_SETTINGS, DEFAULT_SLIDER, DEFAULT_VIEW, LABEL_ANCHORS, isAxisArrowMode, POINT_SHAPES, expression, newId, validView, type Color, type ExpressionRow, type GraphSettings, type LabelAnchor, type Camera3D, type PlayMode, type PointShape, type Row, type View2D } from "../state/model";
 
 /** Desmos' default palette, mapped to the nearest ink. */
 const INK_FOR: Record<string, Color> = {
@@ -45,7 +45,9 @@ function desmosStyle(item: Record<string, unknown>, slider: boolean): Partial<Ex
   if (item.fill === false) out.fillOpacity = 0;
   else if (item.fill === true && out.fillOpacity === undefined) out.fillOpacity = DESMOS_FILL;
   if (item.lines === false) out.hideLines = true;
-  if (n(item.pointOpacity, 1) === 0) out.hidePoints = true;
+  const pointOpacity = n(item.pointOpacity, NaN);
+  if (Number.isFinite(pointOpacity)) out.pointOpacity = Math.max(0, Math.min(1, pointOpacity));
+  if (pointOpacity === 0) out.hidePoints = true;
   // A color expression: one color, a list of colors (item by item), or a field in x, y, z.
   if (typeof item.colorLatex === "string" && item.colorLatex.trim()) out.colorField = item.colorLatex.trim();
   const u = record(item.parametricDomain3Du) ? item.parametricDomain3Du : undefined;
@@ -68,7 +70,8 @@ function desmosStyle(item: Record<string, unknown>, slider: boolean): Partial<Ex
   if (slider) {
     const s = record(item.slider) ? item.slider : {};
     // Desmos plays back and forth unless told otherwise.
-    const mode = LOOP_MODES[String(s.loopMode ?? item.loopMode ?? "LOOP_FORWARD_REVERSE")] ?? "bounce";
+    const loopMode = String(s.loopMode ?? item.loopMode ?? "LOOP_FORWARD_REVERSE");
+    const mode = Object.hasOwn(LOOP_MODES, loopMode) ? LOOP_MODES[loopMode] : "bounce";
     if (mode !== "loop") out.playMode = mode;
     const period = n(s.animationPeriod ?? item.animationPeriod, DESMOS_PERIOD);
     if (period > 0) {
@@ -90,12 +93,14 @@ function desmosCamera(g: Record<string, unknown>): Camera3D {
   const vp = record(g.viewport) ? g.viewport : {};
   const halves = [["xmin", "xmax"], ["ymin", "ymax"], ["zmin", "zmax"]]
     .map(([lo, hi]) => (n(vp[hi], NaN) - n(vp[lo], NaN)) / 2).filter((h) => h > 0 && Number.isFinite(h));
-  const zoom = halves.length ? 5 / Math.max(...halves) : DEFAULT_CAMERA.zoom;
+  const zoom = halves.length ? Math.min(50, Math.max(0.02, 5 / Math.max(...halves))) : DEFAULT_CAMERA.zoom;
   if (!m) return { ...DEFAULT_CAMERA, zoom };
   const [x, y, z] = [-m[0], -m[3], -m[6]];
+  const norm = Math.hypot(x, y, z);
+  if (!(norm > 0 && Number.isFinite(norm))) return { ...DEFAULT_CAMERA, zoom };
   return {
     azimuth: Math.atan2(y, x),
-    elevation: Math.asin(Math.max(-1, Math.min(1, z / Math.hypot(x, y, z)))),
+    elevation: Math.asin(Math.max(-1, Math.min(1, z / norm))),
     zoom,
   };
 }
@@ -105,7 +110,8 @@ function desmosCamera(g: Record<string, unknown>): Camera3D {
 function untoken(value: unknown): unknown {
   if (typeof value === "string") return value.replace(/\\token\{([A-Za-z0-9]+)\}/g, "T_{oken$1}");
   if (Array.isArray(value)) return value.map(untoken);
-  if (record(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, untoken(v)]));
+  if (record(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k,
+    ["text", "title", "label", "name", "image_url", "xAxisLabel", "yAxisLabel"].includes(k) ? v : untoken(v)]));
   return value;
 }
 
@@ -195,10 +201,19 @@ export function fromDesmos(state: unknown, title = "Imported graph", evaluatedBo
   const g = record(s.graph) ? s.graph : {};
   const threeD = g.threeDMode === true || (productOf(g.product) ?? product) === "3d";
   const vp = record(g.viewport) ? g.viewport : {};
-  const viewport = { xMin: n(vp.xmin, NaN), xMax: n(vp.xmax, NaN), yMin: n(vp.ymin, NaN), yMax: n(vp.ymax, NaN) };
-  const view = validView(viewport) ? viewport : undefined;
+  const xLog = !threeD && g.xAxisScale === "logarithmic", yLog = !threeD && g.yAxisScale === "logarithmic";
+  const bounds = (lo: unknown, hi: unknown, log: boolean, fallback: [number, number]) => {
+    const [a, b] = [n(lo, NaN), n(hi, NaN)];
+    if (!log) return [a, b];
+    return a > 0 && a < b ? [Math.log10(a), Math.log10(b)] : fallback;
+  };
+  const [xMin, xMax] = bounds(vp.xmin, vp.xmax, xLog, [-1, 1]);
+  const [yMin, yMax] = bounds(vp.ymin, vp.ymax, yLog, [-1, 1]);
+  const viewport = { xMin, xMax, yMin, yMax };
+  const logFallback = { ...DEFAULT_VIEW, ...(xLog ? { xMin: -1, xMax: 1 } : {}), ...(yLog ? { yMin: -1, yMax: 1 } : {}) };
+  const view = validView(viewport) ? viewport : xLog || yLog ? logFallback : undefined;
   const settings: GraphSettings = {
-    ...DEFAULT_SETTINGS,
+    ...DEFAULT_SETTINGS, xLog, yLog,
     grid: g.showGrid !== false,
     axisNumbers: g.xAxisNumbers !== false || g.yAxisNumbers !== false,
     xAxisNumbers: g.xAxisNumbers !== false, yAxisNumbers: g.yAxisNumbers !== false,

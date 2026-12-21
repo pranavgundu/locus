@@ -21,7 +21,7 @@ export type Imported = {
 
 /** Split text into rows of fields, honoring quotes (`""` is a quote, and a quoted field may hold the
  *  delimiter or a line break). Blank lines are dropped. */
-export function parseDelimited(text: string, delimiter: string): string[][] {
+export function parseDelimited(text: string, delimiter: string, limit = Infinity): string[][] {
   const rows: string[][] = [];
   let row: string[] = [], field = "", quoted = false, started = false;
   const endField = () => { row.push(field); field = ""; started = false; };
@@ -37,7 +37,11 @@ export function parseDelimited(text: string, delimiter: string): string[][] {
       else field += c;
     } else if (c === '"' && !started && field === "") { quoted = true; started = true; }
     else if (c === delimiter) endField();
-    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; endRow(); }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      endRow();
+      if (rows.length >= limit) return rows;
+    }
     else { field += c; started = true; }
   }
   if (field !== "" || row.length) endRow();
@@ -47,10 +51,9 @@ export function parseDelimited(text: string, delimiter: string): string[][] {
 /** Tab, then semicolon, then comma or pipe: the one that splits the first lines into the same
  *  number (above one) of fields most consistently; commas inside quotes do not count. */
 export function detectDelimiter(text: string): string {
-  const lines = text.split(/\r\n?|\n/).filter((l) => l.trim() !== "").slice(0, 8);
   let best = ",", bestScore = 0;
   for (const d of ["\t", ";", ",", "|"]) {
-    const counts = lines.map((l) => parseDelimited(l, d)[0]?.length ?? 1);
+    const counts = parseDelimited(text, d, 8).map(row => row.length);
     const first = counts[0] ?? 1;
     if (first < 2) continue;
     const score = counts.filter((n) => n === first).length * 1000 + first;
@@ -66,7 +69,7 @@ const DOT = /^[+-]?(\d+\.\d*|\.\d+)$/;
 const COMMA = /^[+-]?(\d*,\d+)$/;
 const THOUSANDS_COMMA = /^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/;
 const THOUSANDS_DOT = /^[+-]?\d{1,3}(\.\d{3})+(,\d+)?$/;
-const SCI = /^[+-]?(\d+\.?\d*|\.\d+)[eE][+-]?\d+$/;
+const SCI_SUFFIX = /(?<=\d|\.)[eE]([+-]?\d+)$/;
 
 /** Does the file use a decimal comma? Decided once for the whole file so a column of `1,234` is not
  *  read two ways. Semicolon files default to it when a comma shows up; others need a comma number
@@ -74,7 +77,7 @@ const SCI = /^[+-]?(\d+\.?\d*|\.\d+)[eE][+-]?\d+$/;
 export function usesDecimalComma(cells: string[], delimiter: string): boolean {
   let comma = 0, sure = 0, dot = 0;
   for (const raw of cells) {
-    const c = clean(raw).replace(/ /g, "");
+    const c = clean(raw).replace(/ /g, "").replace(SCI_SUFFIX, "");
     if (THOUSANDS_COMMA.test(c) && c.includes(".")) { dot++; continue; }
     if (THOUSANDS_DOT.test(c) && c.includes(",")) { sure++; comma++; continue; }
     if (COMMA.test(c)) { comma++; if (!/^[+-]?\d{1,3},\d{3}$/.test(c)) sure++; continue; }
@@ -90,17 +93,17 @@ export function numberCell(raw: string, decimalComma: boolean): string | null {
   let c = clean(raw);
   if (c === "" || MISSING.test(c)) return "";
   c = c.replace(/ /g, "");
+  const scientific = SCI_SUFFIX.exec(c);
+  if (scientific) c = c.slice(0, scientific.index);
   if (decimalComma) {
     if (THOUSANDS_DOT.test(c)) c = c.replace(/\./g, "");
     c = c.replace(",", ".");
   } else if (THOUSANDS_COMMA.test(c)) c = c.replace(/,/g, "");
-  if (SCI.test(c)) {
-    const [m, e] = c.toLowerCase().split("e");
-    const mantissa = m.replace(/^\+/, "").replace(/^(-?)\./, "$10.").replace(/\.$/, "");
-    return `${mantissa}\\cdot 10^{${Number(e)}}`;
-  }
   if (!INT.test(c) && !DOT.test(c)) return null;
-  return c.replace(/^\+/, "").replace(/^(-?)\./, "$10.").replace(/\.$/, "");
+  const mantissa = c.replace(/^\+/, "").replace(/^(-?)\./, "$10.").replace(/\.$/, "");
+  if (!scientific) return mantissa;
+  const exponent = Number(scientific[1]);
+  return Number.isFinite(exponent) ? `${mantissa}\\cdot 10^{${exponent}}` : null;
 }
 
 const looksNumeric = (cell: string) => { const n = numberCell(cell, false) ?? numberCell(cell, true); return n !== null && n !== ""; };
@@ -129,7 +132,7 @@ export function importDelimited(text: string): Imported {
     messages.push(`Kept the first ${MAX_IMPORT_ROWS.toLocaleString()} of ${body.length.toLocaleString()} rows.`);
     body = body.slice(0, MAX_IMPORT_ROWS);
   }
-  const width = Math.max(...rows.map((r) => r.length));
+  const width = body.reduce((max, row) => Math.max(max, row.length), names?.length ?? 0);
   const decimalComma = usesDecimalComma(body.flat(), delimiter);
   const kept: { name: string | null; cells: string[] }[] = [];
   const skipped: string[] = [];

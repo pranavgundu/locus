@@ -46,15 +46,24 @@ pub(super) fn c_div((a, b): (f64, f64), (c, d): (f64, f64)) -> Result<(f64, f64)
     ))
 }
 pub(super) fn c_ln((a, b): (f64, f64)) -> Result<(f64, f64), String> {
-    let r = a.hypot(b);
-    if r == 0.0 {
+    let scale = a.abs().max(b.abs());
+    if scale == 0.0 {
         return Err("logarithm of zero".into());
     }
-    Ok((r.ln(), b.atan2(a)))
+    let r = a.hypot(b);
+    let real = if r.is_normal() { r.ln() } else { scale.ln() + (a / scale).hypot(b / scale).ln() };
+    Ok((real, b.atan2(a)))
 }
 pub(super) fn c_exp((a, b): (f64, f64)) -> Result<(f64, f64), String> {
     let r = a.exp();
-    let z = (r * b.cos(), r * b.sin());
+    let (sin, cos) = b.sin_cos();
+    let z = if r.is_finite() {
+        (r * cos, r * sin)
+    } else {
+        // Either Cartesian component may fit even when the common magnitude overflows.
+        let half = (a * 0.5).exp();
+        (half * (half * cos), half * (half * sin))
+    };
     if z.0.is_finite() && z.1.is_finite() {
         Ok(z)
     } else {

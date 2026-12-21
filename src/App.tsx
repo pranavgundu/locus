@@ -239,7 +239,7 @@ function useSliderPlayback() {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       useGraph.setState((s) => ({
-        rows: playback.advance(s.rows, dt),
+        rows: playback.advance(s.rows, dt, s.settings.decimalComma),
       }));
       frame = requestAnimationFrame(tick);
     };

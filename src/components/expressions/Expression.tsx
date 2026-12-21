@@ -37,7 +37,7 @@ export function ExpressionBody({ row, error }: { row: ExpressionRow; error: stri
   const focus = useGraph((s) => (s.focus?.id === row.id ? s.focus : null));
   useEffect(() => { if (focus) fields.get(row.id)?.focus(focus.atEnd); }, [focus]);
 
-  const slider = sliderParts(row.latex);
+  const slider = sliderParts(row.latex, settings.decimalComma);
   const v = scene?.value;
   const literal = /^([A-Za-z](_\{?\w+\}?)?=)?(\\left[\[(][-\d.,\s]*\\right[\])]|-?[\d.]+)$/.test(row.latex.trim());
   // Definitions show what they evaluate to (`c=3×10⁸` → 300000000) unless the right side already is that value.

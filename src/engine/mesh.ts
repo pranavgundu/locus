@@ -2,7 +2,7 @@ import type { GraphOutput } from "../lib/types";
 
 /** A surface ready for the GPU: three vertices per triangle, three floats per vertex.
  * `colors` is present when a color field painted the surface; a vertex the field
- * left unpainted has a negative red channel and takes the row's own color. */
+ * left unpainted has a negative red channel and takes the row's own color. Four floats per painted vertex. */
 export type SurfaceMesh = { positions: Float32Array; normals: Float32Array; colors: Float32Array | null };
 
 type Triangles = NonNullable<GraphOutput["surface_triangles"]>;
@@ -41,10 +41,10 @@ export function surfaceMesh(tris: Triangles): SurfaceMesh {
     averageNormals(exact, has, normals);
   }
   if (!tris.some((t) => t.colors)) return { positions, normals, colors: null };
-  const colors = new Float32Array(n * 9).fill(-1);
+  const colors = new Float32Array(n * 12).fill(-1);
   for (let i = 0; i < n; i++) {
     const c = tris[i].colors;
-    if (c) for (let j = 0; j < 3; j++) colors.set([c[j].r, c[j].g, c[j].b], i * 9 + j * 3);
+    if (c) for (let j = 0; j < 3; j++) colors.set([c[j].r, c[j].g, c[j].b, c[j].a], i * 12 + j * 4);
   }
   return { positions, normals, colors };
 }

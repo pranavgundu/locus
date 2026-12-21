@@ -82,12 +82,12 @@ const DEFAULT_FOV = fieldOfView(0.5);
 const MIN_FOV = 0.02;
 
 /** Interleaved point positions (and colors, when any point has one) for instanced drawing. */
-function pointData(points: ReadonlyArray<{ x: number; y: number; z: number; c?: ArrayLike<number> }>, colored: boolean, fallback: ArrayLike<number>): Float32Array {
-  const stride = colored ? 6 : 3, out = new Float32Array(points.length * stride);
+function pointData(points: readonly Pt3[], colored: boolean, fallback: RGB): Float32Array {
+  const stride = colored ? 7 : 3, out = new Float32Array(points.length * stride);
   for (let i = 0, o = 0; i < points.length; i++, o += stride) {
     const q = points[i];
     out[o] = q.x; out[o + 1] = q.y; out[o + 2] = q.z;
-    if (colored) { const c = q.c ?? fallback; out[o + 3] = c[0]; out[o + 4] = c[1]; out[o + 5] = c[2]; }
+    if (colored) { const c = q.c ?? fallback; out[o + 3] = c[0]; out[o + 4] = c[1]; out[o + 5] = c[2]; out[o + 6] = c[3] ?? 1; }
   }
   return out;
 }
@@ -161,6 +161,7 @@ type Item = {
   width?: number;
   size?: number;
   colored?: boolean;
+  transparentColors?: boolean;
   shape?: PointShape;
   outline?: boolean;
   flat?: boolean;
@@ -292,7 +293,7 @@ export class Renderer3D {
     for (const p of paths) n += Math.max(0, p.length - 1);
     const a = new Float32Array(n * 3), b = new Float32Array(n * 3);
     const colored = paths.some((p) => p.some(hasColor));
-    const ca = new Float32Array(colored ? n * 3 : 0), cb = new Float32Array(colored ? n * 3 : 0);
+    const ca = new Float32Array(colored ? n * 4 : 0), cb = new Float32Array(colored ? n * 4 : 0);
     let k = 0;
     for (const path of paths)
       for (let i = 1; i < path.length; i++) {
@@ -315,9 +316,11 @@ export class Renderer3D {
           for (let e = 0; e < 2; e++) {
             const r = e ? q : p, target = e ? cb : ca;
             const t = Math.max(0, Math.min(1, ((r.x - from.x) * dx + (r.y - from.y) * dy + (r.z - from.z) * dz) / len2));
-            target[o] = c0[0] + (c1[0] - c0[0]) * t;
-            target[o + 1] = c0[1] + (c1[1] - c0[1]) * t;
-            target[o + 2] = c0[2] + (c1[2] - c0[2]) * t;
+            const offset = k * 4;
+            target[offset] = c0[0] + (c1[0] - c0[0]) * t;
+            target[offset + 1] = c0[1] + (c1[1] - c0[1]) * t;
+            target[offset + 2] = c0[2] + (c1[2] - c0[2]) * t;
+            target[offset + 3] = (c0[3] ?? 1) + ((c1[3] ?? 1) - (c0[3] ?? 1)) * t;
           }
         }
         k++;
@@ -327,9 +330,10 @@ export class Renderer3D {
     const bufs = (colored ? [a, b, ca, cb] : [a, b]).map((data, loc) => {
       const buf = gl.createBuffer()!;
       gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-      gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, k * 3), gl.STATIC_DRAW);
+      const width = loc < 2 ? 3 : 4;
+      gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, k * width), gl.STATIC_DRAW);
       gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
+      gl.vertexAttribPointer(loc, width, gl.FLOAT, false, 0, 0);
       gl.vertexAttribDivisor(loc, 1);
       return buf;
     });
@@ -376,12 +380,17 @@ export class Renderer3D {
       // Corners that agree in every attribute share a vertex; the rest stay as they were.
       const welded = weldMesh(s.mesh.positions, s.mesh.normals, s.mesh.colors);
       const { positions, normals, colors } = welded ?? s.mesh;
+      const rgba = !!colors && colors.length * 3 === positions.length * 4;
+      let transparentColors = false;
+      if (rgba) for (let i = 0; i < colors!.length; i += 4) {
+        if (colors![i] >= 0 && colors![i + 3] < 1) { transparentColors = true; break; }
+      }
       const bufs = (colors ? [positions, normals, colors] : [positions, normals]).map((data, loc) => {
         const buf = gl.createBuffer()!;
         gl.bindBuffer(gl.ARRAY_BUFFER, buf);
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
         gl.enableVertexAttribArray(loc);
-        gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
+        gl.vertexAttribPointer(loc, loc === 2 && rgba ? 4 : 3, gl.FLOAT, false, 0, 0);
         return buf;
       });
       let count = positions.length / 3, indexType: number | undefined;
@@ -394,7 +403,7 @@ export class Renderer3D {
         indexType = welded.indices instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
       }
       gl.bindVertexArray(null);
-      const item: Item = { vao, bufs, count, indexType, color: s.color, alpha: s.alpha, colored: !!colors, flat: !!s.flat, center: meshCenter(positions) };
+      const item: Item = { vao, bufs, count, indexType, color: s.color, alpha: s.alpha, colored: !!colors, transparentColors, flat: !!s.flat, center: meshCenter(positions) };
       this.uploaded.set(s.mesh, item);
       return item;
     });
@@ -437,14 +446,14 @@ export class Renderer3D {
     const vao = gl.createVertexArray()!, buf = gl.createBuffer()!;
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    const colored = p.points.some(hasColor), stride = colored ? 6 : 3;
+    const colored = p.points.some(hasColor), stride = colored ? 7 : 3;
     gl.bufferData(gl.ARRAY_BUFFER, pointData(p.points, colored, p.color), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, stride * 4, 0);
     gl.vertexAttribDivisor(0, 1);
     if (colored) {
       gl.enableVertexAttribArray(1);
-      gl.vertexAttribPointer(1, 3, gl.FLOAT, false, stride * 4, 12);
+      gl.vertexAttribPointer(1, 4, gl.FLOAT, false, stride * 4, 12);
       gl.vertexAttribDivisor(1, 1);
     }
     gl.bindVertexArray(null);
@@ -586,7 +595,7 @@ export class Renderer3D {
     const draw = (it: Item, alpha: number) => {
       gl.bindVertexArray(it.vao);
       // Without a color buffer the attribute reads this constant: "no color, use the row's".
-      if (!it.colored) gl.vertexAttrib3f(2, -1, -1, -1);
+      if (!it.colored) gl.vertexAttrib4f(2, -1, -1, -1, 1);
       gl.uniform4f(this.surf.u.u_color, it.color[0], it.color[1], it.color[2], alpha);
       if (it.indexType !== undefined) gl.drawElements(gl.TRIANGLES, it.count, it.indexType, 0);
       else gl.drawArrays(gl.TRIANGLES, 0, it.count);
@@ -594,7 +603,7 @@ export class Renderer3D {
     gl.uniform1f(this.surf.u.u_lit, cam.lit === false ? 0 : 1);
     // Surfaces that let something show through are drawn after the solid ones, far to near, so
     // each blends over what is behind it whatever order the rows are in.
-    const see = (it: Item) => cam.translucent || it.alpha < 1;
+    const see = (it: Item) => cam.translucent || it.alpha < 1 || it.transparentColors;
     for (const it of this.surfaces) if (!it.flat && !see(it)) draw(it, it.alpha);
     const glass = this.surfaces.filter((it) => !it.flat && see(it));
     const depth = (it: Item) => (it.center ? viewDepth(mvp, cam.half, it.center) : 0);

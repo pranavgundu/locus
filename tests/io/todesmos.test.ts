@@ -66,10 +66,14 @@ test("the state has the shape Desmos' getState() has", () => {
   expect(new Set((state.expressions as { list: { id: string }[] }).list.map(i => i.id)).size).toBe(1);
 });
 
-test("log axes are written as linear bounds and reported", () => {
-  const out = toDesmos({ rows: [], settings: { ...DEFAULT_SETTINGS, xLog: true }, view: { xMin: 0, xMax: 2, yMin: -1, yMax: 1 } });
-  expect((out.state.graph as { viewport: { xmin: number; xmax: number } }).viewport).toMatchObject({ xmin: 1, xmax: 100 });
-  expect(out.dropped[0]).toContain("logarithmic");
+test("log axes round-trip through real bounds and scale flags", () => {
+  const view = { xMin: -2, xMax: 2, yMin: -1, yMax: 1 };
+  const out = toDesmos({ rows: [], settings: { ...DEFAULT_SETTINGS, xLog: true, yLog: true }, view });
+  expect(out.state.graph).toMatchObject({ xAxisScale: "logarithmic", yAxisScale: "logarithmic", viewport: { xmin: .01, xmax: 100 } });
+  expect(out.dropped).toEqual([]);
+  const back = fromDesmos(out.state);
+  expect(back.settings).toMatchObject({ xLog: true, yLog: true });
+  expect(back.view).toEqual(view);
 });
 
 test("a table becomes CSV with quoting and TSV that pastes back unchanged", () => {

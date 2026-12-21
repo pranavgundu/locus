@@ -40,6 +40,7 @@ const Section = ({ children }: { children: ReactNode }) => <div className="mb-1.
 /** Ink, line style, thickness, opacity and visibility for one row, or every selected row. */
 export function StylePopover({ row, open, onOpenChange, children }: { row: ExpressionRow; open: boolean; onOpenChange: (o: boolean) => void; children: ReactNode }) {
   const mode3d = useGraph(s => s.mode === "3d");
+  const decimalComma = useGraph(s => s.settings.decimalComma);
   // Every row renders one of these: subscribe to numbers and flags only, so a
   // selection change or a refined tile does not re-render the whole list.
   const targetCount = useGraph((s) => (s.selection.includes(row.id) && s.selection.length > 1 ? s.selection.length : 1));
@@ -65,7 +66,7 @@ export function StylePopover({ row, open, onOpenChange, children }: { row: Expre
   const surface = mode3d && !!(shape & 8);
   // Desmos 3D offers this for curves and regions in x and y; the box disappears once the row mentions z.
   const extendable = mode3d && extendableTo3d(row.latex) && (!!row.extend3d || (!!(shape & 1) && !(shape & 8) && !!(shape & 16)));
-  const slider = !!sliderParts(row.latex) && !row.noSlider;
+  const slider = !!sliderParts(row.latex, decimalComma) && !row.noSlider;
   const speed = row.playSpeed ?? 1;
   const slower = PLAY_SPEEDS.filter(s => s < speed).at(-1);
   const faster = PLAY_SPEEDS.find(s => s > speed);
@@ -135,6 +136,10 @@ export function StylePopover({ row, open, onOpenChange, children }: { row: Expre
           <div className="my-2.5 flex items-center justify-between gap-4">
             <span>Size</span>
             <Range className="w-[120px]" label="Point size" value={pointSize} min={1.5} max={16} step={0.5} onChange={(v) => apply({ pointSize: v }, `pointsize:${row.id}`)} />
+          </div>
+          <div className="my-2.5 flex items-center justify-between gap-4">
+            <span>Opacity</span>
+            <Range className="w-[120px]" label="Point opacity" value={row.pointOpacity ?? row.opacity} min={0} max={1} step={0.05} onChange={(v) => apply({ pointOpacity: v }, `pointopacity:${row.id}`)} />
           </div>
           <div className="flex flex-col gap-1.5">
             <Check checked={!!row.pointOutline} onChange={(v) => apply({ pointOutline: v || undefined })}>Outline</Check>
@@ -210,7 +215,7 @@ export function StylePopover({ row, open, onOpenChange, children }: { row: Expre
           onChange={(e) => apply({ click: e.target.value || undefined }, `click:${row.id}`)}
           className="w-full rounded border border-rule bg-graph px-1.5 py-0.5 outline-none placeholder:text-muted/60 focus:border-text" />
         <div className="mt-1 text-[12px] italic text-muted">Name an action row such as I=a-&gt;a+2, or write an action.</div>
-        {sliderParts(row.latex) && (
+        {sliderParts(row.latex, decimalComma) && (
           <button className="mt-2.5 flex w-full items-center justify-between border-t border-rule-2 pt-2.5" onClick={() => apply({ noSlider: !row.noSlider, playing: false })}>
             <span>{row.noSlider ? "Show as slider" : "Keep as a constant"}</span>
             <span className="text-[13px] italic text-muted">{row.noSlider ? "constant" : "slider"}</span>

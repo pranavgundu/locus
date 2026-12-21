@@ -92,7 +92,9 @@ export function build2D(result: SceneResult, rows: Row[], scale = 1): Built2D {
       points: pick.points.slice(start[2]), exact: pick.exact.slice(start[3]) });
   };
   const emitRow = (id: string, style: GraphStyle, g: GraphOutput) => {
-    const color = (g.color ?? rgb(style.color)) as RGB, a = style.opacity, w = style.lineWidth * scale;
+    const paint = g.color ?? rgb(style.color);
+    const color: RGB = [paint[0], paint[1], paint[2]], fieldAlpha = g.color?.[3] ?? 1;
+    const a = style.opacity * fieldAlpha, w = style.lineWidth * scale;
     const curves: Pt[][] = [];
     const line = (paths: Pt[][], dash: "solid" | "dashed" | "dotted" = style.lineStyle, width = w, alpha = a) => {
       if (!paths.length || style.hideLines) return;
@@ -102,16 +104,18 @@ export function build2D(result: SceneResult, rows: Row[], scale = 1): Built2D {
     // Triangles colored by a color field become one fill layer per color.
     const fill = (tris: [Pt, Pt, Pt][], colors: VertexColor[] | undefined, alpha: number) => {
       if (!tris.length) return;
-      if (!colors?.length) { layers.push({ id, kind: "fill", triangles: fillTris(tris), color, alpha }); return; }
-      const groups = new Map<string, { color: RGB; tris: [Pt, Pt, Pt][] }>();
+      if (!colors?.length) { layers.push({ id, kind: "fill", triangles: fillTris(tris), color, alpha: alpha * fieldAlpha }); return; }
+      const groups = new Map<string, { color: RGB; alpha: number; tris: [Pt, Pt, Pt][] }>();
       tris.forEach((t, i) => {
         const c = colors[i];
-        const shade = (c && c[0] >= 0 ? c.map((v) => Math.round(v * 255) / 255) : color) as RGB;
-        const key = shade.join();
-        const group = groups.get(key) ?? groups.set(key, { color: shade, tris: [] }).get(key)!;
+        const valid = c && c[0] >= 0;
+        const shade = valid ? [c[0], c[1], c[2]].map(v => Math.round(v * 255) / 255) as RGB : color;
+        const opacity = alpha * (valid ? Math.round((c[3] ?? 1) * 255) / 255 : fieldAlpha);
+        const key = `${shade}/${opacity}`;
+        const group = groups.get(key) ?? groups.set(key, { color: shade, alpha: opacity, tris: [] }).get(key)!;
         group.tris.push(t);
       });
-      for (const group of groups.values()) layers.push({ id, kind: "fill", triangles: fillTris(group.tris), color: group.color, alpha });
+      for (const group of groups.values()) layers.push({ id, kind: "fill", triangles: fillTris(group.tris), color: group.color, alpha: group.alpha });
     };
     const shader = g.implicit_shader;
     if (shader?.kind === "fill") {
@@ -233,7 +237,7 @@ export function build2D(result: SceneResult, rows: Row[], scale = 1): Built2D {
       line(runs.filter((r) => r.length > 1));
     }
     if (g.points.length && !style.hidePoints) layers.push({
-      id, kind: "point", points: g.points, color, alpha: a, size: (style.pointSize ?? 4.5 + (style.lineWidth - 2.5) * 0.6) * scale,
+      id, kind: "point", points: g.points, color, alpha: (style.pointOpacity ?? style.opacity) * fieldAlpha, size: (style.pointSize ?? 4.5 + (style.lineWidth - 2.5) * 0.6) * scale,
       open: style.pointStyle === "open", shape: style.pointStyle, outline: style.pointOutline, colored: g.points.some((p) => p.c),
     });
 

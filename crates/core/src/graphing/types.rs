@@ -487,36 +487,36 @@ pub struct GraphOutput {
     pub vertex_colors: Option<VertexColors>,
     /// One color for the whole row, from a color field that does not vary.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub color: Option<Rgb>,
+    pub color: Option<Rgba>,
     /// Item boundaries of a list graph; engine-side only.
     #[serde(skip)]
     pub items: Vec<ItemStart>,
 }
 
-/// `[r, g, b]` in 0..1 for one vertex; `NO_COLOR` where the field gave none.
-pub type Rgb = [f32; 3];
-pub const NO_COLOR: Rgb = [-1.0; 3];
+/// `[r, g, b, a]` in 0..1 for one vertex; `NO_COLOR` where the field gave none.
+pub type Rgba = [f32; 4];
+pub const NO_COLOR: Rgba = [-1.0; 4];
 
 /// One color per vertex of each path (or per point), in the order of the
 /// matching `GraphOutput` field. Surface triangles carry theirs in place.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct VertexColors {
-    pub segments: Vec<Vec<Rgb>>,
-    pub contours: Vec<Vec<Rgb>>,
-    pub styled_contours: Vec<Vec<Rgb>>,
-    pub connected_paths: Vec<Vec<Rgb>>,
-    pub points: Vec<Rgb>,
-    pub space_segments: Vec<Vec<Rgb>>,
-    pub connected_paths3d: Vec<Vec<Rgb>>,
-    pub points3d: Vec<Rgb>,
+    pub segments: Vec<Vec<Rgba>>,
+    pub contours: Vec<Vec<Rgba>>,
+    pub styled_contours: Vec<Vec<Rgba>>,
+    pub connected_paths: Vec<Vec<Rgba>>,
+    pub points: Vec<Rgba>,
+    pub space_segments: Vec<Vec<Rgba>>,
+    pub connected_paths3d: Vec<Vec<Rgba>>,
+    pub points3d: Vec<Rgba>,
     /// One color per polygon outline vertex.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub polygons: Vec<Vec<Rgb>>,
+    pub polygons: Vec<Vec<Rgba>>,
     /// One color per filled triangle.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub polygon_mesh: Vec<Rgb>,
+    pub polygon_mesh: Vec<Rgba>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub inequality_mesh: Vec<Rgb>,
+    pub inequality_mesh: Vec<Rgba>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

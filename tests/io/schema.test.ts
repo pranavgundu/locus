@@ -7,6 +7,16 @@ const graph = (row = expression("x=1", "ink", { id: "x" })) => ({
   view: { ...DEFAULT_VIEW }, mode: "2d" as const, camera: { ...DEFAULT_CAMERA },
 });
 
+test("saved color fields and both surface bounds are validated before sampling", () => {
+  const good = graph(expression("(u,v,u+v)", "ink", { colorField: "rgb(x,0,0)", surfaceDomain: { u: { min: "0", max: "1" }, v: { min: "0", max: "2" } } }));
+  expect(validSavedGraph(good)).toBe(true);
+  for (const patch of [{ colorField: 123 }, { surfaceDomain: {} }, { surfaceDomain: { u: { min: "0", max: "1" } } }, { hideLines: "false" }]) {
+    const broken = { ...good, rows: [{ ...good.rows[0], ...patch }] };
+    expect(validSavedGraph(broken)).toBe(false);
+    expect(recoverSavedGraph(broken)).toBeNull();
+  }
+});
+
 test("saved graph enum fields require strings rather than stringifiable arrays", () => {
   expect(validSavedGraph(graph(expression("x=1", "ink", { id: "x", lineStyle: "solid", playMode: "loop", pointStyle: "point", labelAnchor: "above" })))).toBe(true);
   for (const patch of [

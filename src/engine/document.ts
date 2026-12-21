@@ -17,6 +17,7 @@ export type GraphStyle = {
   colorField?: string;
   pointStyle?: ExpressionRow["pointStyle"];
   pointSize?: number;
+  pointOpacity?: number;
   pointOutline?: boolean;
   hidePoints?: boolean;
   connectPoints?: boolean;
@@ -265,7 +266,7 @@ export function buildDocument(rows: Row[], options: { threeD?: boolean; decimalC
       owner: row.id, color: row.color, hidden: row.hidden || folderHidden,
       lineStyle: row.lineStyle, lineWidth: row.lineWidth, opacity: row.opacity, contours: row.contours, verticalContours: row.verticalContours,
       colorField: row.colorField?.trim() || undefined,
-      pointStyle: row.pointStyle, pointSize: row.pointSize, pointOutline: row.pointOutline,
+      pointStyle: row.pointStyle, pointSize: row.pointSize, pointOpacity: row.pointOpacity, pointOutline: row.pointOutline,
       hidePoints: row.hidePoints, connectPoints: row.connectPoints, fillOpacity: row.fillOpacity, hideLines: row.hideLines,
     };
     out.expressions.push({ id: row.id, source: topLevelComma(latex) ? `\\left[${latex}\\right]` : withSurfaceDomain(withDomain(latex, row.domain, defined), row.surfaceDomain) });

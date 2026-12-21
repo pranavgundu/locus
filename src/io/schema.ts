@@ -95,13 +95,15 @@ function validRow(v: unknown): v is Row {
       const positive = (x: unknown) => finite(x) && x > 0;
       const size = (x: unknown) => finite(x) && x > 0 && x <= MAX_SIZE;
       if (!optional(v.playSpeed, positive) || !optional(v.playMode, oneOf(PLAY_MODES))
-        || !optional(v.pointStyle, oneOf(POINT_SHAPES)) || !optional(v.pointSize, size) || !optional(v.pointOutline, boolean)
+        || !optional(v.pointStyle, oneOf(POINT_SHAPES)) || !optional(v.pointSize, size) || !optional(v.pointOutline, boolean) || !optional(v.pointOpacity, unit)
         || !optional(v.hidePoints, boolean) || !optional(v.connectPoints, boolean) || !optional(v.extend3d, boolean)
         || !optional(v.labelSize, size) || !optional(v.labelAngle, finite) || !optional(v.labelAnchor, oneOf([...LABEL_ANCHORS, "auto"]))
         || !optional(v.labelNoOutline, boolean) || !optional(v.labelOnHover, boolean)
         || !optional(v.fillOpacity, x => finite(x) && x >= 0 && x <= 1)) return false;
       if (!optional(v.slider, b => record(b) && finite(b.min) && finite(b.max) && b.min < b.max && Number.isFinite(b.max - b.min) && finite(b.step) && b.step >= 0)) return false;
-      if (!optional(v.domain, d => record(d) && text(d.min) && text(d.max))) return false;
+      const domain = (d: unknown) => record(d) && text(d.min) && text(d.max);
+      if (!optional(v.domain, domain) || !optional(v.surfaceDomain, d => record(d) && domain(d.u) && domain(d.v))
+        || !optional(v.colorField, text) || !optional(v.hideLines, boolean)) return false;
       if (!optional(v.matrix, m => record(m) && integer(m.rows, 1, MAX_MATRIX_SIZE) && integer(m.cols, 1, MAX_MATRIX_SIZE)
         && Array.isArray(m.cells) && m.cells.length === m.rows && m.cells.every(r => Array.isArray(r) && r.length === m.cols && r.every(text)))) return false;
       if (!optional(v.matrixAfter, text)) return false;
