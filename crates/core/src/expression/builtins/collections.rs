@@ -287,12 +287,19 @@ pub(super) fn call(name: &str, mut a: Vec<Value>) -> Result<Value, String> {
             }
             let mut vals = Vec::new();
             let mut x = start;
-            while if step > 0.0 { x <= end } else { x >= end } {
+            // The end is included when rounding alone keeps a step from landing on it, as in `[a,b...c]`.
+            let tolerance = (step.abs().max(start.abs()).max(end.abs()) * 1e-12)
+                .min(step.abs() * 0.25);
+            while if step > 0.0 { x <= end + tolerance } else { x >= end - tolerance } {
                 if vals.len() >= MAX_LIST_ITEMS {
                     return Err("range is too large".into());
                 }
-                vals.push(Value::Number(x));
-                x += step;
+                let snapped = if (x - end).abs() <= tolerance { end } else { x };
+                vals.push(Value::Number(snapped));
+                if snapped == end {
+                    break;
+                }
+                x = start + vals.len() as f64 * step;
                 if !x.is_finite() {
                     return Err("range overflow".into());
                 }

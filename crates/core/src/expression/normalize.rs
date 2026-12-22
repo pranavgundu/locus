@@ -1,4 +1,4 @@
-use super::MAX_SOURCE_BYTES;
+use super::{MAX_SOURCE_BYTES, MAX_SYNTAX_DEPTH};
 
 fn braced_group(source: &str, start: usize) -> Result<(usize, &str), String> {
     let bytes = source.as_bytes();
@@ -24,8 +24,15 @@ fn braced_group(source: &str, start: usize) -> Result<(usize, &str), String> {
 }
 
 pub(super) fn normalize_latex(source: &str) -> Result<String, String> {
+    latex_at(source, 0)
+}
+
+fn latex_at(source: &str, depth: usize) -> Result<String, String> {
     if source.len() > MAX_SOURCE_BYTES {
         return Err("expression is too long".into());
+    }
+    if depth > MAX_SYNTAX_DEPTH {
+        return Err("expression nesting is too deep".into());
     }
     let mut out = String::with_capacity(source.len());
     let mut i = 0usize;
@@ -56,9 +63,9 @@ pub(super) fn normalize_latex(source: &str) -> Result<String, String> {
                     let (next, denominator) = braced_group(source, i)?;
                     i = next;
                     out.push_str("((");
-                    out.push_str(&normalize_latex(numerator)?);
+                    out.push_str(&latex_at(numerator, depth + 1)?);
                     out.push_str(")/(");
-                    out.push_str(&normalize_latex(denominator)?);
+                    out.push_str(&latex_at(denominator, depth + 1)?);
                     out.push_str("))");
                 }
                 "sqrt" => {
@@ -68,7 +75,7 @@ pub(super) fn normalize_latex(source: &str) -> Result<String, String> {
                     let (next, value) = braced_group(source, i)?;
                     i = next;
                     out.push_str("sqrt(");
-                    out.push_str(&normalize_latex(value)?);
+                    out.push_str(&latex_at(value, depth + 1)?);
                     out.push(')');
                 }
                 "cdot" | "times" => out.push('*'),
@@ -105,7 +112,7 @@ pub(super) fn normalize_latex(source: &str) -> Result<String, String> {
             let (next, value) = braced_group(source, i + 1)?;
             i = next;
             out.push_str("^(");
-            out.push_str(&normalize_latex(value)?);
+            out.push_str(&latex_at(value, depth + 1)?);
             out.push(')');
             continue;
         }
@@ -138,7 +145,12 @@ const POWERED_FUNCTIONS: &[&str] = &[
 ];
 
 pub(crate) fn normalize_symbols(source: &str) -> String {
-    if source.is_ascii() && !source.contains('^') && !source.contains("log_") {
+    symbols_at(source, 0)
+}
+
+/// Past the nesting limit the text is left as it is, for the parser to reject.
+fn symbols_at(source: &str, depth: usize) -> String {
+    if depth > MAX_SYNTAX_DEPTH || source.is_ascii() && !source.contains('^') && !source.contains("log_") {
         return source.to_string();
     }
     let source = source
@@ -168,12 +180,12 @@ pub(crate) fn normalize_symbols(source: &str) -> String {
             '≤' => text.push_str("<="),
             '≥' => text.push_str(">="),
             '≠' => text.push_str("!="),
-            '∞' => text.push_str("infinity"),
+            '∞' => push_word(&mut text, "infinity", chars.peek()),
             'θ' => text.push_str("theta"),
             'τ' => text.push_str("tau"),
             'φ' => text.push_str("phi"),
             'ρ' => text.push_str("rho"),
-            '√' => text.push_str("sqrt"),
+            '√' => push_root(&mut text, &mut chars),
             '→' => text.push_str("->"),
             '⁰' | '¹' | '²' | '³' | '⁴' | '⁵' | '⁶' | '⁷' | '⁸' | '⁹' | '⁻' | '⁺' =>
             {
@@ -242,7 +254,7 @@ pub(crate) fn normalize_symbols(source: &str) -> String {
                     + (after[consumed..].len() - after[consumed..].trim_start().len());
                 if let Some(close) = matching_paren(bytes, open) {
                     output.push_str("logbase(");
-                    output.push_str(&normalize_symbols(&text[open + 1..close]));
+                    output.push_str(&symbols_at(&text[open + 1..close], depth + 1));
                     output.push_str(",(");
                     output.push_str(base);
                     output.push_str("))");
@@ -266,7 +278,7 @@ pub(crate) fn normalize_symbols(source: &str) -> String {
                 output.push('(');
                 output.push_str(name);
                 output.push('(');
-                output.push_str(&normalize_symbols(&text[open + 1..close]));
+                output.push_str(&symbols_at(&text[open + 1..close], depth + 1));
                 output.push_str("))^(");
                 output.push_str(&power);
                 output.push(')');
@@ -277,6 +289,63 @@ pub(crate) fn normalize_symbols(source: &str) -> String {
         output.push_str(name);
     }
     output
+}
+
+/// Appends a name that stood for a symbol, apart from the names around it.
+fn push_word(text: &mut String, word: &str, next: Option<&char>) {
+    if text.chars().last().is_some_and(|c| c.is_ascii_alphanumeric() || c == '_') {
+        text.push(' ');
+    }
+    text.push_str(word);
+    if next.is_some_and(|c| c.is_alphanumeric() || *c == '_') {
+        text.push(' ');
+    }
+}
+
+/// `√4`, `√x` and `√π` are the root of the one number or name that follows, powers in
+/// superscript included.
+fn push_root(text: &mut String, chars: &mut std::iter::Peekable<std::str::Chars>) {
+    const SUPERSCRIPTS: &str = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+    while chars.peek().is_some_and(|c| c.is_whitespace()) {
+        chars.next();
+    }
+    push_word(text, "sqrt", None);
+    let mut rest = chars.clone();
+    let mut atom = String::new();
+    match rest.peek().copied() {
+        Some(c) if c.is_ascii_digit() || c == '.' => {
+            while let Some(c) = rest.next_if(|c| c.is_ascii_digit() || *c == '.') {
+                atom.push(c);
+            }
+        }
+        Some(c) if crate::latex::greek_symbol(c).is_some() || c == '∞' => {
+            atom.push(c);
+            rest.next();
+        }
+        Some(c) if c.is_ascii_alphabetic() => {
+            while let Some(c) = rest.next_if(|c| c.is_ascii_alphanumeric() || *c == '_') {
+                atom.push(c);
+            }
+            // `√f(x)` and `√a_{1}` are longer than the name: the prefix rule reads them.
+            if matches!(rest.peek(), Some('(' | '{')) {
+                text.push(' ');
+                return;
+            }
+        }
+        // `√(x)` is already a call; `√√x` is read as `sqrt sqrt x`.
+        Some('√') => {
+            text.push(' ');
+            return;
+        }
+        _ => return,
+    }
+    while let Some(c) = rest.next_if(|c| SUPERSCRIPTS.contains(*c)) {
+        atom.push(c);
+    }
+    text.push('(');
+    text.push_str(&symbols_at(&atom, MAX_SYNTAX_DEPTH));
+    text.push(')');
+    *chars = rest;
 }
 
 fn function_power(bytes: &[u8], at: usize) -> Option<(String, usize)> {
@@ -366,13 +435,25 @@ pub(super) fn normalize_domain_restriction(source: &str) -> Result<String, Strin
         return Err("unclosed domain restriction brace".into());
     };
     let condition = trimmed_end[start + 1..bytes.len() - 1].trim();
+    // Braces after an operator are a value (`x+{x>0}`), not a restriction of what precedes them.
+    let before = trimmed_end[..start].trim_end();
+    let awaits_value = before.ends_with([
+        '+', '-', '±', '∓', '*', '×', '·', '⋅', '/', '%', '^', '(', ',', '=', '<', '>', '&',
+    ]) || before.ends_with("||")
+        || ["and", "or", "not"].iter().any(|word| {
+            before.strip_suffix(word).is_some_and(|rest| {
+                !rest.ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+            })
+        });
+    if awaits_value {
+        return Ok(source.to_string());
+    }
     if condition.is_empty() {
         // `x\{\}` restricts nothing; a bare `{}` is the empty piecewise, 1.
-        let body = trimmed_end[..start].trim_end();
-        if body.is_empty() || body.ends_with(['+', '-', '±', '∓', '*', '/', '^', '(', ',', '=', '<', '>']) {
+        if before.is_empty() {
             return Ok(source.to_string());
         }
-        return Ok(format!("{body}{}", &source[trimmed_end.len()..]));
+        return Ok(format!("{before}{}", &source[trimmed_end.len()..]));
     }
     let mut nested = 0isize;
     let mut has_piece_separator = false;
@@ -579,10 +660,15 @@ pub(super) fn normalize_absolute_bars(source: &str) -> Result<String, String> {
 }
 
 pub(super) fn normalize_function_prefixes(source: &str) -> String {
-    const PREFIX_FUNCTIONS: &[&str] = &[
-        "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "asinh", "acosh",
-        "atanh", "sqrt", "cbrt", "ln", "log", "log2", "log10", "exp", "abs",
-    ];
+    prefixes_at(source, 0)
+}
+
+const PREFIX_FUNCTIONS: &[&str] = &[
+    "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "asinh", "acosh",
+    "atanh", "sqrt", "cbrt", "ln", "log", "log2", "log10", "exp", "abs",
+];
+
+fn prefixes_at(source: &str, depth: usize) -> String {
     let bytes = source.as_bytes();
     let mut output = String::with_capacity(source.len());
     let mut i = 0;
@@ -600,11 +686,14 @@ pub(super) fn normalize_function_prefixes(source: &str) -> String {
             }
             if PREFIX_FUNCTIONS.contains(&name)
                 && i > whitespace_start
-                && let Some(arg_end) = prefix_atom_end(source, i)
+                && depth < MAX_SYNTAX_DEPTH
+                && let Some(atom_end) = prefix_atom_end(source, i)
+                && !is_word_operator(&source[i..atom_end])
             {
+                let arg_end = prefix_argument_end(source, atom_end);
                 output.push_str(name);
                 output.push('(');
-                output.push_str(&source[i..arg_end]);
+                output.push_str(&prefixes_at(&source[i..arg_end], depth + 1));
                 output.push(')');
                 i = arg_end;
             } else {
@@ -618,6 +707,69 @@ pub(super) fn normalize_function_prefixes(source: &str) -> String {
         i += ch.len_utf8();
     }
     output
+}
+
+fn is_word_operator(word: &str) -> bool {
+    matches!(word, "and" | "or" | "not" | "for" | "in" | "with")
+}
+
+/// Where the argument of `sin x…` ends, given the end of its first number or name. As on the LaTeX
+/// path (`latex::prefix_argument_end`), it is the whole term: `sin 2x^2` and `sin x/2` take all of it,
+/// while a sum, a relation, a separator or the next function ends it.
+fn prefix_argument_end(source: &str, start: usize) -> usize {
+    let bytes = source.as_bytes();
+    let mut depth = 0usize;
+    let mut i = start;
+    // Where the argument ends if it ends here: a trailing operator belongs to what follows.
+    let mut end = start;
+    let mut last = b'a';
+    while i < bytes.len() {
+        let byte = bytes[i];
+        if byte.is_ascii_whitespace() {
+            i += 1;
+            continue;
+        }
+        if let Some(next) = prefix_atom_end(source, i) {
+            let word = &source[i..next];
+            if depth == 0
+                && (is_word_operator(word)
+                    || PREFIX_FUNCTIONS.contains(&word) && last != b'^'
+                    || matches!(word, "sec" | "csc" | "cot" | "sech" | "csch" | "coth")
+                    || word.starts_with("arc"))
+            {
+                return end;
+            }
+            i = next;
+            end = i;
+            last = b'a';
+            continue;
+        }
+        let ch = source[i..].chars().next().expect("valid source boundary");
+        match ch {
+            '(' | '[' => depth += 1,
+            '{' if depth > 0 || matches!(last, b'^' | b'_') => depth += 1,
+            '.' if depth == 0 && bytes[i..].starts_with(b"...") => return end,
+            ')' | ']' | '}' => {
+                if depth == 0 {
+                    return end;
+                }
+                depth -= 1;
+            }
+            // A sign after an operator belongs to the term: `sin x^-1`.
+            '+' | '-' if depth == 0 && !matches!(last, b'^' | b'*' | b'/') => return end,
+            '!' if depth == 0 && bytes.get(i + 1) == Some(&b'=') => return end,
+            '±' | '∓' | ',' | '=' | '<' | '>' | ':' | '|' | '~' | ';' | '&' | '{' if depth == 0 => {
+                return end;
+            }
+            _ => {}
+        }
+        i += ch.len_utf8();
+        last = if ch.is_ascii() { ch as u8 } else { b'*' };
+        if depth > 0 || !matches!(ch, '*' | '/' | '^' | '%' | '+' | '-' | '×' | '·' | '⋅') {
+            end = i;
+        }
+    }
+    end
 }
 
 fn prefix_atom_end(source: &str, start: usize) -> Option<usize> {

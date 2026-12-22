@@ -2053,3 +2053,33 @@ fn undefined_operands_short_circuit_and_complex_inverses_follow_angle_mode() {
         v => panic!("{v:?}"),
     }
 }
+
+fn value_at(source: &str, context: &Context) -> Value {
+    compile(source).unwrap().evaluate(context).unwrap()
+}
+
+#[test]
+fn derivatives_of_abs_apply_the_chain_rule_once() {
+    let mut at = Context::default();
+    at.variables.insert("x".into(), Value::Number(1.0));
+    assert_eq!(value_at("derivative(abs(2x),x)", &at), Value::Number(2.0));
+    assert_eq!(value_at("derivative(abs(x^2-4),x)", &at), Value::Number(-2.0));
+}
+
+#[test]
+fn derivatives_see_the_variable_inside_a_function_body() {
+    let mut context = Context::default();
+    context.variables.insert("x".into(), Value::Number(3.0));
+    for (name, parameter, body) in [("f", "t", "t*x"), ("g", "s", "f(s)+x^2")] {
+        context.functions.insert(
+            name.into(),
+            FunctionDef {
+                parameters: vec![parameter.into()],
+                body: body.into(),
+            },
+        );
+    }
+    assert_eq!(value_at("derivative(f(2),x)", &context), Value::Number(2.0));
+    assert_eq!(value_at("derivative(f(x),x)", &context), Value::Number(6.0));
+    assert_eq!(value_at("derivative(g(2),x)", &context), Value::Number(8.0));
+}

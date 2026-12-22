@@ -35,9 +35,26 @@ fn curve_parameter(graph: &GraphExpression) -> Option<String> {
     }
 }
 
+const NON_FINITE: &str = "Non-finite result cannot be represented in JSON";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Scene {
     pub rows: Vec<SceneRow>,
+}
+
+impl SceneRow {
+    /// Replaces a result JSON cannot carry with an error on this row alone.
+    pub(crate) fn contain_non_finite(&mut self) -> bool {
+        if crate::finite::validate(self).is_ok() {
+            return false;
+        }
+        self.graph = None;
+        self.labels = None;
+        self.result.value = None;
+        self.result.regression = None;
+        self.result.error = Some(NON_FINITE.into());
+        true
+    }
 }
 
 /// A document evaluated once, ready to sample on multiple cores or workers.
@@ -199,6 +216,21 @@ fn prepare_with(
         })
         .map(|(row, _)| row.id.clone())
         .collect();
+    // One row's non-finite value would fail the whole response, and the context carries it too.
+    let mut unrepresentable = std::collections::HashSet::new();
+    for (row, source) in result.rows.iter_mut().zip(&evaluated.expressions) {
+        if crate::finite::validate(&*row).is_err() {
+            row.value = None;
+            row.regression = None;
+            row.error = Some(NON_FINITE.into());
+            unrepresentable.insert(row.id.clone());
+            if let Some((name, _)) = crate::document::assignment(&source.source)
+                && result.context.variables.contains_key(name)
+            {
+                result.context.variables.insert(name.to_string(), crate::expression::Value::Undefined);
+            }
+        }
+    }
     let graph_index = result
         .graphs
         .iter()
@@ -355,7 +387,11 @@ fn prepare_with(
     let graphs: Vec<GraphExpression> = result
         .graphs
         .into_iter()
-        .filter(|graph| !hidden.contains(graph.id.as_str()) && !scalars.contains(&graph.id))
+        .filter(|graph| {
+            !hidden.contains(graph.id.as_str())
+                && !scalars.contains(&graph.id)
+                && !unrepresentable.contains(&graph.id)
+        })
         .collect();
     Ok(PreparedScene {
         rows,
@@ -1112,6 +1148,48 @@ mod tests {
         };
         document.colors.insert("g".into(), field.into());
         scene(&document, viewport(), SamplingOptions::default(), false).unwrap()
+    }
+
+    #[test]
+    fn incremental_preparation_matches_a_fresh_one() {
+        let document = |sources: &[&str]| Document {
+            expressions: sources.iter().enumerate().map(|(i, s)| row(&format!("r{i}"), s)).collect(),
+            ..Document::default()
+        };
+        let with_x = |mut d: Document| {
+            d.variables.insert("x".into(), Value::Number(3.));
+            d
+        };
+        for (before, after) in [
+            (document(&["1 with a=1"]), document(&["1 with a=1", "q=a+b"])),
+            (with_x(document(&["t^2"])), document(&["t^2"])),
+            (document(&["t^2"]), with_x(document(&["t^2"]))),
+        ] {
+            let (_, state) = prepare_incremental(None, &before, false).unwrap();
+            let (incremental, _) = prepare_incremental(Some(&state), &after, false).unwrap();
+            let fresh = prepare(&after, false).unwrap();
+            assert_eq!(
+                serde_json::to_value(incremental).unwrap(),
+                serde_json::to_value(fresh).unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn a_non_finite_value_is_an_error_on_its_own_row() {
+        for bad in ["v=vector((0,0),(infinity,0))", "normaldist(infinity,1)"] {
+            let document = Document {
+                expressions: vec![row("g", "y=x"), row("bad", bad), row("w", "y=1")],
+                ..Document::default()
+            };
+            let prepared = prepare(&document, false).unwrap();
+            crate::finite::validate(&prepared).unwrap();
+            let scene = sample(&prepared, viewport(), SamplingOptions::default()).unwrap();
+            assert!(scene.rows[1].result.error.is_some() && scene.rows[1].graph.is_none(), "{bad}");
+            for i in [0, 2] {
+                assert!(scene.rows[i].result.error.is_none() && scene.rows[i].graph.is_some(), "{bad}");
+            }
+        }
     }
 
     #[test]

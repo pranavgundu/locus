@@ -89,6 +89,9 @@ pub(super) fn sample(
             let mut seg = vec![];
             let mut scratch = RefineScratch::default();
             let mut remaining = function_evaluation_limit(o.samples).saturating_sub(xs.len());
+            // Searching undefined stretches for narrow domains can use any budget up, so it has its own:
+            // refinement must still be able to tell a step from a riser.
+            let mut recovery = remaining;
             let mut partial = false;
             if let Some(point) = samples[0] {
                 push_curve_point(
@@ -217,7 +220,7 @@ pub(super) fn sample(
                                 viewport,
                                 &mut graph_context,
                                 40,
-                                &mut remaining,
+                                &mut recovery,
                                 &mut partial,
                             ) {
                                 if let Some(point) = point {

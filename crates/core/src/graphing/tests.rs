@@ -2495,3 +2495,85 @@ mod pruning {
         }
     }
 }
+
+fn sampled(source: &str, half: f64, options: SamplingOptions) -> GraphOutput {
+    let context = Context::default();
+    let graph = classify_source("row", source, &context).unwrap();
+    let viewport = Viewport {
+        x_min: -half,
+        x_max: half,
+        y_min: -half,
+        y_max: half,
+    };
+    sample_graphs_with_context(&[graph], viewport, options, &context)
+        .unwrap()
+        .remove(0)
+}
+
+#[test]
+fn steps_stay_apart_under_with_and_on_log_axes() {
+    let log_x = SamplingOptions {
+        log_x: true,
+        ..SamplingOptions::default()
+    };
+    assert_eq!(sampled("y={x<1:1,2}", 3.0, log_x).segments.len(), 2);
+    let substituted = sampled("y={x<1:1,2} with x=2x", 3.0, SamplingOptions::default());
+    assert_eq!(substituted.segments.len(), 2);
+}
+
+#[test]
+fn steps_stay_apart_after_searching_undefined_stretches() {
+    for source in ["y=ln(floor(x))", "y=floor(x)^0.5"] {
+        let output = sampled(source, 10.0, SamplingOptions::default());
+        assert!(output.segments.len() >= 9, "{source}: {}", output.segments.len());
+    }
+}
+
+#[test]
+fn a_dashed_polar_boundary_is_joined_into_paths() {
+    let output = sampled("r<2", 10.0, SamplingOptions::default());
+    assert_eq!(output.boundary_style, Some(BoundaryStyle::Dashed));
+    assert_eq!(output.contours.len(), 1, "one circle, one path");
+}
+
+#[test]
+fn parametric_and_polar_curves_break_at_jumps_only() {
+    let viewport = Viewport {
+        x_min: -10.0,
+        x_max: 10.0,
+        y_min: -10.0,
+        y_max: 10.0,
+    };
+    let pieces = |kind: GraphKind| {
+        let output = sample_graphs(&[g(kind)], viewport, SamplingOptions::default()).unwrap();
+        output[0].segments.len()
+    };
+    let parametric = |y: &str, start: f64, end: f64| {
+        pieces(GraphKind::Parametric {
+            x_expression: "t".into(),
+            y_expression: y.into(),
+            parameter: "t".into(),
+            start,
+            end,
+        })
+    };
+    let polar = |expression: &str| {
+        pieces(GraphKind::Polar {
+            expression: expression.into(),
+            parameter: "t".into(),
+            start: 0.0,
+            end: 2.0,
+        })
+    };
+    assert_eq!(parametric("floor(t)", 0.0, 4.5), 5);
+    assert_eq!(parametric("sign(t)", -5.0, 5.0), 2);
+    assert_eq!(parametric("{t<1:0,5}", 0.0, 2.0), 2);
+    assert_eq!(polar("{t<1:1,3}"), 2);
+    // Piecewise, so checked for jumps, but continuous however steep.
+    assert_eq!(parametric("{t<0:atan(10000t),atan(10000t)}", -5.0, 5.0), 1);
+    assert_eq!(parametric("{t<0:100t,100t}", -5.0, 5.0), 1);
+    assert_eq!(polar("{t<1:1,t}"), 1);
+    // An equation solved for y is drawn by the same sampler.
+    let solved = sampled("y-floor(x)=0", 3.0, SamplingOptions::default());
+    assert!(solved.contours.len() >= 6, "{}", solved.contours.len());
+}

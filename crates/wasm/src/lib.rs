@@ -150,7 +150,7 @@ impl SceneSession {
         };
         let scene = self.inner.sample(Some(&ids), viewport, options).map_err(error)?;
         Ok(PackedScene {
-            inner: packed::pack(scene).map_err(error)?,
+            inner: packed::pack_contained(scene).map_err(error)?,
         })
     }
 }

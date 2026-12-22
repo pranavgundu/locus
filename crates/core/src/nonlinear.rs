@@ -259,27 +259,44 @@ fn fit_nonlinear_once(
             }
         }
         // A parameter pinned at a bound whose gradient pushes outward cannot move.
-        let free_gradient = (0..m)
+        let free: Vec<usize> = (0..m)
             .filter(|&r| {
                 let v = values[r];
                 clamp(&initial[r].name, v + g[r].signum() * (v.abs() + 1.0)) != v
             })
-            .map(|r| g[r].abs())
-            .fold(0.0, f64::max);
-        if free_gradient <= 1e-10 * (1.0 + current_sse.sqrt()) {
+            .collect();
+        let free_gradient = free.iter().map(|&r| g[r].abs()).fold(0.0, f64::max);
+        // The gradient alone is small for small data wherever the fit stands, so
+        // the residual must also be nearly orthogonal to every free column.
+        let stationary = free
+            .iter()
+            .all(|&r| g[r].abs() <= 1e-6 * a[r][r].sqrt() * current_sse.sqrt());
+        if stationary && free_gradient <= 1e-10 * (1.0 + current_sse.sqrt()) {
             converged = true;
             break;
         }
         let mut accepted = false;
         for _ in 0..8 {
+            // Scaled to a unit diagonal, so that parameters and data of any
+            // magnitude are damped and pivoted alike.
+            let unit: Vec<f64> = (0..m)
+                .map(|i| if a[i][i] > 0.0 { a[i][i].sqrt() } else { 1.0 })
+                .collect();
             let mut system = a.clone();
             for i in 0..m {
-                system[i][i] += damping * a[i][i].max(1e-12);
+                for j in 0..m {
+                    system[i][j] /= unit[i] * unit[j];
+                }
+                system[i][i] += damping;
             }
-            let Some(delta) = solve(system, g.clone()) else {
+            let right = g.iter().zip(&unit).map(|(g, d)| g / d).collect();
+            let Some(mut delta) = solve(system, right) else {
                 damping *= 10.0;
                 continue;
             };
+            for (step, d) in delta.iter_mut().zip(&unit) {
+                *step /= d;
+            }
             let candidate: Vec<f64> = initial
                 .iter()
                 .zip(values.iter().zip(&delta))
@@ -299,24 +316,24 @@ fn fit_nonlinear_once(
                 };
             let candidate_sse = sse(y, &candidate_predictions)?;
             if candidate_sse < current_sse {
-                let step = candidate
+                let settled = candidate
                     .iter()
                     .zip(&values)
-                    .map(|(c, v)| (c - v).abs())
-                    .fold(0.0, f64::max);
-                let scale = values.iter().map(|v| v.abs()).fold(1.0, f64::max);
+                    .all(|(c, v)| (c - v).abs() <= 1e-9 * c.abs().max(v.abs()));
                 values = candidate;
                 predictions = candidate_predictions;
                 current_sse = candidate_sse;
                 damping = (damping / 3.0).max(1e-15);
                 accepted = true;
-                if step <= 1e-9 * scale || current_sse <= sse_floor {
+                if settled || current_sse <= sse_floor {
                     converged = true;
                 }
                 break;
             }
             damping *= 10.0;
         }
+        // No step improves on a stationary point.
+        converged |= !accepted && stationary;
         if converged {
             break;
         }

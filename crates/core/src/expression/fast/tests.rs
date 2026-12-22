@@ -577,3 +577,18 @@ fn series_speed() {
     );
     assert_eq!(agree, 800);
 }
+
+#[test]
+fn a_with_binding_that_is_always_defined_lowers_under_a_piecewise_body() {
+    let mut context = Context::default();
+    for source in [
+        "{x<1:1,2} with x=2x",
+        "{x<1:1,2} with x=10^x",
+        "{x<1:x,10} with x=x*x-3",
+    ] {
+        let ast = compile(source).unwrap();
+        let program = FastProgram::compile(&ast, &["x"], &[], &context)
+            .unwrap_or_else(|| panic!("{source} should lower"));
+        assert_matches_interpreter(source, &program, &mut context);
+    }
+}

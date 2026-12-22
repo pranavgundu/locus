@@ -107,10 +107,16 @@ const UNDERSCORE_COMMANDS: [&str; 7] = [
 ];
 
 pub fn to_source(latex: &str) -> Result<String, String> {
+    source_at(latex, 0)
+}
+
+/// `depth` counts the arguments this text is already nested inside.
+fn source_at(latex: &str, depth: usize) -> Result<String, String> {
     let normalized = normalize_greek_unicode(latex);
     let chars: Vec<char> = normalized.chars().collect();
     let mut out = String::with_capacity(normalized.len());
-    Translator { s: &chars }.run(0, chars.len(), &mut out)?;
+    let translator = Translator { s: &chars, depth: depth.into() };
+    translator.run(0, chars.len(), &mut out)?;
     let source = split_letters(&out);
     // Recover domain declarations pasted by older editor versions, which
     // serialized TeX's thin spaces as commas. Coordinate/list commas remain.
@@ -209,13 +215,20 @@ fn normalize_greek_unicode(source: &str) -> String {
 
 struct Translator<'a> {
     s: &'a [char],
+    depth: std::cell::Cell<usize>,
 }
 
 impl Translator<'_> {
     fn run(&self, mut i: usize, end: usize, out: &mut String) -> Result<(), String> {
+        let depth = self.depth.get();
+        if depth > crate::expression::MAX_NESTING {
+            return Err("expression nesting is too deep".into());
+        }
+        self.depth.set(depth + 1);
         while i < end {
             i = self.step(i, end, out)?;
         }
+        self.depth.set(depth);
         Ok(())
     }
 
@@ -398,7 +411,7 @@ impl Translator<'_> {
                 (next, name)
             }
         };
-        let mut variable = to_source(&raw).ok()?.trim().to_string();
+        let mut variable = source_at(&raw, self.depth.get()).ok()?.trim().to_string();
         let subscript = self.skip_space(next, end);
         if self.s.get(subscript) == Some(&'_') {
             let (after, a, b) = self.group(subscript + 1, end).ok()?;
@@ -448,16 +461,77 @@ impl Translator<'_> {
             match c {
                 '(' | '[' | '{' => depth += 1,
                 ')' | ']' | '}' => depth -= 1,
-                'd' if depth == 0 && (i == start || !self.s[i - 1].is_ascii_alphabetic()) => {
-                    if let Some((var_end, variable)) = self.differential_variable(i + 1, end) {
-                        return Some((i, var_end, variable));
+                c if depth == 0 && c.is_ascii_alphabetic() => {
+                    // Letters typed together are split into names and factors, as the integrand
+                    // will be, so `xdx` ends in a differential and `distance` holds none.
+                    let mut next = i;
+                    while next < end && self.s[next].is_ascii_alphabetic() {
+                        next += 1;
                     }
+                    let run = self.raw(i, next);
+                    // A name after `.` is a member (`a.cdf`), never split.
+                    if i == start || self.s[i - 1] != '.' {
+                        let mut at = i;
+                        for piece in split_run(&run) {
+                            if matches!(piece, "d" | "dx" | "dy")
+                                && let Some((var_end, variable)) =
+                                    self.differential_variable(at + 1, end)
+                            {
+                                // Joined to the letters before it, `d` may still be a factor:
+                                // the `d` of `adb dx`, or of `cd dx`, yields to the one set apart.
+                                let glued = at > start && self.s[at - 1].is_ascii_alphabetic();
+                                if !glued
+                                    || !(self.later_differential(at + 1, end)
+                                        || variable == "d" && var_end < end
+                                            && self.s[var_end].is_ascii_alphabetic())
+                                {
+                                    return Some((at, var_end, variable));
+                                }
+                            }
+                            at += piece.len();
+                        }
+                    }
+                    i = next;
+                    continue;
                 }
                 _ => {}
             }
             i += 1;
         }
         None
+    }
+
+    /// Whether a `d` set apart from the letters before it follows in the same term.
+    fn later_differential(&self, start: usize, end: usize) -> bool {
+        let mut depth = 0i32;
+        let mut i = start;
+        while i < end {
+            match self.s[i] {
+                '\\' => {
+                    let (next, name) = self.command(i, end);
+                    match name.as_str() {
+                        "left" | "{" => depth += 1,
+                        "right" | "}" => depth -= 1,
+                        "int" if depth == 0 => return false,
+                        _ => {}
+                    }
+                    i = next;
+                    continue;
+                }
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' => depth -= 1,
+                '+' | '-' | '=' | ',' if depth == 0 => return false,
+                'd' if depth == 0
+                    && !self.s[i - 1].is_ascii_alphabetic()
+                    && self.differential_variable(i + 1, end).is_some() =>
+                {
+                    return true;
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        false
     }
 
     fn integral(&self, i: usize, end: usize, out: &mut String) -> Result<usize, String> {
@@ -683,7 +757,7 @@ impl Translator<'_> {
                 if let Some(partial_body) = numerator_trimmed.strip_prefix("\\partial")
                     && let Some(variable) = denominator_trimmed.strip_prefix("\\partial")
                 {
-                    let variable = to_source(variable.trim())?;
+                    let variable = source_at(variable.trim(), self.depth.get())?;
                     let variable = variable.trim();
                     if !variable.is_empty()
                         && variable
@@ -699,7 +773,7 @@ impl Translator<'_> {
                                 return Ok(term_end);
                             }
                         } else {
-                            let body = to_source(partial_body.trim())?;
+                            let body = source_at(partial_body.trim(), self.depth.get())?;
                             out.push_str(&format!("derivative(({body}),{variable})"));
                             return Ok(after_den);
                         }
@@ -711,8 +785,8 @@ impl Translator<'_> {
                     numerator_trimmed.strip_prefix('d'),
                     denominator_trimmed.strip_prefix('d'),
                 ) {
-                    let body = to_source(body)?;
-                    let variable = to_source(variable)?;
+                    let body = source_at(body, self.depth.get())?;
+                    let variable = source_at(variable, self.depth.get())?;
                     let (body, variable) = (body.trim(), variable.trim());
                     if !body.is_empty()
                         && !variable.is_empty()
@@ -727,7 +801,7 @@ impl Translator<'_> {
                 }
                 let leibniz = denominator_trimmed
                     .strip_prefix('d')
-                    .map(to_source)
+                    .map(|v| source_at(v, self.depth.get()))
                     .transpose()?;
                 let leibniz = leibniz.as_deref().map(str::trim).filter(|v| {
                     numerator.trim() == "d"
@@ -919,7 +993,8 @@ impl Translator<'_> {
                         && i != first
                         && (PREFIX_FUNCTIONS.contains(&n) || n == "log") =>
                     {
-                        return i;
+                        // `\sin x\cdot\cos x`: the dot joins the two functions.
+                        return self.operator_start(first, i).unwrap_or(i);
                     }
                     "operatorname" if depth == 0 => {
                         if let Ok((_, a, b)) = self.group(next, end)
@@ -941,13 +1016,33 @@ impl Translator<'_> {
                     }
                     depth -= 1;
                 }
-                '+' | '-' | '±' | '∓' if depth == 0 && i != first => return i,
+                // A sign after a product belongs to the term: `\sin x\cdot-1`.
+                '+' | '-' | '±' | '∓'
+                    if depth == 0 && i != first && self.operator_start(first, i).is_none() =>
+                {
+                    return i;
+                }
                 ',' | '=' | '<' | '>' | ':' | '|' | '~' | ';' if depth == 0 => return i,
                 _ => {}
             }
             i += 1;
         }
         end
+    }
+
+    /// Where the product or quotient sign that ends the text before `at` begins.
+    fn operator_start(&self, first: usize, at: usize) -> Option<usize> {
+        let mut end = at;
+        while end > first && self.s[end - 1].is_whitespace() {
+            end -= 1;
+        }
+        if end > first && matches!(self.s[end - 1], '*' | '/' | '·' | '×') {
+            return Some(end - 1);
+        }
+        ["\\cdot", "\\times", "\\div"].iter().find_map(|command| {
+            let start = end.checked_sub(command.len()).filter(|start| *start > first)?;
+            (self.raw(start, end) == *command).then_some(start)
+        })
     }
 
     fn term_end_closing(&self, j: usize, end: usize) -> usize {
@@ -1041,17 +1136,7 @@ fn split_letters(source: &str) -> String {
             out.push_str(&run);
             continue;
         }
-        let mut k = 0;
-        let bytes = run.as_str();
-        let mut pieces = Vec::new();
-        while k < bytes.len() {
-            let longest = (2..=bytes.len() - k)
-                .rev()
-                .find(|&len| keep_whole(&bytes[k..k + len]));
-            let len = longest.unwrap_or(1);
-            pieces.push(&bytes[k..k + len]);
-            k += len;
-        }
+        let pieces = split_run(&run);
         out.push(' ');
         out.push_str(&pieces.join(" "));
         if !subscripted {
@@ -1059,6 +1144,24 @@ fn split_letters(source: &str) -> String {
         }
     }
     out
+}
+
+/// The names and single letters a run of letters stands for, longest name first.
+fn split_run(run: &str) -> Vec<&str> {
+    if run.len() == 1 || keep_whole(run) {
+        return vec![run];
+    }
+    let mut pieces = Vec::new();
+    let mut k = 0;
+    while k < run.len() {
+        let len = (2..=run.len() - k)
+            .rev()
+            .find(|&len| keep_whole(&run[k..k + len]))
+            .unwrap_or(1);
+        pieces.push(&run[k..k + len]);
+        k += len;
+    }
+    pieces
 }
 
 fn keep_whole(name: &str) -> bool {

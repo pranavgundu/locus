@@ -207,31 +207,55 @@ pub(super) fn expanded_dependencies(
     dependencies
 }
 
+/// Rebinds the definitions `body` reads that depend on a substituted name. Definitions it does not read
+/// are left alone, so one that cannot be evaluated does not fail the substitution.
 pub(super) fn recompute_dependent_definitions(
     context: &mut Context,
     changed: &HashSet<String>,
+    body: &Expr,
     depth: usize,
     state: &mut EvaluationState,
 ) -> Result<(), String> {
     if changed.is_empty() || context.definitions.is_empty() {
         return Ok(());
     }
+    let mut read = HashSet::new();
+    collect_dependencies(body, &mut Vec::new(), &mut read);
+    collect_function_calls(body, &mut read);
+    let mut unvisited: Vec<String> = read.into_iter().collect();
+    let mut visited = HashSet::new();
     let mut compiled = HashMap::new();
-    for (name, source) in &context.definitions {
-        if changed.contains(name) {
+    let mut reads: HashMap<String, HashSet<String>> = HashMap::new();
+    while let Some(name) = unvisited.pop() {
+        if !visited.insert(name.clone()) {
             continue;
         }
-        compiled.insert(name.clone(), compile(source)?);
+        if let Some(function) = context.functions.get(&name)
+            && let Ok(body) = compile(&function.body)
+        {
+            let mut uses = body.dependencies();
+            uses.extend(body.function_calls());
+            unvisited.extend(uses.into_iter().filter(|used| !function.parameters.contains(used)));
+        }
+        if changed.contains(&name) {
+            continue;
+        }
+        if let Some(source) = context.definitions.get(&name) {
+            let expression = compile(source)?;
+            // A call of a name that is not a function, `q(2)`, reads that variable.
+            let mut uses = expanded_dependencies(&expression, context);
+            uses.extend(expression.function_calls());
+            unvisited.extend(uses.iter().cloned());
+            compiled.insert(name.clone(), expression);
+            reads.insert(name, uses);
+        }
     }
     let mut affected = changed.clone();
     loop {
-        let additions = compiled
+        let additions = reads
             .iter()
-            .filter(|(name, expression)| {
-                !affected.contains(*name)
-                    && expanded_dependencies(expression, context)
-                        .iter()
-                        .any(|dependency| affected.contains(dependency))
+            .filter(|(name, uses)| {
+                !affected.contains(*name) && uses.iter().any(|used| affected.contains(used))
             })
             .map(|(name, _)| name.clone())
             .collect::<Vec<_>>();
@@ -248,9 +272,7 @@ pub(super) fn recompute_dependent_definitions(
         let ready = pending
             .iter()
             .filter(|name| {
-                expanded_dependencies(&compiled[*name], context)
-                    .iter()
-                    .all(|dependency| !pending.contains(dependency))
+                reads[*name].iter().all(|used| !pending.contains(used))
             })
             .cloned()
             .collect::<Vec<_>>();
@@ -340,6 +362,9 @@ pub(super) fn eval_call(
         && let Some(shared) = shared_list_variable(argument, c, d + 1, state)
     {
         let shared = shared?;
+        if let Value::List(items) = shared.as_ref() {
+            state.charge_items(items.len())?;
+        }
         if let Value::List(items) = shared.as_ref()
             && let Some(result) = reduce_borrowed_list(name, items)
         {
@@ -354,6 +379,11 @@ pub(super) fn eval_call(
             .map(|x| eval(x, c, d + 1, state))
             .collect::<Result<Vec<_>, _>>()?,
     };
+    for value in &values {
+        if let Value::List(items) = value {
+            state.charge_items(items.len())?;
+        }
+    }
     let Some(function) = c.functions.get(name) else {
         // `k(x - 1)` with `k` a variable (not a function) is the product `k * (x - 1)`.
         if values.len() == 1

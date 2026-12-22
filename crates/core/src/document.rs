@@ -594,6 +594,8 @@ impl Document {
                     && prev.document.random_mode == normalized.random_mode
                     && prev.document.three_d == normalized.three_d
                     && prev.document.complex_mode == normalized.complex_mode
+                    // A function of `t` is drawn along an axis the document leaves undefined.
+                    && ["x", "y"].iter().all(|axis| prev.document.binds(axis) == normalized.binds(axis))
             })
             .map(|memo| Reuse {
                 memo,
@@ -613,6 +615,11 @@ impl Document {
             reused,
         };
         Ok((result, Some(memo)))
+    }
+
+    /// Whether the host, not a row, gives `name` a value.
+    fn binds(&self, name: &str) -> bool {
+        self.variables.contains_key(name) || self.overrides.contains_key(name)
     }
 
     /// Whether rows evaluate independently given their dependencies, which is what reusing an earlier
@@ -1229,6 +1236,8 @@ impl Document {
     ) -> Vec<crate::graphing::GraphExpression> {
         let mut graphs = Vec::new();
         let equations = self.coordinate_equations();
+        // Only the first row to define a variable draws it; later ones are rejected duplicates.
+        let mut defined = HashSet::new();
         for (i, row) in self.expressions.iter().enumerate() {
             if row.disabled {
                 continue;
@@ -1268,7 +1277,10 @@ impl Document {
                     row.source.clone()
                 } else if let Some((name, args)) = lhs.split_once('(') {
                     let args = args.trim_end_matches(')');
-                    if args.split(',').any(|arg| !identifier(arg.trim())) {
+                    // A rejected duplicate would otherwise draw the definition that owns the name.
+                    if context.function_ids.get(name.trim()) != Some(&row.id)
+                        || args.split(',').any(|arg| !identifier(arg.trim()))
+                    {
                         continue;
                     }
                     if args.contains(',') {
@@ -1335,7 +1347,7 @@ impl Document {
                             _ => continue,
                         }
                     }
-                } else if context.variables.get(lhs).is_some_and(plottable_value) {
+                } else if defined.insert(lhs) && context.variables.get(lhs).is_some_and(plottable_value) {
                     lhs.into()
                 } else {
                     continue;
@@ -1574,6 +1586,35 @@ mod tests {
             id: id.into(),
             source: source.into(),
             disabled: false,
+        }
+    }
+    #[test]
+    fn substitution_ignores_definitions_the_body_does_not_read() {
+        let value = |sources: &[&str]| {
+            let document = Document {
+                expressions: sources.iter().enumerate().map(|(i, s)| row(&format!("r{i}"), s)).collect(),
+                ..Default::default()
+            };
+            document.evaluate().unwrap().rows.pop().unwrap()
+        };
+        for broken in ["q=a+b", "q=(", "q=(a,b)"] {
+            assert_eq!(value(&[broken, "a+1 with a=1"]).value, Some(Value::Number(2.)), "{broken}");
+        }
+        // The definitions the body does read still follow the substitution.
+        let read = ["a=1", "b=2a", "f(t)=b+t", "q=c+a", "f(0)+b with a=5"];
+        assert_eq!(value(&read).value, Some(Value::Number(20.)));
+        assert!(value(&["q=a+b", "q with a=1"]).error.unwrap().contains("'b'"));
+    }
+    #[test]
+    fn rejected_duplicate_rows_draw_nothing() {
+        for sources in [["f(x)=1", "f(x)=2"], ["a=(1,2)", "a=3"]] {
+            let document = Document {
+                expressions: vec![row("first", sources[0]), row("second", sources[1])],
+                ..Default::default()
+            };
+            let result = document.evaluate().unwrap();
+            assert!(result.rows[1].error.is_some(), "{sources:?}");
+            assert_eq!(result.graphs.iter().map(|g| g.id.as_str()).collect::<Vec<_>>(), ["first"]);
         }
     }
     #[test]

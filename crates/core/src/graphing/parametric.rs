@@ -83,6 +83,7 @@ pub(super) fn sample_parameter_curve_bounded(
     end: f64,
     options: SamplingOptions,
     viewport: Viewport,
+    has_jumps: bool,
     evaluate: impl FnMut(f64) -> Option<Point>,
     may_enter_view: impl Fn(f64, f64) -> bool,
 ) -> (Vec<Vec<Point>>, bool) {
@@ -91,6 +92,7 @@ pub(super) fn sample_parameter_curve_bounded(
         end,
         options,
         viewport,
+        has_jumps,
         evaluate,
         |_| None,
         may_enter_view,
@@ -99,11 +101,13 @@ pub(super) fn sample_parameter_curve_bounded(
 
 /// [`sample_parameter_curve_bounded`] with an optional block evaluator for the
 /// uniform first pass; it must return exactly what `evaluate` would per sample.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn sample_parameter_curve_batched(
     start: f64,
     end: f64,
     options: SamplingOptions,
     viewport: Viewport,
+    has_jumps: bool,
     mut evaluate: impl FnMut(f64) -> Option<Point>,
     first_pass: impl FnOnce(&[f64]) -> Option<Vec<Option<Point>>>,
     may_enter_view: impl Fn(f64, f64) -> bool,
@@ -115,6 +119,8 @@ pub(super) fn sample_parameter_curve_batched(
     let width = viewport.x_max - viewport.x_min;
     let height = viewport.y_max - viewport.y_min;
     let screen_distance = |a: Point, b: Point| ((a.x - b.x) / width).hypot((a.y - b.y) / height);
+    // A step that stays this long over a parameter interval this narrow is a jump, not a steep stretch.
+    let narrow = ((end - start) / (options.samples - 1) as f64).abs() * 1e-6;
     let mut previous: Option<(f64, Option<Point>)> = None;
     let ts: Vec<f64> = (0..options.samples)
         .map(|i| start + (end - start) * i as f64 / (options.samples - 1) as f64)
@@ -136,13 +142,16 @@ pub(super) fn sample_parameter_curve_batched(
                     continue;
                 }
                 let middle = a + (b - a) * 0.5;
-                if middle == a || middle == b || depth == 0 || remaining == 0 {
+                let resolved =
+                    middle == a || middle == b || depth == 0 || (has_jumps && b - a <= narrow);
+                if resolved || remaining == 0 {
                     if remaining == 0 {
                         partial = true;
                     }
                     match (pa, pb) {
                         (Some(pa), Some(pb)) => {
-                            if screen_distance(pa, pb) > 1.0 {
+                            let distance = screen_distance(pa, pb);
+                            if distance > 1.0 || (has_jumps && remaining > 0 && distance > 0.0001) {
                                 flush_segment(&mut output, &mut segment);
                             }
                             push_curve_point(
@@ -190,9 +199,24 @@ pub(super) fn sample_parameter_curve_batched(
                     x: pa.x + (pb.x - pa.x) * 0.5,
                     y: pa.y + (pb.y - pa.y) * 0.5,
                 };
-                if (offscreen && !may_enter_view(a, b))
-                    || (!offscreen && screen_distance(pm, chord) <= 0.0001)
-                {
+                let mut settled = !offscreen && screen_distance(pm, chord) <= 0.0001;
+                // A jump can pass through the midpoint of its own chord (`sign(t)`): probe the quarters too.
+                if settled && has_jumps && screen_distance(pa, pb) > 0.0001 {
+                    settled = [0.25, 0.75].into_iter().all(|fraction| {
+                        if remaining == 0 {
+                            partial = true;
+                            return false;
+                        }
+                        remaining -= 1;
+                        let chord = Point {
+                            x: pa.x + (pb.x - pa.x) * fraction,
+                            y: pa.y + (pb.y - pa.y) * fraction,
+                        };
+                        evaluate(a + (b - a) * fraction)
+                            .is_some_and(|p| screen_distance(p, chord) <= 0.0001)
+                    });
+                }
+                if (offscreen && !may_enter_view(a, b)) || settled {
                     push_curve_point(
                         &mut output,
                         &mut segment,

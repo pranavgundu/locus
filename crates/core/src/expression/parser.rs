@@ -71,6 +71,13 @@ fn lex(source: &str) -> Result<Vec<Token>, String> {
             while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_') {
                 i += 1;
             }
+            // `50%of10` is "50% of 10": a number may follow `of` directly.
+            if matches!(out.last(), Some(Token { kind: TokenKind::Percent, .. }))
+                && b.get(start..start + 2).is_some_and(|w| w.eq_ignore_ascii_case(b"of"))
+                && b.get(start + 2).is_some_and(u8::is_ascii_digit)
+            {
+                i = start + 2;
+            }
             match &source[start..i] {
                 "and" => TokenKind::And,
                 "or" => TokenKind::Or,
@@ -148,9 +155,9 @@ fn lex(source: &str) -> Result<Vec<Token>, String> {
                         b';' => TokenKind::Semicolon,
                         b'.' => TokenKind::Dot,
                         _ => {
+                            let found = source[start..].chars().next().unwrap_or('?');
                             return Err(format!(
-                                "unexpected character '{}' at byte {start}",
-                                b[start] as char
+                                "unexpected character '{found}' at byte {start}"
                             ));
                         }
                     }
@@ -173,6 +180,10 @@ struct Parser {
     ts: Vec<Token>,
     i: usize,
     operators: usize,
+    /// The height of the tallest subtree `expr` has returned since its caller reset it.
+    height: usize,
+    /// How many `±` and `∓` have been expanded; each copies its operand.
+    signs: usize,
 }
 impl Parser {
     fn peek(&self) -> &TokenKind {
@@ -207,7 +218,10 @@ impl Parser {
         if depth > MAX_SYNTAX_DEPTH {
             return Err("expression nesting is too deep".into());
         }
+        let outer = std::mem::take(&mut self.height);
         let t = self.take();
+        // Parentheses around one expression add no node to the tree.
+        let mut grouped = false;
         let mut lhs = match t {
             TokenKind::Number(n) => Expr::Num(n),
             TokenKind::Ident(s) if s == "true" => Expr::Bool(true),
@@ -232,7 +246,9 @@ impl Parser {
             }
             // `±x` is the list [x, -x] and `∓x` is [-x, x].
             TokenKind::PlusMinus | TokenKind::MinusPlus => {
+                let before = self.signs;
                 let x = self.expr(6, depth + 1)?;
+                self.count_sign(before)?;
                 plus_minus(&t, None, x)
             }
             TokenKind::LParen => {
@@ -254,6 +270,7 @@ impl Parser {
                 } else if !self.eat(&TokenKind::RParen) {
                     return Err(self.expected("')'"));
                 } else {
+                    grouped = true;
                     x
                 }
             }
@@ -298,7 +315,17 @@ impl Parser {
         // A left-associative chain (`1+1+1+…`) nests one level per operator in the
         // tree, so it counts toward the depth limit like explicit nesting.
         let mut chain = 0usize;
+        // The limit above restarts inside parentheses, so the height of the tree itself is bounded too:
+        // everything that walks it recurses once per level.
+        let mut height = std::mem::take(&mut self.height) + usize::from(!grouped);
         loop {
+            // Every pass after the first put one node above what was on the left.
+            if chain > 0 {
+                height = height.max(std::mem::take(&mut self.height)) + 1;
+            }
+            if height > MAX_SYNTAX_DEPTH + 2 {
+                return Err("expression nesting is too deep".into());
+            }
             if depth + chain > MAX_SYNTAX_DEPTH {
                 return Err("expression nesting is too deep".into());
             }
@@ -440,7 +467,11 @@ impl Parser {
             } else if self.peek() == &op {
                 self.take();
             }
+            let before = self.signs;
             let rhs = self.expr(prec + if right { 0 } else { 1 }, depth + 1)?;
+            if matches!(op, TokenKind::PlusMinus | TokenKind::MinusPlus) {
+                self.count_sign(before)?;
+            }
             if prec == 3 {
                 // This loop consumes the entire chain. A chain already on the
                 // left came from a grouped expression and is a single operand.
@@ -470,7 +501,16 @@ impl Parser {
                 };
             }
         }
+        self.height = outer.max(height);
         Ok(lhs)
+    }
+    /// `before` is the count when the operand of a `±` began: nested ones double each other.
+    fn count_sign(&mut self, before: usize) -> Result<(), String> {
+        if self.signs - before >= 10 {
+            return Err("too many nested ± signs".into());
+        }
+        self.signs += 1;
+        Ok(())
     }
     fn args(&mut self, end: TokenKind, depth: usize) -> Result<Vec<Expr>, String> {
         let mut a = Vec::new();
@@ -718,6 +758,8 @@ pub(super) fn parse(source: &str) -> Result<CompiledExpression, String> {
         ts: lex(source)?,
         i: 0,
         operators: 0,
+        height: 0,
+        signs: 0,
     }
     .parse()?;
     Ok(CompiledExpression { ast })

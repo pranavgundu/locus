@@ -138,9 +138,17 @@ pub fn summarize(data: &[f64]) -> StatsResult<SummaryStats> {
     let normalized_ss = if scale == 0.0 {
         0.0
     } else {
-        data.iter()
+        let direct = data
+            .iter()
             .map(|x| (x / scale - normalized_mean).powi(2))
-            .sum::<f64>()
+            .sum::<f64>();
+        // A spread that is tiny next to the values themselves (timestamps) is
+        // mostly rounding error when each value is scaled first.
+        if direct < n as f64 * 1e-6 {
+            deviations(data, scale).iter().map(|d| d * d).sum::<f64>()
+        } else {
+            direct
+        }
     };
     let normalized_vp = normalized_ss / n as f64;
     let std_dev_population = normalized_vp.sqrt() * scale;
@@ -182,6 +190,29 @@ fn compensated_sum(values: impl Iterator<Item = f64>) -> f64 {
     sum
 }
 
+/// Deviations from the mean, divided by `scale` (the largest magnitude in `data`).
+fn deviations(data: &[f64], scale: f64) -> Vec<f64> {
+    // Subtract an observed anchor before scaling. Scaling raw values first
+    // compresses adjacent large floats into nearly identical normalized values.
+    let anchor = data[0];
+    let mut out: Vec<f64> = data
+        .iter()
+        .map(|&value| {
+            let delta = value - anchor;
+            if delta.is_finite() {
+                delta / scale
+            } else {
+                value / scale - anchor / scale
+            }
+        })
+        .collect();
+    let mean = compensated_sum(out.iter().copied()) / data.len() as f64;
+    for value in &mut out {
+        *value -= mean;
+    }
+    out
+}
+
 pub fn mean(data: &[f64]) -> StatsResult<f64> {
     validate(data)?;
     let scale = data.iter().map(|x| x.abs()).fold(0.0, f64::max);
@@ -205,10 +236,8 @@ pub fn mean_absolute_deviation(data: &[f64]) -> StatsResult<f64> {
     if scale == 0.0 {
         return Ok(0.0);
     }
-    let normalized_mean = compensated_sum(data.iter().map(|x| x / scale)) / data.len() as f64;
     let normalized_deviation =
-        compensated_sum(data.iter().map(|x| (x / scale - normalized_mean).abs()))
-            / data.len() as f64;
+        compensated_sum(deviations(data, scale).iter().map(|d| d.abs())) / data.len() as f64;
     let value = normalized_deviation * scale;
     if value.is_finite() {
         Ok(value)
@@ -271,14 +300,10 @@ pub fn covariance(x: &[f64], y: &[f64], sample: bool) -> StatsResult<f64> {
     if sx == 0.0 || sy == 0.0 {
         return Ok(0.0);
     }
-    let (mx, my) = (
-        compensated_sum(x.iter().map(|v| v / sx)) / x.len() as f64,
-        compensated_sum(y.iter().map(|v| v / sy)) / y.len() as f64,
-    );
-    let normalized = x
+    let normalized = deviations(x, sx)
         .iter()
-        .zip(y)
-        .map(|(a, b)| (a / sx - mx) * (b / sy - my))
+        .zip(deviations(y, sy))
+        .map(|(a, b)| a * b)
         .sum::<f64>()
         / (x.len() - usize::from(sample)) as f64;
     let value = (normalized * sx) * sy;
@@ -301,33 +326,8 @@ pub fn correlation(x: &[f64], y: &[f64]) -> StatsResult<f64> {
     if sx == 0.0 || sy == 0.0 {
         return Err(StatsError::ZeroVariance);
     }
-    // Subtract an observed anchor before scaling. Scaling raw values first
-    // compresses adjacent large floats into nearly identical normalized values.
-    let ax = x[0];
-    let ay = y[0];
-    let normalized_delta = |value: f64, anchor: f64, scale: f64| {
-        let delta = value - anchor;
-        if delta.is_finite() {
-            delta / scale
-        } else {
-            value / scale - anchor / scale
-        }
-    };
-    let (nx, ny) = (
-        x.iter()
-            .map(|&v| normalized_delta(v, ax, sx))
-            .collect::<Vec<_>>(),
-        y.iter()
-            .map(|&v| normalized_delta(v, ay, sy))
-            .collect::<Vec<_>>(),
-    );
-    let (mx, my) = (
-        compensated_sum(nx.iter().copied()) / x.len() as f64,
-        compensated_sum(ny.iter().copied()) / y.len() as f64,
-    );
     let (mut c, mut vx, mut vy) = (0.0, 0.0, 0.0);
-    for (a, b) in nx.iter().zip(&ny) {
-        let (dx, dy) = (a - mx, b - my);
+    for (dx, dy) in deviations(x, sx).into_iter().zip(deviations(y, sy)) {
         c += dx * dy;
         vx += dx * dx;
         vy += dy * dy;
@@ -578,7 +578,7 @@ impl DiscreteDistribution {
             }
             c += q;
             last = Some(v);
-            if c >= p {
+            if c >= quantile_target(p) {
                 return Ok(v);
             }
         }
@@ -1207,6 +1207,9 @@ fn cdf_unchecked(d: Distribution, x: f64) -> StatsResult<f64> {
             scale,
         } => {
             let t = (x - shift) / scale;
+            if v > NORMAL_T {
+                return Ok(normal_survival(-t_as_normal(t, v)));
+            }
             let ib = regularized_beta(v / (v + t * t), v / 2.0, 0.5);
             Ok(if t >= 0.0 { 1.0 - 0.5 * ib } else { 0.5 * ib })
         }
@@ -1365,8 +1368,12 @@ pub fn survival_function(d: Distribution, x: f64) -> StatsResult<f64> {
             scale,
         } => {
             let t = (x - shift) / scale;
-            let tail = 0.5 * regularized_beta(v / (v + t.abs() * t.abs()), v / 2.0, 0.5);
-            if t >= 0.0 { tail } else { 1.0 - tail }
+            if v > NORMAL_T {
+                normal_survival(t_as_normal(t, v))
+            } else {
+                let tail = 0.5 * regularized_beta(v / (v + t.abs() * t.abs()), v / 2.0, 0.5);
+                if t >= 0.0 { tail } else { 1.0 - tail }
+            }
         }
         Distribution::ChiSquare { degrees_freedom: v } => {
             if x <= 0.0 {
@@ -1504,6 +1511,13 @@ pub fn survival_function(d: Distribution, x: f64) -> StatsResult<f64> {
     }
 }
 
+/// Above these degrees of freedom `v / (v + t^2)` loses the digits of `t`.
+const NORMAL_T: f64 = 1e7;
+/// The standard normal deviate with the same tail as Student's `t`, to order `v^-2`.
+fn t_as_normal(t: f64, v: f64) -> f64 {
+    t * (1.0 - 0.25 / v) / (1.0 + t * t / (2.0 * v)).sqrt()
+}
+
 fn normal_survival(z: f64) -> f64 {
     let x = z.abs() / std::f64::consts::SQRT_2;
     let tail = 0.5 * erfc_positive(x);
@@ -1620,23 +1634,7 @@ fn inverse_cdf_unchecked(d: Distribution, p: f64) -> StatsResult<f64> {
             Ok(shift + scale * (lo / 2.0 + hi / 2.0))
         }
         Distribution::ChiSquare { degrees_freedom } => {
-            let mut lo = 0.0;
-            let mut hi = degrees_freedom.max(1.0);
-            while cdf(Distribution::ChiSquare { degrees_freedom }, hi)? < p {
-                hi *= 2.0;
-                if !hi.is_finite() {
-                    return Err(StatsError::NumericalFailure);
-                }
-            }
-            for _ in 0..100 {
-                let mid = lo / 2.0 + hi / 2.0;
-                if cdf(Distribution::ChiSquare { degrees_freedom }, mid)? < p {
-                    lo = mid
-                } else {
-                    hi = mid
-                }
-            }
-            Ok(lo / 2.0 + hi / 2.0)
+            inverse_positive(d, p, degrees_freedom.max(1.0))
         }
         Distribution::Uniform { min, max } => {
             if !min.is_finite() || !max.is_finite() || max <= min {
@@ -1662,7 +1660,7 @@ fn inverse_cdf_unchecked(d: Distribution, p: f64) -> StatsResult<f64> {
             let (mut lo, mut hi) = (0, trials);
             while lo < hi {
                 let mid = lo + (hi - lo) / 2;
-                if cdf(d, mid as f64)? >= p {
+                if cdf(d, mid as f64)? >= quantile_target(p) {
                     hi = mid
                 } else {
                     lo = mid + 1
@@ -1677,7 +1675,7 @@ fn inverse_cdf_unchecked(d: Distribution, p: f64) -> StatsResult<f64> {
                 ));
             }
             let mut hi = (lambda.ceil() as u64).max(1);
-            while cdf(d, hi as f64)? < p {
+            while cdf(d, hi as f64)? < quantile_target(p) {
                 hi = hi
                     .checked_mul(2)
                     .filter(|v| *v <= 1_000_000)
@@ -1686,7 +1684,7 @@ fn inverse_cdf_unchecked(d: Distribution, p: f64) -> StatsResult<f64> {
             let (mut lo, mut high) = (0_u64, hi);
             while lo < high {
                 let mid = lo + (high - lo) / 2;
-                if cdf(d, mid as f64)? >= p {
+                if cdf(d, mid as f64)? >= quantile_target(p) {
                     high = mid;
                 } else {
                     lo = mid + 1;
@@ -1701,13 +1699,17 @@ fn inverse_cdf_unchecked(d: Distribution, p: f64) -> StatsResult<f64> {
             if probability == 1.0 {
                 Ok(1.0)
             } else {
-                Ok((((-p).ln_1p()) / (-probability).ln_1p()).ceil().max(1.0))
+                let trials = (-p).ln_1p() / (-probability).ln_1p();
+                Ok((trials * (1.0 - 1e-12)).ceil().max(1.0))
             }
         }
         Distribution::Beta { .. } => {
             let (mut lo, mut hi) = (0.0, 1.0);
             for _ in 0..1100 {
                 let mid = lo / 2.0 + hi / 2.0;
+                if mid <= lo || mid >= hi {
+                    break;
+                }
                 if cdf(d, mid)? < p { lo = mid } else { hi = mid }
             }
             Ok(lo / 2.0 + hi / 2.0)
@@ -1725,16 +1727,16 @@ fn inverse_cdf_unchecked(d: Distribution, p: f64) -> StatsResult<f64> {
                 return Ok(0.0);
             }
             let mut hi = 1_u64;
-            while cdf(d, hi as f64)? < p && hi < 1_000_000 {
+            while cdf(d, hi as f64)? < quantile_target(p) && hi < 1_000_000 {
                 hi = hi.saturating_mul(2).min(1_000_000);
             }
-            if hi == 1_000_000 && cdf(d, hi as f64)? < p {
+            if hi == 1_000_000 && cdf(d, hi as f64)? < quantile_target(p) {
                 return Err(StatsError::NumericalFailure);
             }
             let (mut lo, mut high) = (0, hi);
             while lo < high {
                 let mid = lo + (high - lo) / 2;
-                if cdf(d, mid as f64)? >= p {
+                if cdf(d, mid as f64)? >= quantile_target(p) {
                     high = mid
                 } else {
                     lo = mid + 1
@@ -1754,6 +1756,9 @@ fn inverse_positive(d: Distribution, p: f64, initial_hi: f64) -> StatsResult<f64
     }
     for _ in 0..1100 {
         let mid = lo / 2.0 + hi / 2.0;
+        if mid <= lo || mid >= hi {
+            break;
+        }
         if cdf(d, mid)? < p { lo = mid } else { hi = mid }
     }
     let answer = lo / 2.0 + hi / 2.0;
@@ -1761,6 +1766,11 @@ fn inverse_positive(d: Distribution, p: f64, initial_hi: f64) -> StatsResult<f64
         return Err(StatsError::NumericalFailure);
     }
     Ok(answer)
+}
+/// The cumulative probability a discrete quantile has to reach: `p` less the rounding error of a
+/// computed CDF, so that an exact value such as P(X <= 2) = 1/2 counts.
+fn quantile_target(p: f64) -> f64 {
+    p - 1e-12 * p.min(1.0 - p)
 }
 fn check_prob(p: f64) -> StatsResult<()> {
     if p.is_finite() && (0.0..=1.0).contains(&p) {
@@ -1818,9 +1828,33 @@ pub(crate) fn ln_gamma(z: f64) -> f64 {
     let t = z + 7.5;
     0.5 * (2.0 * std::f64::consts::PI).ln() + (z + 0.5) * t.ln() - t + x.ln()
 }
+/// Above this shape the series and continued fraction need more terms than their limits.
+const ASYMPTOTIC_SHAPE: f64 = 1e5;
+/// `P(a, x)`, or `Q(a, x)` when `upper`, by the leading term of Temme's uniform expansion; the
+/// neglected terms are of order `a^-1.5`.
+fn gamma_asymptotic(a: f64, x: f64, upper: bool) -> f64 {
+    let mu = (x - a) / a;
+    let phi = if mu.abs() < 0.01 {
+        mu * mu * (0.5 - mu * (1.0 / 3.0 - mu * (0.25 - mu * (0.2 - mu / 6.0))))
+    } else {
+        mu - mu.ln_1p()
+    };
+    let eta = (2.0 * phi).sqrt().copysign(mu);
+    let c0 = if mu.abs() < 1e-3 {
+        -1.0 / 3.0 + eta / 12.0
+    } else {
+        1.0 / mu - 1.0 / eta
+    };
+    let sign = if upper { 1.0 } else { -1.0 };
+    let correction = (-a * phi).exp() / (2.0 * std::f64::consts::PI * a).sqrt() * c0;
+    (0.5 * crate::special::erfc(sign * eta * (a / 2.0).sqrt()) + sign * correction).clamp(0.0, 1.0)
+}
 fn regularized_gamma_p(a: f64, x: f64) -> f64 {
     if x <= 0.0 {
         return 0.0;
+    }
+    if a > ASYMPTOTIC_SHAPE {
+        return gamma_asymptotic(a, x, false);
     }
     if x < a + 1.0 {
         let mut ap = a;
@@ -1866,6 +1900,9 @@ fn regularized_gamma_p(a: f64, x: f64) -> f64 {
 fn regularized_gamma_q(a: f64, x: f64) -> f64 {
     if x <= 0.0 {
         return 1.0;
+    }
+    if a > ASYMPTOTIC_SHAPE {
+        return gamma_asymptotic(a, x, true);
     }
     if x < a + 1.0 {
         return (1.0 - regularized_gamma_p(a, x)).clamp(0.0, 1.0);
@@ -2430,6 +2467,55 @@ mod tests {
             (poisson_right - 1.701_191_763_026_484e-15).abs() < 2e-26,
             "large Poisson right tail: {poisson_right}"
         );
+    }
+    #[test]
+    fn spread_survives_large_offsets() {
+        let x = [1700000000001.0, 1700000000002.0, 1700000000003.0];
+        assert_eq!(covariance(&x, &[1.0, 2.0, 3.0], true).unwrap(), 1.0);
+        assert!((mean_absolute_deviation(&x).unwrap() - 2.0 / 3.0).abs() < 1e-12);
+        assert!((summarize(&x).unwrap().std_dev_sample.unwrap() - 1.0).abs() < 1e-12);
+    }
+    #[test]
+    fn chi_square_and_t_stay_accurate_at_extremes() {
+        let chi = |degrees_freedom| Distribution::ChiSquare { degrees_freedom };
+        let tail = inverse_cdf(chi(1.0), 1e-21).unwrap();
+        let exact = 1e-42 * std::f64::consts::FRAC_PI_2;
+        assert!((tail / exact - 1.0).abs() < 1e-9, "{tail}");
+        let median = inverse_cdf(chi(0.005), 0.5).unwrap();
+        assert!((cdf(chi(0.005), median).unwrap() - 0.5).abs() < 1e-9);
+        for df in [2.1e5_f64, 1e8, 1e9] {
+            // Wilson-Hilferty's mean-point value, with error O(1/df).
+            let want = 0.5 + (2.0 / df).sqrt() / (3.0 * std::f64::consts::TAU.sqrt());
+            let got = cdf(chi(df), df).unwrap();
+            assert!((got - want).abs() < 1e-7, "{df}: {got}");
+            assert!((survival_function(chi(df), df).unwrap() + got - 1.0).abs() < 1e-12);
+        }
+        // Both sides of the switch to the asymptotic form agree.
+        let below = cdf(chi(2e5), 2.01e5).unwrap();
+        let above = cdf(chi(2e5 + 1e-6), 2.01e5).unwrap();
+        assert!((below - above).abs() < 1e-8, "{below} {above}");
+        let t = Distribution::StudentT {
+            degrees_freedom: 1e15,
+            shift: 0.0,
+            scale: 1.0,
+        };
+        assert!((cdf(t, 1.96).unwrap() - 0.975_002_104_851_779_5).abs() < 1e-12);
+    }
+    #[test]
+    fn discrete_quantiles_reach_exact_cumulative_values() {
+        let binomial = |trials| Distribution::Binomial {
+            trials,
+            probability: 0.5,
+        };
+        for (trials, median) in [(1, 0.0), (5, 2.0), (9, 4.0)] {
+            assert_eq!(inverse_cdf(binomial(trials), 0.5).unwrap(), median);
+        }
+        let die = DiscreteDistribution {
+            values: (1..=10).map(f64::from).collect(),
+            weights: None,
+        };
+        assert_eq!(die.inverse_cdf(0.8).unwrap(), 8.0);
+        assert_eq!(die.inverse_cdf(0.81).unwrap(), 9.0);
     }
     #[test]
     fn rng_repeats() {

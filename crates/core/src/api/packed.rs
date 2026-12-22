@@ -220,19 +220,48 @@ fn take_graph(graph: &mut GraphOutput, out: &mut Writer) -> Result<RowLayout, St
     Ok(row)
 }
 
-pub fn pack(mut scene: Scene) -> Result<Packed, String> {
+pub fn pack(scene: Scene) -> Result<Packed, String> {
+    pack_rows(scene, false)
+}
+
+/// [`pack`] for hosts: a row holding a non-finite number gets the error itself, and the others are sent.
+pub fn pack_contained(scene: Scene) -> Result<Packed, String> {
+    pack_rows(scene, true)
+}
+
+fn pack_rows(mut scene: Scene, contain: bool) -> Result<Packed, String> {
     let mut out = Writer {
         f64s: Vec::new(),
         f32s: Vec::new(),
     };
     let mut rows = Vec::with_capacity(scene.rows.len());
     for row in &mut scene.rows {
-        rows.push(match row.graph.as_mut() {
-            Some(graph) => Some(take_graph(graph, &mut out)?),
+        let (f64s, f32s) = (out.f64s.len(), out.f32s.len());
+        rows.push(match row.graph.as_mut().map(|graph| take_graph(graph, &mut out)) {
+            Some(Ok(layout)) => Some(layout),
+            Some(Err(error)) if contain => {
+                out.f64s.truncate(f64s);
+                out.f32s.truncate(f32s);
+                row.graph = None;
+                row.result.error = Some(error);
+                None
+            }
+            Some(Err(error)) => return Err(error),
             None => None,
         });
     }
-    let json = super::response_json(&scene)?;
+    // What stayed out of the buffers is checked here, at no cost unless something is wrong.
+    let json = super::response_json(&scene).or_else(|error| {
+        if !contain {
+            return Err(error);
+        }
+        for (row, layout) in scene.rows.iter_mut().zip(&mut rows) {
+            if row.contain_non_finite() {
+                *layout = None;
+            }
+        }
+        super::response_json(&scene)
+    })?;
     let layout = serde_json::to_string(&rows).map_err(|e| e.to_string())?;
     Ok(Packed {
         json,

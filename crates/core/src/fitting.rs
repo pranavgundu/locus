@@ -763,6 +763,10 @@ fn vector_length(
     list_literal_len(model)
 }
 
+fn magnitude(values: &[f64]) -> f64 {
+    values.iter().fold(0.0, |m, v| m.max(v.abs()))
+}
+
 fn span(values: &[f64]) -> f64 {
     let (lo, hi) = values
         .iter()
@@ -800,7 +804,7 @@ fn parameter_list(names: &[String], values: &[f64]) -> Vec<NonlinearParameter> {
 
 /// Least squares by Gram-Schmidt with one reorthogonalization pass. `None` when
 /// the columns are (numerically) dependent, so the caller can fall back.
-fn least_squares(columns: &[Vec<f64>], target: &[f64]) -> Option<Vec<f64>> {
+fn least_squares(columns: &[Vec<f64>], target: &[f64], dependent: f64) -> Option<Vec<f64>> {
     let m = columns.len();
     let mut q: Vec<Vec<f64>> = columns.to_vec();
     let mut r = vec![vec![0.0; m]; m];
@@ -820,7 +824,7 @@ fn least_squares(columns: &[Vec<f64>], target: &[f64]) -> Option<Vec<f64>> {
             }
         }
         let remaining = norm(&q[j]);
-        if remaining.is_nan() || remaining <= 1e-10 * original {
+        if remaining.is_nan() || remaining <= dependent * original {
             return None;
         }
         r[j][j] = remaining;
@@ -879,6 +883,7 @@ fn linear_fit(
     let eval =
         |values: &[f64]| nonlinear::predict_expression(expression, x, names, values, context).ok();
     let offset = eval(&vec![0.; p])?;
+    let slack = 1e-14 * magnitude(y);
     let mut design = Vec::with_capacity(p);
     for i in 0..p {
         let mut at = vec![0.; p];
@@ -887,8 +892,8 @@ fn linear_fit(
         at[i] = 2.;
         let two = eval(&at)?;
         for r in 0..x.len() {
-            let scale = 1. + offset[r].abs().max(one[r].abs()).max(two[r].abs());
-            if (two[r] - (2. * one[r] - offset[r])).abs() > 1e-9 * scale {
+            let scale = offset[r].abs().max(one[r].abs()).max(two[r].abs());
+            if (two[r] - (2. * one[r] - offset[r])).abs() > 1e-9 * scale + slack {
                 return None;
             }
         }
@@ -911,14 +916,18 @@ fn linear_fit(
                     .zip(&design)
                     .map(|(c, col)| c * col[r])
                     .sum::<f64>();
-            let scale = 1. + actual[r].abs().max(expected.abs());
-            if (actual[r] - expected).abs() > 1e-9 * scale {
+            // The terms can cancel, so they set the size of the rounding error.
+            let terms: f64 = at.iter().zip(&design).map(|(c, col)| (c * col[r]).abs()).sum();
+            let scale = actual[r].abs().max(offset[r].abs() + terms);
+            if (actual[r] - expected).abs() > 1e-9 * scale + slack {
                 return None;
             }
         }
     }
     let target: Vec<f64> = y.iter().zip(&offset).map(|(a, b)| a - b).collect();
-    let values = least_squares(&design, &target)?;
+    // Powers of an uncentred input (years, timestamps) are nearly dependent but
+    // still determine the fit; only rounding-level remainders are rejected.
+    let values = least_squares(&design, &target, 1e-14)?;
     let predictions = eval(&values)?;
     Some((
         finish(expression, names, values, predictions, y, 0, true),
@@ -933,7 +942,7 @@ fn correlation(design: &[Vec<f64>], inputs: &[(&String, Vec<f64>)], y: &[f64]) -
     let [first, second] = design else { return None };
     let constant = |c: &[f64]| {
         c.iter()
-            .all(|v| (v - c[0]).abs() <= 1e-12 * (1. + c[0].abs()))
+            .all(|v| (v - c[0]).abs() <= 1e-12 * c[0].abs())
     };
     let varying = match (constant(first), constant(second)) {
         (true, false) => second,
@@ -1052,6 +1061,11 @@ impl Search<'_> {
         .map_err(|e| e.to_string())
     }
 
+    /// A sum of squared residuals this small, for data of this size, is an exact fit.
+    fn exact_sse(&self) -> f64 {
+        1e-24 * self.y.iter().map(|v| v * v).sum::<f64>()
+    }
+
     fn bound(&self, index: usize) -> (Option<f64>, Option<f64>) {
         self.options
             .bounds
@@ -1141,7 +1155,8 @@ impl Search<'_> {
         if eval(start).is_none() {
             return start.to_vec();
         }
-        let close = |a: f64, b: f64| (a - b).abs() <= 1e-9 * (1. + a.abs().max(b.abs()));
+        let slack = magnitude(self.y);
+        let close = |a: f64, b: f64| (a - b).abs() <= 1e-9 * (slack + a.abs().max(b.abs()));
         let mut affine = Vec::new();
         for j in 0..p {
             let at = |v: f64| {
@@ -1184,7 +1199,7 @@ impl Search<'_> {
             return start.to_vec();
         };
         let target: Vec<f64> = self.y.iter().zip(&zero).map(|(a, b)| a - b).collect();
-        let Some(values) = least_squares(&columns, &target) else {
+        let Some(values) = least_squares(&columns, &target, 1e-10) else {
             return start.to_vec();
         };
         // The affine parameters must also be jointly affine (`a*b` is not).
@@ -1231,7 +1246,7 @@ impl Search<'_> {
         b: &nonlinear::NonlinearRegressionResult,
     ) -> bool {
         let (sa, sb) = (a.sum_squared_residuals, b.sum_squared_residuals);
-        if (sa - sb).abs() <= 1e-7 * sa.max(sb) + 1e-18 {
+        if (sa - sb).abs() <= 1e-7 * sa.max(sb) + self.exact_sse() {
             // Same error: a converged answer, then small parameters, win.
             if a.converged != b.converged {
                 return a.converged;
@@ -1319,7 +1334,7 @@ impl Search<'_> {
             match self.single(&start, 20) {
                 // An exact fit is final; ties between equivalent exact fits are
                 // broken by `better` (smallest parameters), not by start order.
-                Ok(result) if result.sum_squared_residuals <= 1e-24 => {
+                Ok(result) if result.sum_squared_residuals <= self.exact_sse() => {
                     self.consider(Ok(result), &mut best, &mut error)
                 }
                 Ok(result) => trials.push(result),
@@ -1796,6 +1811,46 @@ mod tests {
             assert!(
                 !super::fit(&request(source, data(&x, &y))).is_ok_and(|f| f.is_linear),
                 "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn uncentred_polynomials_are_solved_accurately() {
+        let steps: Vec<f64> = (0..12).map(f64::from).collect();
+        let months: Vec<f64> = steps.iter().map(|i| 2020.0 + i / 12.0).collect();
+        let cubic: Vec<f64> = months.iter().map(|x| (x - 2020.0).powi(3) + 1.0).collect();
+        let fitted = fit(&request(
+            "y_1 ~ a x_1^3 + b x_1^2 + c x_1 + d",
+            data(&months, &cubic),
+        ))
+        .unwrap();
+        assert!(fitted.is_linear && fitted.r_squared > 0.999, "{}", fitted.r_squared);
+        let stamps: Vec<f64> = steps.iter().map(|i| 1.7e12 + i).collect();
+        let fitted = fit(&request("y_1 ~ m x_1 + b", data(&stamps, &steps))).unwrap();
+        assert!((value(&fitted, "m") - 1.0).abs() < 1e-6, "{}", value(&fitted, "m"));
+        let offset: Vec<f64> = steps.iter().map(|i| 200000.0 + i).collect();
+        let square: Vec<f64> = steps.iter().map(|i| i * i).collect();
+        let fitted = fit(&request("y_1 ~ a x_1^2 + b x_1 + c", data(&offset, &square))).unwrap();
+        assert!((value(&fitted, "a") - 1.0).abs() < 1e-3, "{}", value(&fitted, "a"));
+    }
+
+    #[test]
+    fn small_magnitude_data_is_fitted_like_any_other() {
+        let x = [1.0, 2.0, 3.0, 4.0, 5.0];
+        let tiny: Vec<f64> = x.iter().map(|x: &f64| 3e-12 * (0.5 * x).exp()).collect();
+        let fitted = fit(&request("y_1 ~ a e^(b x_1)", data(&x, &tiny))).unwrap();
+        assert!((value(&fitted, "a") / 3e-12 - 1.0).abs() < 1e-5, "{}", value(&fitted, "a"));
+        assert!((value(&fitted, "b") - 0.5).abs() < 1e-5, "{}", value(&fitted, "b"));
+        for scale in [1e-6, 1e-8, 1e-10] {
+            let input = x.map(|x| x * scale);
+            let output = input.map(|x| 9.0 * x);
+            let fitted = fit(&request("y_1 ~ a^2 x_1", data(&input, &output))).unwrap();
+            assert!(!fitted.is_linear);
+            assert!(
+                (value(&fitted, "a").abs() - 3.0).abs() < 1e-5,
+                "{scale}: {}",
+                value(&fitted, "a")
             );
         }
     }

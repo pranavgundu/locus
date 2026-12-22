@@ -254,18 +254,20 @@ impl Polygon {
         if area6.abs() < f64::EPSILON {
             return None;
         }
+        // Relative to a vertex, as in `signed_area`.
+        let origin = self.vertices[0];
         let mut x = 0.0;
         let mut y = 0.0;
         for i in 0..self.vertices.len() {
-            let a = self.vertices[i];
-            let b = self.vertices[(i + 1) % self.vertices.len()];
+            let a = self.vertices[i] - origin;
+            let b = self.vertices[(i + 1) % self.vertices.len()] - origin;
             let cross = a.cross(b);
             x += (a.x + b.x) * cross;
             y += (a.y + b.y) * cross;
         }
         Some(Vec2 {
-            x: x / area6,
-            y: y / area6,
+            x: origin.x + x / area6,
+            y: origin.y + y / area6,
         })
     }
     pub fn translate(&self, offset: Vec2) -> Result<Self, String> {
@@ -535,9 +537,12 @@ impl Polygon {
         if self.vertices.len() < 3 {
             return 0.0;
         }
+        // Measured from a vertex: far from the origin, products of absolute coordinates cancel to noise.
+        let origin = self.vertices[0];
         let mut sum = 0.0;
         for i in 0..self.vertices.len() {
-            sum += self.vertices[i].cross(self.vertices[(i + 1) % self.vertices.len()]);
+            let a = self.vertices[i] - origin;
+            sum += a.cross(self.vertices[(i + 1) % self.vertices.len()] - origin);
         }
         sum * 0.5
     }
@@ -619,6 +624,18 @@ fn point_in_triangle(p: Vec2, a: Vec2, b: Vec2, c: Vec2) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn area_and_centroid_survive_a_distant_origin() {
+        let p = Polygon {
+            vertices: vec![
+                Vec2 { x: 1e8, y: 1e8 },
+                Vec2 { x: 1e8 + 3., y: 1e8 },
+                Vec2 { x: 1e8, y: 1e8 + 3. },
+            ],
+        };
+        assert_eq!(p.area(), 4.5);
+        assert_eq!(p.centroid(), Some(Vec2 { x: 1e8 + 1., y: 1e8 + 1. }));
+    }
     #[test]
     fn polygon_area_and_contains() {
         let p = Polygon {

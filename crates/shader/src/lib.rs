@@ -784,9 +784,10 @@ LsSample ls_pow(LsSample a,LsSample b) {
             2,
             "return ls_make(a.v!=0.0&&b.v!=0.0?1.0:0.0,vec3(0.0),a.ok&&(a.v==0.0||b.ok));",
         ),
+        // As on the CPU, a true side decides even when the other is undefined (and so zero).
         "ls_or" => (
             2,
-            "return ls_make(a.v!=0.0||b.v!=0.0?1.0:0.0,vec3(0.0),a.ok&&(a.v!=0.0||b.ok));",
+            "bool t=(a.ok&&a.v!=0.0)||(b.ok&&b.v!=0.0); return ls_make(t?1.0:0.0,vec3(0.0),t||(a.ok&&b.ok));",
         ),
         "ls_nz" => (1, "if(a.v==0.0) a.v=0.0; return a;"),
         "ls_require" => (2, "return ls_make(a.v,a.d,a.ok&&b.ok);"),
@@ -971,6 +972,13 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn or_is_decided_by_either_true_side() {
+        let or = helper("ls_or");
+        assert!(or.contains("bool t=(a.ok&&a.v!=0.0)||(b.ok&&b.v!=0.0);"), "{or}");
+        assert!(or.contains("t||(a.ok&&b.ok)"), "{or}");
     }
 
     #[test]

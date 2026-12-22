@@ -502,6 +502,10 @@ fn bound_node(node: &Node, slots: &mut [Bound], phase: &mut Track) -> Option<Bou
         Node::Slot(s) => slots[*s],
         Node::Lookup(values, all, index) => {
             let range = bound(index, slots, phase)?;
+            // An index with no value (`sqrt` of a negative box) reaches no entry.
+            if range.is_empty() {
+                return Some(EMPTY);
+            }
             {
                 // Defined only if every reachable entry exists and is a number.
                 let first = range.lo.floor();
@@ -1546,6 +1550,36 @@ mod tests {
         "erf(3x)-y",
         "erfc(x y)",
     ];
+
+    #[test]
+    fn a_child_without_a_value_never_panics_an_enclosure() {
+        let mut context = Context::default();
+        let values = [1.0, 2.0, 3.0].map(crate::expression::Value::Number).to_vec();
+        context.variables.insert("L".into(), crate::expression::Value::List(values));
+        for source in [
+            "L[sqrt(x)]",
+            "-L[sqrt(x)]+1",
+            "sin(L[ln(x)])",
+            "L[sqrt(x)]^L[sqrt(x)]",
+            "mod(L[sqrt(x)],2)",
+            "max(L[sqrt(x)],1)",
+            "L[sqrt(x)]<1",
+            "0<L[sqrt(x)]<1",
+            "L[sqrt(x)]>0 and x<0",
+            "{L[sqrt(x)]>0:1,L[sqrt(x)]}",
+            "sum(L[sqrt(x)]*n,n,1,3)",
+            "sum(n,n,1,L[sqrt(x)])",
+            "L[L[sqrt(x)]]",
+        ] {
+            let program = FastProgram::compile(&compile(source).unwrap(), &["x"], &[], &context)
+                .unwrap_or_else(|| panic!("{source} should lower"));
+            for boxed in [[(-4.0, -1.0)], [(-1.0, 4.0)]] {
+                program.contour_bound_tight(&boxed);
+                program.simplify_over(&boxed);
+                program.shader_safe(&boxed);
+            }
+        }
+    }
 
     #[test]
     fn bounds_keep_the_heap_fallback_for_large_slot_counts() {

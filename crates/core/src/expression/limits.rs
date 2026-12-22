@@ -4,7 +4,7 @@ pub(super) const MAX_TOKENS: usize = 4 * MAX_LIST_ITEMS;
 pub(super) const MAX_SOURCE_BYTES: usize = 32 * MAX_LIST_ITEMS;
 
 // Nesting limits keep recursion inside the stack the engine runs on (`api::STACK_BYTES`).
-pub(super) const MAX_SYNTAX_DEPTH: usize = 640;
+pub(crate) const MAX_SYNTAX_DEPTH: usize = 640;
 pub(super) const MAX_DEPTH: usize = 320;
 pub(super) const MAX_FUNCTION_CALL_DEPTH: usize = 128;
 // Keep per-collection limits aligned with the bounded total value budget.

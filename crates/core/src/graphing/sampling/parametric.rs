@@ -32,6 +32,7 @@ pub(super) fn sample(
                 b,
                 o,
                 viewport,
+                [x_fast, y_fast].iter().flatten().any(|fast| fast.has_jumps),
                 |t| {
                     let x = restricted_value_with(
                         &x_compiled,
@@ -80,6 +81,7 @@ pub(super) fn sample(
                 b,
                 o,
                 viewport,
+                [x_fast, y_fast].iter().flatten().any(|fast| fast.has_jumps),
                 |t| {
                     let x = restricted_value_with(
                         &x_compiled,
@@ -120,6 +122,7 @@ pub(super) fn sample(
                 b,
                 o,
                 viewport,
+                r_fast.is_some_and(|fast| fast.has_jumps),
                 |t| {
                     let r = restricted_value_with(
                         &compiled,
@@ -158,6 +161,7 @@ pub(super) fn sample(
                 b,
                 o,
                 viewport,
+                r_fast.is_some_and(|fast| fast.has_jumps),
                 |t| {
                     let r = restricted_value_with(
                         &compiled,

@@ -539,6 +539,10 @@ fn graph_output(
     if intervals.len() > 2 {
         return Err("continuous generalization supports at most two intervals".into());
     }
+    let is_sphere = |b: &&Binding| matches!(b.source, BindingSource::Sphere(_));
+    if intervals.len() > 1 && intervals.iter().any(is_sphere) {
+        return Err("a sphere binding cannot be combined with another continuous binding".into());
+    }
     let polar_body;
     let body = if let Some((lhs, rhs)) = crate::document::assignment(body)
         && lhs == "r"
@@ -1048,6 +1052,18 @@ mod tests {
         assert_eq!(matrix.rows(), 3);
         assert_eq!(matrix.cols(), 5);
         assert_eq!(matrix.data()[2][4], 8.0);
+    }
+
+    #[test]
+    fn a_sphere_with_another_continuous_binding_is_an_error() {
+        for source in [
+            "(p.x,p.y,t) for p=sphere((0,0,0),1), 0<=t<=1",
+            "(p.x,p.y,p.z) for p=sphere((0,0,0),1), q=circle((0,0),1)",
+            "(p.x,p.y,q.z) for p=sphere((0,0,0),1), q=sphere((0,0,0),2)",
+        ] {
+            let error = evaluate(source, &Context::default(), viewport()).unwrap_err();
+            assert!(error.contains("sphere"), "{source}: {error}");
+        }
     }
 
     #[test]

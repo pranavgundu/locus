@@ -134,6 +134,7 @@ pub(super) fn sample(
                         viewport.x_max,
                         o,
                         viewport,
+                        solved.has_jumps(),
                         |x| {
                             let y = solved.eval(&[x, 0.0])?;
                             restricted_value(
@@ -281,7 +282,7 @@ pub(super) fn sample(
                 },
                 |x, y| polar_cell_bound(program.as_ref()?, x, y, context),
             );
-            out.contours = polar_contour(
+            let lines = polar_contour(
                 &compiled,
                 parameter,
                 viewport,
@@ -289,6 +290,18 @@ pub(super) fn sample(
                 context,
                 &mut graph_context,
             )?;
+            // A dashed boundary restarts its pattern on every path, so its cell segments are joined.
+            out.contours = if out.boundary_style == Some(BoundaryStyle::Dashed) {
+                stitch(
+                    lines
+                        .into_iter()
+                        .filter_map(|line| <[Point; 2]>::try_from(line).ok())
+                        .collect(),
+                    (viewport.x_max - viewport.x_min) / n as f64 * 1e-6,
+                )
+            } else {
+                lines
+            };
         }
         GraphKind::Region {
             predicate,

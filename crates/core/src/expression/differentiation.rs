@@ -317,6 +317,20 @@ fn differentiate_once(
                         let partial = substitute(&partial, &replacements, &HashSet::new())?;
                         total = add(total, mul(partial, d_argument));
                     }
+                    // A body may also read the variable itself (`f(t)=t*x`).
+                    if !function.parameters.iter().any(|p| p == variable)
+                        && crate::document::transitive_dependencies(&body, context)
+                            .contains(variable)
+                    {
+                        let partial = differentiate_once(
+                            &body.ast,
+                            variable,
+                            context,
+                            function_stack,
+                            depth + 1,
+                        )?;
+                        total = add(total, substitute(&partial, &replacements, &HashSet::new())?);
+                    }
                     Ok::<Expr, String>(simplify(total))
                 })();
                 function_stack.remove(name);
@@ -684,7 +698,7 @@ fn builtin_derivative(
             call(
                 "restrict",
                 vec![
-                    mul(call("sign", vec![u]), du.clone()),
+                    call("sign", vec![u]),
                     bin(
                         TokenKind::Or,
                         bin(TokenKind::Gt, magnitude, n(0.0)),

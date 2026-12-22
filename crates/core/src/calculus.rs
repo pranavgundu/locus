@@ -191,6 +191,13 @@ pub fn roots(
     interval: Interval,
     options: RootOptions,
 ) -> Result<Vec<f64>, String> {
+    scan_roots(|x| f(expression, x), interval, options)
+}
+fn scan_roots(
+    f: impl Fn(f64) -> Result<f64, String>,
+    interval: Interval,
+    options: RootOptions,
+) -> Result<Vec<f64>, String> {
     let i = interval.validate()?;
     validate(options)?;
     let dx = (i.end - i.start) / (options.samples - 1) as f64;
@@ -200,7 +207,7 @@ pub fn roots(
         std::collections::VecDeque::with_capacity(3);
     for k in 0..options.samples {
         let x = i.start + k as f64 * dx;
-        let y = match f(expression, x) {
+        let y = match f(x) {
             Ok(y) => y,
             Err(_) => {
                 prev = None;
@@ -225,7 +232,7 @@ pub fn roots(
                 // whose values touch zero without changing sign.
                 let ratio = 0.6180339887498949;
                 let (mut a, mut b) = (hi - ratio * (hi - lo), lo + ratio * (hi - lo));
-                let (Ok(fa0), Ok(fb0)) = (f(expression, a), f(expression, b)) else {
+                let (Ok(fa0), Ok(fb0)) = (f(a), f(b)) else {
                     break 'golden;
                 };
                 let (mut fa, mut fb) = (fa0.abs(), fb0.abs());
@@ -235,20 +242,20 @@ pub fn roots(
                         b = a;
                         fb = fa;
                         a = hi - ratio * (hi - lo);
-                        let Ok(v) = f(expression, a) else { break 'golden };
+                        let Ok(v) = f(a) else { break 'golden };
                         fa = v.abs();
                     } else {
                         lo = a;
                         a = b;
                         fa = fb;
                         b = lo + ratio * (hi - lo);
-                        let Ok(v) = f(expression, b) else { break 'golden };
+                        let Ok(v) = f(b) else { break 'golden };
                         fb = v.abs();
                     }
                 }
                 let candidate = (lo + hi) * 0.5;
                 let scale = left.1.abs().max(right.1.abs());
-                if f(expression, candidate).is_ok_and(|v| v.abs() <= scale * 1e-10) {
+                if f(candidate).is_ok_and(|v| v.abs() <= scale * 1e-10) {
                     push_unique(&mut found, candidate, options.tolerance * 8.0);
                 }
                 }
@@ -262,7 +269,7 @@ pub fn roots(
                 let mut undefined = false;
                 for _ in 0..MAX_ITER {
                     let mid = (lo + hi) / 2.0;
-                    let Ok(fm) = f(expression, mid) else {
+                    let Ok(fm) = f(mid) else {
                         undefined = true;
                         break;
                     };
@@ -280,7 +287,7 @@ pub fn roots(
                 }
                 let candidate = (lo + hi) / 2.0;
                 if !undefined
-                    && f(expression, candidate).is_ok_and(|v| {
+                    && f(candidate).is_ok_and(|v| {
                         v.abs()
                             <= (options.tolerance * 32.0 * bracket_scale).max(1e-7 * bracket_scale)
                     })
@@ -307,66 +314,8 @@ pub fn intersections(
     interval: Interval,
     options: RootOptions,
 ) -> Result<Vec<f64>, String> {
-    let i = interval.validate()?;
-    validate(options)?;
-    let dx = (i.end - i.start) / (options.samples - 1) as f64;
-    let mut found = vec![];
-    let diff = |x: f64| -> Result<f64, String> { Ok(f(left, x)? - f(right, x)?) };
-    let mut prev: Option<(f64, f64)> = None;
-    for k in 0..options.samples {
-        let x = i.start + k as f64 * dx;
-        let y = match diff(x) {
-            Ok(y) => y,
-            Err(_) => {
-                prev = None;
-                continue;
-            }
-        };
-        if y == 0.0 {
-            push_unique(&mut found, x, options.tolerance * 8.0)
-        }
-        match prev {
-            Some((px, py)) if py.signum() != y.signum() => {
-                let bracket_scale = py.abs().max(y.abs());
-                let function_scale = bracket_scale;
-                let (mut lo, mut hi, mut fl) = (px, x, py);
-                let mut undefined = false;
-                for _ in 0..MAX_ITER {
-                    let mid = (lo + hi) / 2.0;
-                    let Ok(fm) = diff(mid) else {
-                        undefined = true;
-                        break;
-                    };
-                    if fm.abs() <= options.tolerance * function_scale
-                        || (hi - lo).abs() <= options.tolerance * 1e-3
-                    {
-                        lo = mid;
-                        hi = mid;
-                        break;
-                    }
-                    if fm.signum() == fl.signum() {
-                        lo = mid;
-                        fl = fm
-                    } else {
-                        hi = mid
-                    }
-                }
-                let candidate = (lo + hi) / 2.0;
-                if !undefined
-                    && diff(candidate).is_ok_and(|v| {
-                        v.abs()
-                            <= (options.tolerance * 32.0 * bracket_scale).max(1e-7 * bracket_scale)
-                    })
-                {
-                    push_unique(&mut found, candidate, options.tolerance * 8.0)
-                }
-            }
-            _ => {}
-        }
-        prev = Some((x, y));
-    }
-    found.sort_by(f64::total_cmp);
-    Ok(found)
+    let difference = |x: f64| -> Result<f64, String> { Ok(f(left, x)? - f(right, x)?) };
+    scan_roots(difference, interval, options)
 }
 
 pub fn extrema(
@@ -515,6 +464,17 @@ mod tests {
             2
         )
     }
+    #[test]
+    fn intersections_include_tangent_contacts() {
+        let interval = Interval {
+            start: -2.1,
+            end: 3.0,
+        };
+        let touching = intersections("x^2", "2x-1", interval, RootOptions::default()).unwrap();
+        assert_eq!(touching.len(), 1, "{touching:?}");
+        assert!((touching[0] - 1.0).abs() < 1e-5);
+    }
+
     #[test]
     fn finds_extremum() {
         let xs = extrema(

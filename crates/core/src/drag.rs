@@ -166,6 +166,8 @@ pub fn solve_drag(request: &DragRequest) -> Result<DragResult, String> {
             for values in candidates {
                 for snapped in [index.floor(), index.ceil()] {
                     let mut c = values.clone();
+                    // Only whole steps, as `Slider::set` keeps the value.
+                    let snapped = snapped.min(((v.max - v.min) / step).floor()).max(0.);
                     c[axis] = (v.min + snapped * step).clamp(v.min, v.max);
                     next.push(c);
                 }
@@ -277,6 +279,16 @@ mod tests {
         r.target = [2.1, 4.4];
         assert_eq!(solve_drag(&r).unwrap().variables["a"], 2.);
     }
+    #[test]
+    fn step_snapping_stays_on_whole_steps() {
+        let request: DragRequest = serde_json::from_value(serde_json::json!({
+            "x_expression": "a", "y_expression": "0", "target": [10, 0],
+            "variables": [{"name": "a", "min": 0, "max": 10, "initial": 0, "step": 3}]
+        }))
+        .unwrap();
+        assert_eq!(solve_drag(&request).unwrap().variables["a"], 9.);
+    }
+
     #[test]
     fn solve_two_parameters_and_reject_empty_domain() {
         let r = DragRequest {

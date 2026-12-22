@@ -140,6 +140,16 @@ impl EvaluationState {
         }
     }
 
+    /// Charges the work of building or reading a list, which one evaluation step does not cover.
+    pub(super) fn charge_items(&mut self, items: usize) -> Result<(), String> {
+        let steps = items / ITEMS_PER_STEP;
+        if steps > self.remaining {
+            return Err("expression evaluation exceeded its work limit".into());
+        }
+        self.remaining -= steps;
+        Ok(())
+    }
+
     /// Run the checks a variable read makes, once per stored value.
     fn validate_variable(
         &mut self,
@@ -164,6 +174,10 @@ impl EvaluationState {
         Ok(())
     }
 }
+
+/// List items that cost one step of `MAX_EVAL_STEPS`. Short lists are free, and the largest budget still
+/// covers hundreds of millions of items.
+const ITEMS_PER_STEP: usize = 256;
 
 pub(super) fn is_constant_name(name: &str) -> bool {
     matches!(name, "pi" | "π" | "e" | "tau" | "infinity" | "infty" | "∞" | "__degree")
@@ -446,6 +460,9 @@ pub(super) fn eval(
                 Some(value) => {
                     let shared = c.variables.get_shared(s).expect("variable was just read");
                     budget.validate_variable(s, shared)?;
+                    if let Value::List(items) = value {
+                        budget.charge_items(items.len())?;
+                    }
                     Ok(value.clone())
                 }
                 None => Err(format!("unknown variable '{s}'")),
@@ -523,7 +540,7 @@ pub(super) fn eval(
             }
             let changed = local_frame.keys().cloned().collect::<HashSet<_>>();
             budget.explicit_local_scopes.push(local_frame);
-            if let Err(error) = recompute_dependent_definitions(&mut child, &changed, d + 1, budget)
+            if let Err(error) = recompute_dependent_definitions(&mut child, &changed, body, d + 1, budget)
             {
                 budget.explicit_local_scopes.pop();
                 return Err(error);
@@ -569,10 +586,19 @@ pub(super) fn eval(
                     return Err("sequence overflow".into());
                 }
             }
+            budget.charge_items(result.len())?;
             Ok(Value::List(result))
         }
         Expr::Factorial(x) => match eval(x, c, d + 1, budget)? {
             Value::Undefined => Ok(Value::Undefined),
+            // `L!` maps over the list, as `factorial(L)` does.
+            list @ Value::List(_) => builtin(
+                "factorial",
+                vec![list],
+                c.angle_mode,
+                c.complex_mode,
+                &mut budget.rng,
+            ),
             v => factorial(num(v)?),
         },
         Expr::Unary(op, x) => {
@@ -618,6 +644,11 @@ pub(super) fn eval(
                 }
             }
             let y = eval(b, c, d + 1, budget)?;
+            for operand in [&x, &y] {
+                if let Value::List(items) = operand {
+                    budget.charge_items(items.len())?;
+                }
+            }
             if *op == TokenKind::Caret {
                 return power_in_mode(x, y, c.complex_mode);
             }
@@ -682,6 +713,8 @@ pub(super) fn eval(
             let is_product = matches!(name.as_str(), "prod" | "product");
             let mut result = if is_product { 1.0 } else { 0.0 };
             let mut correction = 0.0;
+            // Set once a term is a point or a list, or is undefined; numbers never pay for it.
+            let mut general: Option<Value> = None;
             // One scope frame for the whole loop, updated in place each iteration.
             budget
                 .explicit_local_scopes
@@ -706,7 +739,27 @@ pub(super) fn eval(
                             .and_then(|frame| frame.get_mut(variable))
                             .expect("loop scope frame is on top") = Value::Number(x);
                     }
-                    let value = num(eval(&args[0], &child, d + 1, budget)?)?;
+                    let value = eval(&args[0], &child, d + 1, budget)?;
+                    if general.is_some()
+                        || matches!(
+                            value,
+                            Value::List(_) | Value::Point(..) | Value::Point3(..) | Value::Undefined
+                        )
+                    {
+                        if let Value::List(items) = &value {
+                            budget.charge_items(items.len())?;
+                        }
+                        let op = if is_product { TokenKind::Star } else { TokenKind::Plus };
+                        general = Some(match general.take() {
+                            Some(total) => binary(&op, total, value)?,
+                            None if count == 0 => value,
+                            None => binary(&op, Value::Number(result), value)?,
+                        });
+                        x += step;
+                        count += 1;
+                        continue;
+                    }
+                    let value = num(value)?;
                     if is_product {
                         result *= value;
                     } else {
@@ -725,7 +778,10 @@ pub(super) fn eval(
             })();
             budget.explicit_local_scopes.pop();
             looped?;
-            finite(result)
+            match general {
+                Some(total) => Ok(total),
+                None => finite(result),
+            }
         }
         Expr::Call(name, args)
             if matches!(name.as_str(), "derivative" | "diff") && args.len() == 2 =>
@@ -962,7 +1018,7 @@ pub(super) fn eval(
             }
             match eval(b, c, d + 1, budget)? {
                 Value::List(indices) => {
-                    if indices.iter().all(|i| matches!(i, Value::Bool(_))) {
+                    if !indices.is_empty() && indices.iter().all(|i| matches!(i, Value::Bool(_))) {
                         if indices.len() != xs.len() {
                             return Err(
                                 "boolean index list must match the indexed list length".into()
@@ -1023,7 +1079,7 @@ pub(super) fn eval(
             let index = eval(b, c, d + 1, budget)?;
             match (base, index) {
                 (Value::List(xs), Value::List(indices)) => {
-                    if indices.iter().all(|i| matches!(i, Value::Bool(_))) {
+                    if !indices.is_empty() && indices.iter().all(|i| matches!(i, Value::Bool(_))) {
                         if indices.len() != xs.len() {
                             return Err(
                                 "boolean index list must match the indexed list length".into()

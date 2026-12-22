@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 use std::{cmp::Ordering, collections::BinaryHeap};
 
 const MAX_DEPTH: usize = 56;
+/// Panels this deep are about a millionth of their interval, or less.
+const SINGULAR_DEPTH: usize = 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
@@ -125,13 +127,15 @@ where
             if remaining < 15 {
                 return Err("accumulation evaluation budget exceeded".into());
             }
-            let result = integrate_function(
+            let result = integrate_pieces(
                 (previous, Bound::Finite(x)),
+                &[],
                 IntegrationOptions {
                     absolute_tolerance: tolerance,
                     max_evaluations: remaining,
                     ..options
                 },
+                false,
                 &mut f,
             )?;
             evaluations += result.evaluations;
@@ -237,6 +241,19 @@ pub fn integrate_function_with_breakpoints<F>(
 where
     F: FnMut(f64) -> Result<f64, String>,
 {
+    integrate_pieces(bounds, breakpoints, options, true, &mut f)
+}
+/// `find_peak` looks for a peak the quadrature nodes stepped over when the integral comes out as zero.
+fn integrate_pieces<F>(
+    bounds: (Bound, Bound),
+    breakpoints: &[f64],
+    options: IntegrationOptions,
+    find_peak: bool,
+    f: &mut F,
+) -> Result<IntegrationResult, String>
+where
+    F: FnMut(f64) -> Result<f64, String>,
+{
     validate_options(options)?;
     if breakpoints.len() > 256 || breakpoints.iter().any(|n| !n.is_finite()) {
         return Err("integration allows at most 256 finite breakpoints".into());
@@ -250,6 +267,40 @@ where
             converged: true,
         });
     }
+    let mut evaluations = 0;
+    let (mut values, mut errors) =
+        integrate_cuts(f, lower, upper, breakpoints, options, &mut evaluations)?;
+    if find_peak
+        && values.iter().map(|v| v.abs()).sum::<f64>() <= options.absolute_tolerance
+        && let Some(peak) = locate_peak(f, lower, upper, options, &mut evaluations)
+    {
+        let cuts: Vec<f64> = breakpoints.iter().copied().chain(peak).collect();
+        (values, errors) = integrate_cuts(f, lower, upper, &cuts, options, &mut evaluations)?;
+    }
+    let value = sign * sum(values.into_iter());
+    let error_estimate = sum(errors.into_iter());
+    if !value.is_finite() || !error_estimate.is_finite() {
+        return Err("integral result overflow".into());
+    }
+    Ok(IntegrationResult {
+        value,
+        error_estimate,
+        evaluations,
+        converged: true,
+    })
+}
+/// Values and error estimates of the pieces of `[lower, upper]` between the cuts.
+fn integrate_cuts<F>(
+    f: &mut F,
+    lower: f64,
+    upper: f64,
+    breakpoints: &[f64],
+    options: IntegrationOptions,
+    evaluations: &mut usize,
+) -> Result<(Vec<f64>, Vec<f64>), String>
+where
+    F: FnMut(f64) -> Result<f64, String>,
+{
     let mut cuts = breakpoints.to_vec();
     cuts.retain(|n| *n > lower && *n < upper);
     if !lower.is_finite() && !upper.is_finite() && !cuts.contains(&0.) {
@@ -270,37 +321,98 @@ where
         bounds.pop();
     }
     bounds.push(upper);
-    let mut evaluations = 0;
     let mut values = Vec::new();
     let mut errors = Vec::new();
     for pair in bounds.windows(2) {
         let mut part_options = options;
         part_options.absolute_tolerance /= (bounds.len() - 1) as f64;
         let part = if pair[0].is_finite() && pair[1].is_finite() {
-            adaptive(&mut f, pair[0], pair[1], part_options, &mut evaluations)?
+            adaptive(f, pair[0], pair[1], part_options, evaluations)?
         } else if pair[0].is_finite() {
             let start = pair[0];
-            semi_infinite(&mut |u| f(start + u), start, part_options, &mut evaluations)?
+            semi_infinite(&mut |u| f(start + u), start, part_options, evaluations)?
         } else if pair[1].is_finite() {
             let end = pair[1];
-            semi_infinite(&mut |u| f(end - u), end, part_options, &mut evaluations)?
+            semi_infinite(&mut |u| f(end - u), end, part_options, evaluations)?
         } else {
             return Err("infinite tails must be integrated independently".into());
         };
         values.push(part.0);
         errors.push(part.1);
     }
-    let value = sign * sum(values.into_iter());
-    let error_estimate = sum(errors.into_iter());
-    if !value.is_finite() || !error_estimate.is_finite() {
-        return Err("integral result overflow".into());
+    Ok((values, errors))
+}
+/// Cuts around the largest value of `f`: a peak that is narrow next to the interval, or far from the
+/// origin of an infinite one, can fall between all the quadrature nodes. Samples a grid and
+/// geometrically spaced points, climbs to the top, then measures how far the peak reaches.
+fn locate_peak<F>(
+    f: &mut F,
+    lower: f64,
+    upper: f64,
+    options: IntegrationOptions,
+    evaluations: &mut usize,
+) -> Option<[f64; 3]>
+where
+    F: FnMut(f64) -> Result<f64, String>,
+{
+    const GRID: i32 = 256;
+    // Sixteen points per octave on each side of zero, from 2^-8 to 2^32.
+    const OCTAVES: std::ops::Range<i32> = -128..512;
+    const SEARCH: usize = GRID as usize + 2 * 640 + 400;
+    if options.max_evaluations.saturating_sub(*evaluations) < SEARCH {
+        return None;
     }
-    Ok(IntegrationResult {
-        value,
-        error_estimate,
-        evaluations,
-        converged: true,
-    })
+    let mut height = |x: f64| -> f64 {
+        if !(x > lower && x < upper) {
+            return 0.;
+        }
+        *evaluations += 1;
+        f(x).ok().filter(|v| v.is_finite()).map_or(0., f64::abs)
+    };
+    let width = upper - lower;
+    let grid = (0..GRID)
+        .filter(|_| width.is_finite())
+        .map(|i| lower + width * (f64::from(i) + 0.5) / f64::from(GRID));
+    let spread = OCTAVES.flat_map(|k| {
+        let x = 2f64.powf(f64::from(k) / 16.);
+        [x, -x]
+    });
+    let (mut at, mut top) = (0., 0.);
+    for x in grid.chain(spread) {
+        let value = height(x);
+        if value > top {
+            (at, top) = (x, value);
+        }
+    }
+    if top == 0. {
+        return None;
+    }
+    let mut step = at.abs() / 16.;
+    if width.is_finite() {
+        step = step.max(width / f64::from(GRID));
+    }
+    for _ in 0..80 {
+        let (left, right) = (height(at - step), height(at + step));
+        if left > top && left >= right {
+            (at, top) = (at - step, left);
+        } else if right > top {
+            (at, top) = (at + step, right);
+        } else {
+            step /= 2.;
+        }
+    }
+    let mut reach = |direction: f64| {
+        let mut distance = 4. * f64::EPSILON * at.abs().max(1.);
+        while distance.is_finite() && height(at + direction * distance) > top * 1e-12 {
+            distance *= 2.;
+        }
+        at + direction * distance
+    };
+    let (left, right) = (reach(-1.), reach(1.));
+    // A peak as broad as a good part of the interval was already seen by the quadrature nodes.
+    let narrow = !width.is_finite() || right - left < width / 16.;
+    (narrow && left.is_finite() && right.is_finite() && top * (right - left) > options.absolute_tolerance)
+        .then_some([left, at, right])
 }
 /// ∫₀^∞ g(u) du, where `origin` is the finite end in the caller's variable and sets the length scale.
 fn semi_infinite<G>(
@@ -697,7 +809,10 @@ where
             || children
                 .iter()
                 .all(|p| p.value == 0.0 || p.value.is_sign_negative());
-        if same_sign && child_value.abs() > parent.value.abs().max(options.absolute_tolerance) * 4.0
+        // Only deep down: higher up, growth like this is a narrow peak coming into view.
+        if parent.depth >= SINGULAR_DEPTH
+            && same_sign
+            && child_value.abs() > parent.value.abs().max(options.absolute_tolerance) * 4.0
         {
             return Err("integral failed to converge; possible divergence or singularity".into());
         }
@@ -1103,6 +1218,45 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn peaks_narrow_or_far_from_the_origin_are_found_and_not_called_divergent() {
+        let root_pi = std::f64::consts::PI.sqrt();
+        let lorentz = std::f64::consts::FRAC_PI_2 + 30_f64.atan();
+        for (source, expected) in [
+            ("integral(1/((x-30)^2+1),x,0,infty)", lorentz),
+            ("integral(1/((x-300)^2+1),x,-infty,infty)", std::f64::consts::PI),
+            ("integral(exp(-(x-50)^2),x,0,infty)", root_pi),
+            ("integral(exp(-(x-1000)^2),x,-infty,infty)", root_pi),
+            ("integral(normaldist(50,5).pdf(x),x,-infty,infty)", 1.0),
+            ("integral(normaldist(100,3).pdf(x),x,-infty,infty)", 1.0),
+            ("integral(normaldist(30,3).pdf(x),x,0,infty)", 1.0),
+            ("integral(normaldist(100,1).pdf(x),x,-10000000,10000000)", 1.0),
+            ("integral(normaldist(300,1).pdf(x),x,0,1000)", 1.0),
+            ("integral(normaldist(0,0.01).pdf(x),x,-7,10)", 1.0),
+            ("integral(normaldist(100,15).pdf(x),x,0,100000)", 1.0),
+        ] {
+            let value = crate::expression::evaluate_number(source, &Default::default())
+                .unwrap_or_else(|error| panic!("{source}: {error}"));
+            assert!((value - expected).abs() < 1e-7, "{source}: {value}");
+        }
+        for source in [
+            "integral(1/x,x,-1,1)",
+            "integral(1/x^2,x,-1,1)",
+            "integral(1/(x-0.3),x,0,1)",
+            "integral(tan(x),x,0,3)",
+            "integral(1/x,x,1,infty)",
+            "integral(1/(x-30)^2,x,0,infty)",
+        ] {
+            let value = crate::expression::evaluate_number(source, &Default::default());
+            assert!(value.is_err(), "{source} returned {value:?}");
+        }
+        let zero = crate::expression::evaluate_number(
+            "integral(0x,x,-infty,infty)",
+            &Default::default(),
+        );
+        assert_eq!(zero, Ok(0.0));
     }
 
     #[test]

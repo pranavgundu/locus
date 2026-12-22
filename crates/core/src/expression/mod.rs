@@ -60,6 +60,7 @@ use limits::{
 };
 use methods::{distribution_method, method_call_or_builtin, multivariate_cholesky};
 pub(crate) use normalize::normalize_symbols;
+pub(crate) use limits::MAX_SYNTAX_DEPTH as MAX_NESTING;
 use normalize::{
     normalize_absolute_bars, normalize_domain_restriction, normalize_function_prefixes,
     normalize_latex, normalize_leibniz_notation, normalize_prime_notation,

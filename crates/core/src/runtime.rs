@@ -67,6 +67,10 @@ impl SceneSession {
         } else {
             serde_json::from_str(options).map_err(|e| format!("Invalid sampling options: {e}"))?
         };
-        api::response_json(&self.sample(Some(&ids), viewport, options)?)
+        let mut scene = self.sample(Some(&ids), viewport, options)?;
+        api::response_json(&scene).or_else(|error| {
+            let contained = scene.rows.iter_mut().fold(false, |any, row| row.contain_non_finite() | any);
+            if contained { api::response_json(&scene) } else { Err(error) }
+        })
     }
 }

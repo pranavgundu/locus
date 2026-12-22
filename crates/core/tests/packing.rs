@@ -165,6 +165,23 @@ fn non_finite_is_still_the_json_error() {
     assert_eq!(error, "Non-finite result cannot be represented in JSON");
 }
 
+#[test]
+fn hosts_keep_a_non_finite_number_to_its_row() {
+    let mut scene = sampled(json!({"expressions":[{"id":"a","source":"y=x"},{"id":"b","source":"y=1"}]}));
+    let clean = packed::pack(scene.clone()).unwrap();
+    let bad = locus_core::graphing::Point { x: f64::NAN, y: 0.0 };
+    scene.rows[0].graph.as_mut().unwrap().points.push(bad);
+    let packed = packed::pack_contained(scene).unwrap();
+    let rows: serde_json::Value = serde_json::from_str(&packed.json).unwrap();
+    assert!(rows["rows"][0]["graph"].is_null());
+    assert_eq!(rows["rows"][0]["error"], "Non-finite result cannot be represented in JSON");
+    assert!(rows["rows"][1]["error"].is_null());
+    let layout: serde_json::Value = serde_json::from_str(&packed.layout).unwrap();
+    assert!(layout[0].is_null());
+    // Nothing of the rejected row stays in the buffers.
+    assert!(packed.f64s.len() < clean.f64s.len() && packed.f64s.iter().all(|v| v.is_finite()));
+}
+
 /// `cargo test -p locus-core --test packing --release -- --ignored --nocapture`
 #[test]
 #[ignore]

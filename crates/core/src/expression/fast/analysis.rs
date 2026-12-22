@@ -316,6 +316,12 @@ pub(super) fn bindings_safe(n: &Node, inputs: usize) -> bool {
             Node::Const(v) => v.is_finite(),
             Node::Slot(i) => *i < inputs,
             Node::Neg(a) => known(a, inputs),
+            // Arithmetic that is defined wherever its inputs are, so `with x=10^x` (a log axis) or `with x=2x`
+            // lowers whatever the body reads.
+            Node::Bin(Bin::Add | Bin::Sub | Bin::Mul, a, b) => known(a, inputs) && known(b, inputs),
+            Node::Bin(Bin::Pow, a, b) => {
+                matches!(**a, Node::Const(base) if base > 0.0) && known(b, inputs)
+            }
             _ => false,
         }
     }

@@ -23,6 +23,18 @@ impl Request {
                 value.serialize(serializer).map_err(|e| e.to_string())
             }};
         }
+        // A scene keeps a non-finite result to the row that produced it.
+        macro_rules! emit_scene {
+            ($scene:expr $(,)?) => {{
+                let mut scene = $scene;
+                if crate::finite::validate(&scene).is_err() {
+                    for row in &mut scene.rows {
+                        row.contain_non_finite();
+                    }
+                }
+                scene.serialize(serializer).map_err(|e| e.to_string())
+            }};
+        }
         match self {
             Self::Catalog => emit!(expression::function_catalog()),
             Self::CompileShader {
@@ -136,7 +148,7 @@ impl Request {
                 viewport,
                 options,
                 latex,
-            } => emit!(crate::scene::scene(&document, viewport, options, latex)?),
+            } => emit_scene!(crate::scene::scene(&document, viewport, options, latex)?),
             Self::PrepareScene { document, latex } => {
                 if crate::scene::requires_viewport_preparation(&document, latex) {
                     emit!(serde_json::json!({"fallback": true}))
@@ -149,7 +161,7 @@ impl Request {
                 ids,
                 viewport,
                 options,
-            } => emit!(crate::scene::sample_selected(
+            } => emit_scene!(crate::scene::sample_selected(
                 &prepared,
                 ids.as_deref(),
                 viewport,

@@ -233,7 +233,7 @@ Backend labels accept `${expression:.2f}` for fixed decimals or `${expression:.3
 
 Implicit contours refine crossing cells to a shared lattice, solve their edge roots, and join identical endpoints. This avoids disconnected strokes caused by inconsistent neighboring cells. Sampling remains finite: the engine reports partial quality if a contour exceeds its work budget. Exact periodic line families remain independent of zoom; arbitrary oscillatory equations cannot promise every mathematical detail at every scale.
 
-Polar and parametric sampling refines curved intervals between seed points and breaks undefined intervals and asymptotes. Parameter domains remain part of the expression; refinement does not extend them. Like implicit sampling, refinement has a bounded work budget and reports partial quality when that budget is exhausted.
+Polar and parametric sampling refines curved intervals between seed points and breaks undefined intervals, asymptotes and jumps in step or piecewise functions. Parameter domains remain part of the expression; refinement does not extend them. Like implicit sampling, refinement has a bounded work budget and reports partial quality when that budget is exhausted.
 
 ## Inference, sampling and the function reference
 

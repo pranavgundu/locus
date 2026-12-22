@@ -274,7 +274,13 @@ impl Sym {
     }
 }
 
-fn from_expr(node: &Expr, context: &Context, budget: &mut usize) -> Result<Sym, String> {
+/// `active` names the user functions being expanded, to refuse recursion.
+fn from_expr(
+    node: &Expr,
+    context: &Context,
+    budget: &mut usize,
+    active: &mut Vec<String>,
+) -> Result<Sym, String> {
     *budget = budget
         .checked_sub(1)
         .ok_or("expression is too large for symbolic work")?;
@@ -284,12 +290,12 @@ fn from_expr(node: &Expr, context: &Context, budget: &mut usize) -> Result<Sym, 
             "π" => "pi".into(),
             other => other.into(),
         }),
-        Expr::Unary(TokenKind::Minus, x) => neg(from_expr(x, context, budget)?),
-        Expr::Unary(TokenKind::Plus, x) => from_expr(x, context, budget)?,
+        Expr::Unary(TokenKind::Minus, x) => neg(from_expr(x, context, budget, active)?),
+        Expr::Unary(TokenKind::Plus, x) => from_expr(x, context, budget, active)?,
         Expr::Binary(op, a, b) => {
             let (a, b) = (
-                from_expr(a, context, budget)?,
-                from_expr(b, context, budget)?,
+                from_expr(a, context, budget, active)?,
+                from_expr(b, context, budget, active)?,
             );
             match op {
                 TokenKind::Plus => add(vec![a, b]),
@@ -303,7 +309,7 @@ fn from_expr(node: &Expr, context: &Context, budget: &mut usize) -> Result<Sym, 
         Expr::Call(name, args) => {
             let args = args
                 .iter()
-                .map(|a| from_expr(a, context, budget))
+                .map(|a| from_expr(a, context, budget, active))
                 .collect::<Result<Vec<_>, _>>()?;
             if let Some(function) = context.functions.get(name) {
                 if function.parameters.len() != args.len() {
@@ -312,10 +318,15 @@ fn from_expr(node: &Expr, context: &Context, budget: &mut usize) -> Result<Sym, 
                         function.parameters.len()
                     ));
                 }
+                if active.contains(name) {
+                    return Err(format!(
+                        "recursive function '{name}' cannot be manipulated symbolically"
+                    ));
+                }
                 let body = compile(&function.body)?;
-                let mut inner = context.clone();
-                inner.functions.remove(name);
-                let mut result = from_expr(&body.ast, &inner, budget)?;
+                active.push(name.clone());
+                let mut result = from_expr(&body.ast, context, budget, active)?;
+                active.pop();
                 let placeholders: Vec<String> =
                     (0..args.len()).map(|i| format!("__arg{i}")).collect();
                 for (parameter, placeholder) in function.parameters.iter().zip(&placeholders) {
@@ -365,7 +376,7 @@ pub fn parse(source: &str) -> Result<Sym, String> {
 pub fn parse_with(source: &str, context: &Context) -> Result<Sym, String> {
     let ast = compile(source)?;
     let mut budget = MAX_NODES;
-    from_expr(&ast.ast, context, &mut budget)
+    from_expr(&ast.ast, context, &mut budget, &mut Vec::new())
 }
 
 fn split_coefficient(term: &Sym) -> (Num, Sym) {
@@ -1033,7 +1044,9 @@ fn integrate_substitution(s: &Sym, x: &str, depth: usize) -> Option<Sym> {
             _ => {}
         }
     }
-    let u = Var("__u".into());
+    // A name per depth: a substitution inside another must not merge the two variables.
+    let name = format!("__u{depth}");
+    let u = Var(name.clone());
     for g in candidates {
         if linear(&g, x).is_some() || g == Var(x.into()) {
             continue;
@@ -1047,8 +1060,8 @@ fn integrate_substitution(s: &Sym, x: &str, depth: usize) -> Option<Sym> {
         if in_u.contains(x) {
             continue;
         }
-        if let Some(r) = integrate(&in_u, "__u", depth - 1) {
-            return Some(r.substitute("__u", &g));
+        if let Some(r) = integrate(&in_u, &name, depth - 1) {
+            return Some(r.substitute(&name, &g));
         }
     }
     None
@@ -1150,6 +1163,12 @@ fn polynomial_roots(c: &[Num]) -> Vec<Root> {
         roots.push(exact(num(0)));
         c.remove(0);
     }
+    // Repeated irrational roots are lost to rounding; each is simple in the square-free part.
+    if c.len() > 3
+        && let Some(reduced) = square_free(&c)
+    {
+        c = reduced;
+    }
     while c.len() > 3 {
         let Some(r) = rational_root(&c) else { break };
         roots.push(exact(Num(r)));
@@ -1171,6 +1190,17 @@ fn polynomial_roots(c: &[Num]) -> Vec<Root> {
                     );
                     roots.push(exact(s));
                 }
+                // The smaller root of a lopsided pair cancels to noise; take it from the product.
+                if let [.., low, high] = roots.as_mut_slice() {
+                    let (small, big) = if low.value.abs() < high.value.abs() {
+                        (low, high)
+                    } else {
+                        (high, low)
+                    };
+                    if small.value.abs() < 1e-3 * big.value.abs() {
+                        small.value = cc.value() / a.value() / big.value;
+                    }
+                }
             }
         }
         _ => {
@@ -1184,6 +1214,53 @@ fn polynomial_roots(c: &[Num]) -> Vec<Root> {
         }
     }
     roots
+}
+
+/// `p / gcd(p, p')`, in exact arithmetic; `None` when it overflows or `p` has no repeated factor.
+fn square_free(c: &[Num]) -> Option<Vec<Num>> {
+    let exact = |n: Num| matches!(n, Num::Rat(..)).then_some(n);
+    let divide = |a: &[Num], b: &[Num]| -> Option<(Vec<Num>, Vec<Num>)> {
+        let mut rest = a.to_vec();
+        let mut quotient = vec![Num::int(0); (a.len() + 1).checked_sub(b.len())?];
+        let lead = exact(b.last()?.recip())?;
+        for i in (0..quotient.len()).rev() {
+            let factor = exact(rest[i + b.len() - 1].mul(lead))?;
+            quotient[i] = factor;
+            for (j, k) in b.iter().enumerate() {
+                rest[i + j] = exact(rest[i + j].add(factor.mul(*k).neg()))?;
+            }
+        }
+        rest.truncate(b.len() - 1);
+        while rest.last().is_some_and(|n| n.is_zero()) {
+            rest.pop();
+        }
+        Some((quotient, rest))
+    };
+    let mut a: Vec<Num> = c.iter().map(|n| exact(*n)).collect::<Option<_>>()?;
+    let mut b: Vec<Num> = (1..c.len())
+        .map(|k| exact(c[k].mul(Num::int(k as i128))))
+        .collect::<Option<_>>()?;
+    while !b.is_empty() {
+        let (_, rest) = divide(&a, &b)?;
+        (a, b) = (b, rest);
+    }
+    if a.len() < 2 {
+        return None;
+    }
+    Some(divide(c, &a)?.0)
+}
+
+/// The sum of the sizes of the terms of `s`: what rounding in evaluating it is relative to.
+fn term_scale(s: &Sym, bindings: &[(&str, f64)], mode: AngleMode) -> Option<f64> {
+    let each = |x: &Sym| term_scale(x, bindings, mode);
+    match s {
+        Add(xs) => xs.iter().map(each).sum(),
+        Mul(xs) => xs.iter().map(each).product(),
+        Pow(b, k) if k.as_num().is_some_and(|n| n.value() > 0.0) => {
+            Some(each(b)?.powf(k.as_num()?.value()))
+        }
+        other => other.eval_mode(bindings, mode).map(f64::abs),
+    }
 }
 
 fn horner(c: &[Num], x: Num) -> Num {
@@ -1356,7 +1433,11 @@ fn fraction(s: &Sym) -> (Num, Vec<Sym>, Vec<Sym>) {
     for f in factors {
         match &f {
             Pow(b, k) if k.as_num().is_some_and(|n| n.value() < 0.0) => {
-                bottom.push(simplify_pow((**b).clone(), Num(k.as_num().unwrap().neg())))
+                // `8^(1/2)` is `2 sqrt(2)`: each factor must count towards the parentheses.
+                match simplify_pow((**b).clone(), Num(k.as_num().unwrap().neg())) {
+                    Mul(inner) => bottom.extend(inner),
+                    other => bottom.push(other),
+                }
             }
             _ => top.push(f),
         }
@@ -1642,9 +1723,10 @@ pub fn run(
     match operation {
         Operation::Solve => {
             let (lhs, rhs) = split_equation(source).unwrap_or((source, "0"));
+            let sides = [parse_with(lhs, context)?, parse_with(rhs, context)?];
             let mut roots = solve_mode(
-                &parse_with(lhs, context)?,
-                &parse_with(rhs, context)?,
+                &sides[0],
+                &sides[1],
                 variable,
                 interval,
                 context.angle_mode,
@@ -1656,9 +1738,16 @@ pub fn run(
             roots.retain(|root| {
                 check.variables.insert(variable.to_owned(), super::Value::Number(root.value));
                 let value = |expr: &super::CompiledExpression| expr.evaluate(&check).ok()?.as_number().ok();
+                // Large terms that cancel leave a residual far above 1e-7 at a true root.
+                let rounding = || {
+                    let at = [(variable, root.value)];
+                    let scales = sides.iter().map(|s| term_scale(s, &at, context.angle_mode));
+                    scales.sum::<Option<f64>>().map_or(0.0, |scale| 1e-12 * scale)
+                };
                 match (value(&left), value(&right)) {
                     (Some(a), Some(b)) => a.is_finite() && b.is_finite()
-                        && (a - b).abs() <= 1e-7 * a.abs().max(b.abs()).max(1.0),
+                        && ((a - b).abs() <= 1e-7 * a.abs().max(b.abs()).max(1.0)
+                            || (a - b).abs() <= rounding()),
                     _ => false,
                 }
             });
@@ -1820,6 +1909,75 @@ mod tests {
             check_antiderivative(source);
         }
         assert!(antiderivative(&parse("e^(x^2)").unwrap(), "x").is_err());
+    }
+
+    #[test]
+    fn printed_denominators_keep_their_value() {
+        assert_eq!(simplified("8^(-1/2)"), "1/(2*sqrt(2))");
+        for source in ["8^(-1/2)", "1/(x^2+8)", "(x+56)^(-1/2)*12^(-1/2)"] {
+            let parsed = parse(source).unwrap();
+            let reparsed = parse(&plain(&parsed)).unwrap();
+            let (a, b) = (parsed.eval(&[("x", 1.3)]), reparsed.eval(&[("x", 1.3)]));
+            assert!((a.unwrap() - b.unwrap()).abs() < 1e-12, "{source}: {}", plain(&parsed));
+        }
+        check_antiderivative("1/(x^2+8)");
+    }
+
+    #[test]
+    fn nested_substitutions_keep_their_variables_apart() {
+        for source in ["atan(sqrt(x))", "ln(x)^2/(ln(x)^2+1)/x", "sin(x)^2/(sin(x)^2+1)*cos(x)"] {
+            let f = parse(source).unwrap();
+            // No answer is acceptable; a wrong one is not.
+            if antiderivative(&f, "x").is_ok() {
+                check_antiderivative(source);
+            }
+        }
+    }
+
+    #[test]
+    fn solve_keeps_roots_with_large_terms_or_multiplicity() {
+        let roots = |source: &str| {
+            let context = Context::default();
+            let out = run(&Operation::Solve, source, "x", &context, (-100.0, 100.0)).unwrap();
+            out.roots.iter().map(|r| r.value).collect::<Vec<_>>()
+        };
+        let two = 2f64.sqrt();
+        for (source, expected) in [
+            ("x^2-2e10=0", vec![-two * 1e5, two * 1e5]),
+            ("x^2-3e8*x+1=0", vec![1.0 / 3e8, 3e8]),
+            ("x^3-1000000000001=0", vec![10000.000000003334]),
+            ("e^x-1e12=0", vec![1e12f64.ln()]),
+            ("(x^2-2)^2=0", vec![-two, two]),
+            ("(x^2-2)^3=0", vec![-two, two]),
+            // Still spurious: outside the original domain, or a pole.
+            ("sqrt(x)=-1", vec![]),
+            ("1/(x-1.003)=0", vec![]),
+            ("1e12*sqrt(x)^2+1e12=0", vec![]),
+        ] {
+            let found = roots(source);
+            assert_eq!(found.len(), expected.len(), "{source}: {found:?}");
+            for (a, b) in found.iter().zip(&expected) {
+                assert!((a - b).abs() <= 1e-9 * b.abs(), "{source}: {found:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn recursive_functions_are_refused() {
+        let mut context = Context::default();
+        for (name, body) in [("g", "g(t-1)+1"), ("p", "q(t)"), ("q", "p(t)"), ("s", "t^2")] {
+            context.functions.insert(
+                name.into(),
+                crate::expression::FunctionDef {
+                    parameters: vec!["t".into()],
+                    body: body.into(),
+                },
+            );
+        }
+        let simplify = |source| run(&Operation::Simplify, source, "x", &context, (-1.0, 1.0));
+        assert!(simplify("g(x)").unwrap_err().contains("recursive"));
+        assert!(simplify("p(x)").unwrap_err().contains("recursive"));
+        assert_eq!(simplify("s(s(x))").unwrap().result.as_deref(), Some("x^4"));
     }
 
     #[test]
