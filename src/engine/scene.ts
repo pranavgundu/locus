@@ -560,6 +560,10 @@ export function startSceneSync() {
       if (running || useScene.getState().busy || partial || uncovered) requestScene();
     }
   });
-  return () => { endPan(); tileLevel = undefined; unsubscribe(); ++seq; active?.abort(); clearSamplingTimers(); clearTimeout(finalPass); finalPass = undefined; parameterMotion = false;
+  return () => { endPan(); tileLevel = undefined; unsubscribe(); ++seq; active?.abort(); clearSamplingTimers();
+    // A frame still queued would sample after teardown, and leave the scene looking busy if it never fires.
+    if (frame) globalThis.cancelAnimationFrame?.(frame);
+    frame = 0; dirty = false; useScene.setState({ busy: false });
+    clearTimeout(finalPass); finalPass = undefined; parameterMotion = false;
     clearTimeout(zoomSettleTimer); zoomSettleTimer = undefined; cameraSettled = true; };
 }
