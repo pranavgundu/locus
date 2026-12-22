@@ -65,15 +65,18 @@ fn split_source(source: &str) -> Result<(&str, &str), String> {
             '(' | '[' | '{' => depth += 1,
             ')' | ']' | '}' => depth -= 1,
             '~' if depth == 0 && at.replace(i).is_some() => {
-                return Err("Regression requires exactly one ~ operator".into());
+                return Err("A fit has exactly one ~".into());
             }
             _ => {}
         }
     }
     let at = at.ok_or("Regression requires observed ~ model")?;
     let (left, right) = (source[..at].trim(), source[at + 1..].trim());
-    if left.is_empty() || right.is_empty() {
-        return Err("Regression requires both sides".into());
+    if left.is_empty() {
+        return Err("Write the data to fit before the ~, such as y₁ ~ mx₁+b".into());
+    }
+    if right.is_empty() {
+        return Err("Write the model to fit after the ~, such as mx₁+b".into());
     }
     Ok((left, right))
 }
@@ -298,7 +301,7 @@ pub fn fit(request: &RegressionSourceRequest) -> Result<RegressionSourceResult, 
         || !(1..=200).contains(&request.options.max_iterations)
     {
         return Err(
-            "Regression allows at most 32 parameters/bounds, 16 starts and 1..=200 iterations"
+            "Regression allows at most 32 parameters/bounds, 16 starts and 200 iterations"
                 .into(),
         );
     }
@@ -356,6 +359,18 @@ pub fn fit(request: &RegressionSourceRequest) -> Result<RegressionSourceResult, 
     if left_parameters && request.log_mode {
         return Err("Log mode needs an observed side without fitted parameters".into());
     }
+    // A lone unknown name on the observed side would be fitted to the model exactly, whatever the data.
+    if left_parameters
+        && request.initial.is_empty()
+        && is_identifier(observed)
+        && has_free_names(model, &request.context)
+    {
+        return Err(if matches!(observed, "x" | "y") {
+            not_data(observed)
+        } else {
+            format!("'{observed}' is not defined, so there is no data to fit")
+        });
+    }
     let original_model = model;
     let difference;
     let (observed, model) = if left_parameters {
@@ -365,7 +380,7 @@ pub fn fit(request: &RegressionSourceRequest) -> Result<RegressionSourceResult, 
         match crate::expression::evaluate(observed, &request.context)? {
             Value::List(values) => {
                 if values.is_empty() || values.len() > 10000 {
-                    return Err("Regression needs 1..=10000 observations".into());
+                    return Err("A fit needs between 1 and 10000 rows of data".into());
                 }
                 (Observed::List(values), model)
             }
@@ -389,11 +404,14 @@ pub fn fit(request: &RegressionSourceRequest) -> Result<RegressionSourceResult, 
     };
     names.sort();
     names.dedup();
-    if names.is_empty()
-        || names.len() > 32
-        || (!request.initial.is_empty() && names.len() != request.initial.len())
-    {
-        return Err("Regression needs 1..=32 distinct fitted parameters".into());
+    if names.is_empty() {
+        return Err("This fit has nothing to find: use letters without a value, such as m and b in y₁ ~ mx₁+b".into());
+    }
+    if names.len() > 32 {
+        return Err("A fit can find at most 32 values".into());
+    }
+    if !request.initial.is_empty() && names.len() != request.initial.len() {
+        return Err("Each fitted name needs exactly one starting value".into());
     }
     if names.iter().any(|name| !dependencies.contains(name)) {
         return Err("Every fitted parameter must occur in the model".into());
@@ -491,7 +509,7 @@ pub fn fit(request: &RegressionSourceRequest) -> Result<RegressionSourceResult, 
         .fold(start, |n, (_, values)| n.min(values.len()))
         .min(vector_len.unwrap_or(usize::MAX));
     if len > 10000 {
-        return Err("Regression needs 1..=10000 observations".into());
+        return Err("A fit needs between 1 and 10000 rows of data".into());
     }
     let mut row_indices = Vec::new();
     let mut y = Vec::new();
@@ -519,7 +537,18 @@ pub fn fit(request: &RegressionSourceRequest) -> Result<RegressionSourceResult, 
         }
     }
     if y.len() < names.len() {
-        return Err("Not enough defined observation pairs for the fitted parameters".into());
+        if columns.is_empty()
+            && let Some(name) = names.iter().find(|name| matches!(name.as_str(), "x" | "y"))
+        {
+            return Err(not_data(name));
+        }
+        return Err(format!(
+            "Finding {} value{} takes at least as many complete rows of data, and there {} {}",
+            names.len(),
+            if names.len() == 1 { "" } else { "s" },
+            if y.len() == 1 { "is" } else { "are" },
+            y.len()
+        ));
     }
     let placeholders: Vec<String> = names
         .iter()
@@ -726,6 +755,10 @@ fn list_literal_len(source: &str) -> Option<usize> {
         }
     }
     (depth == 0 && !inner.trim().is_empty()).then_some(count)
+}
+
+fn not_data(name: &str) -> String {
+    format!("'{name}' is not a list of data; fit the lists by name, such as y₁ ~ mx₁+b")
 }
 
 fn has_free_names(source: &str, context: &Context) -> bool {

@@ -761,3 +761,20 @@ fn a_long_pasted_word_is_read_quickly() {
     assert_eq!(app_pasted(&word).len(), word.len());
     assert!(started.elapsed().as_secs() < 30, "{:?}", started.elapsed());
 }
+
+#[test]
+fn a_separator_leaves_a_denominator_inside_brackets() {
+    let app = |text: &str, breaks: &str| {
+        let mut editor = Editor::with_options(mathfield::Options { break_out_of_scripts: breaks.into(), ..Default::default() });
+        editor.type_text(text);
+        editor.latex()
+    };
+    assert_eq!(app("(a/b,c)", ",;"), "\\left(\\frac{a}{b},c\\right)");
+    assert_eq!(app("[1/2,3/4;5]", ",;"), "\\left[\\frac{1}{2},\\frac{3}{4};5\\right]");
+    assert_eq!(app("(1/x^2,3)", ",;"), "\\left(\\frac{1}{x^{2}},3\\right)");
+    // Brackets inside the denominator hold their own items.
+    assert_eq!(app("(1/f(a,b),c)", ",;"), "\\left(\\frac{1}{f\\left(a,b\\right)},c\\right)");
+    // Outside brackets there is no next item, and with a decimal comma it belongs to the number.
+    assert_eq!(app("1/2,3", ",;"), "\\frac{1}{2,3}");
+    assert_eq!(app("(1/2,5)", ";"), "\\left(\\frac{1}{2,5}\\right)");
+}

@@ -82,9 +82,9 @@ export const GESTURES = {
     } },
   play: { modes: ['2d', '3d'], kind: 'animation', needsSlider: true, about: 'slider playback for 2 s',
     run: async page => {
-      await page.getByRole('button', { name: 'Play', exact: true }).first().click();
+      await page.getByRole('button', { name: /^Play/ }).first().click();
       await sleep(2000);
-      await page.getByRole('button', { name: 'Pause', exact: true }).first().click();
+      await page.getByRole('button', { name: /^Pause/ }).first().click();
     } },
   // Typing at ~100 ms per key, through the invalid intermediate state "…+".
   type: { modes: ['2d', '3d'], kind: 'discrete', about: 'append "+0.5" to the last expression',

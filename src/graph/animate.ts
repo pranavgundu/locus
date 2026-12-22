@@ -2,6 +2,7 @@ import { useGraph } from "../state/store";
 import { sceneIdle, setExactFrames } from "../engine/scene";
 import { planFrames } from "../state/frames";
 import type { Row } from "../state/model";
+import { holdRows } from "../io/current";
 import { captureSequence, exportBlob } from "./exporter";
 import { GifEncoder, MAX_GIF_FPS } from "./gif";
 import { WebmEncoder } from "./webm";
@@ -27,7 +28,8 @@ export async function sceneSettled(timeoutMs = 20000) {
   while (!sceneIdle() && performance.now() < end) await frames(1);
 }
 
-/** Export a playing slider as an animation. Returns a message to show, or null. The graph is restored afterwards. */
+/** Export a playing slider as an animation. Returns a message to show, or null. The graph is restored
+ *  afterwards, and saved as it was meanwhile; if something else opens or undoes the graph, the export stops and leaves it be. */
 export async function exportAnimation(o: AnimationOptions): Promise<string | null> {
   const { rows: original, settings } = useGraph.getState();
   const plan = planFrames(original, o.id, o.format === "gif" ? Math.min(o.fps, MAX_GIF_FPS) : o.fps, o.seconds, settings.decimalComma);
@@ -35,6 +37,10 @@ export async function exportAnimation(o: AnimationOptions): Promise<string | nul
   let message: string | null = null;
   const paused = original.map((r): Row => r.kind === "expression" && r.playing ? { ...r, playing: false } : r);
   // Playback and the scene engine are paused-state aware: stop live playback, then drive the slider ourselves.
+  let replaced = false;
+  const { past } = useGraph.getState();
+  const unsubscribe = useGraph.subscribe(s => { if (s.past !== past && !replaced) { replaced = true; holdRows(null); } });
+  holdRows(original);
   useGraph.setState({ rows: paused });
   setExactFrames(true);
   let blob: Blob | null = null;
@@ -47,10 +53,11 @@ export async function exportAnimation(o: AnimationOptions): Promise<string | nul
       try {
         for (let i = 0; i < plan.latex.length; i++) {
           if (o.signal?.aborted) { message = "Export cancelled."; return; }
+          if (replaced) { message = "The graph changed during the export."; return; }
           useGraph.setState(s => ({ rows: s.rows.map(r => r.id === o.id && r.kind === "expression" ? { ...r, latex: plan.latex[i] } : r) }));
           await sceneSettled();
           const canvas = await capture();
-          if (!canvas) { message = "The graph changed during the export."; return; }
+          if (!canvas || replaced) { message = "The graph changed during the export."; return; }
           if (gif) gif.addFrame(canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data);
           else await webm!.addFrame(canvas);
           o.onProgress?.(i + 1, plan.latex.length);
@@ -61,7 +68,9 @@ export async function exportAnimation(o: AnimationOptions): Promise<string | nul
     });
   } finally {
     setExactFrames(false);
-    useGraph.setState({ rows: original });
+    unsubscribe();
+    if (!replaced) useGraph.setState({ rows: original });
+    holdRows(null);
   }
   if (blob) exportBlob(blob, o.format);
   return message;

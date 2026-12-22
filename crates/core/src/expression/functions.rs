@@ -416,11 +416,7 @@ pub(super) fn eval_call(
         return builtin(name, values, c.angle_mode, c.complex_mode, &mut rng);
     };
     if function.parameters.len() != values.len() {
-        return Err(format!(
-            "{} expects {} arguments",
-            name,
-            function.parameters.len()
-        ));
+        return Err(super::wrong_count(name, function.parameters.len()));
     }
     let resolved = resolve(name, function, c, state)?;
     if let Some(recurrence) = &resolved.power_recurrence

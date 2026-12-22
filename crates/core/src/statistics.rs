@@ -118,6 +118,22 @@ fn modes_of_sorted(data: &[f64], sorted: &[f64]) -> Vec<f64> {
     modes
 }
 
+/// The first and third quartiles of sorted data whose median is `median`: the medians of its lower and
+/// upper halves, leaving out the middle value of an odd count. `quartile`, `stats` and `boxplot` all use it.
+fn quartiles_sorted(sorted: &[f64], median: f64) -> StatsResult<(f64, f64)> {
+    let half = |half: &[f64]| {
+        if half.is_empty() {
+            Ok(median)
+        } else {
+            quantile_sorted(half, 0.5)
+        }
+    };
+    Ok((
+        half(&sorted[..sorted.len() / 2])?,
+        half(&sorted[sorted.len().div_ceil(2)..])?,
+    ))
+}
+
 pub fn summarize(data: &[f64]) -> StatsResult<SummaryStats> {
     validate(data)?;
     let n = data.len();
@@ -159,8 +175,7 @@ pub fn summarize(data: &[f64]) -> StatsResult<SummaryStats> {
         None
     };
     let range = sorted[n - 1] - sorted[0];
-    let q1 = quantile_sorted(&sorted, 0.25)?;
-    let q3 = quantile_sorted(&sorted, 0.75)?;
+    let (q1, q3) = quartiles_sorted(&sorted, median)?;
     if !vp.is_finite() || !range.is_finite() || !q1.is_finite() || !q3.is_finite() {
         return Err(StatsError::NumericalFailure);
     }
@@ -413,19 +428,7 @@ pub fn box_plot(data: &[f64]) -> StatsResult<BoxPlot> {
     let mut sorted = data.to_vec();
     sorted.sort_by(f64::total_cmp);
     let med = quantile_sorted(&sorted, 0.5)?;
-    let midpoint = sorted.len() / 2;
-    let lower = &sorted[..midpoint];
-    let upper = &sorted[sorted.len().div_ceil(2)..];
-    let q1 = if lower.is_empty() {
-        med
-    } else {
-        quantile_sorted(lower, 0.5)?
-    };
-    let q3 = if upper.is_empty() {
-        med
-    } else {
-        quantile_sorted(upper, 0.5)?
-    };
+    let (q1, q3) = quartiles_sorted(&sorted, med)?;
     let iqr = q3 - q1;
     let (lf, uf) = (q1 - 1.5 * iqr, q3 + 1.5 * iqr);
     if !lf.is_finite() || !uf.is_finite() {
@@ -515,7 +518,7 @@ impl DiscreteDistribution {
             || self.values.iter().any(|v| !v.is_finite())
         {
             return Err(StatsError::InvalidParameter(
-                "discrete distribution needs 1..=10,000 finite values".into(),
+                "discrete distribution needs between 1 and 10,000 finite values".into(),
             ));
         }
         let mut w = self
@@ -979,7 +982,7 @@ fn validate_distribution(d: Distribution) -> StatsResult<()> {
         } => {
             if successes == 0 || successes > 1_000_000 {
                 return Err(StatsError::InvalidParameter(
-                    "negative-binomial successes must be in 1..=1,000,000".into(),
+                    "negative-binomial successes must be from 1 to 1,000,000".into(),
                 ));
             }
             if probability <= 0.0 {

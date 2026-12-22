@@ -33,7 +33,7 @@ function geometry(opacity: number | undefined) {
   invalidateGeometry();
   const mesh = { positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]) };
   const graph = { id: "a", color: [0.1, 0.2, 0.3], surface_mesh: mesh, segments: [], points: [], contours: [], inequality_mesh: [], connected_paths: [], polygons: [], polygon_mesh: [] };
-  const result = { rows: new Map([["a", { graph }]]), doc: { styles: new Map([["a", { hidden: false, color: "prussian", opacity, lineWidth: 2.5, lineStyle: "solid" }]]) } };
+  const result = { bounds: { x_min: -5, x_max: 5, y_min: -5, y_max: 5 }, rows: new Map([["a", { graph }]]), doc: { styles: new Map([["a", { hidden: false, color: "prussian", opacity, lineWidth: 2.5, lineStyle: "solid" }]]) } };
   return rowGeometry("a", result as never);
 }
 

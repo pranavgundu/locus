@@ -75,10 +75,17 @@ try {
   assert.equal(await expression.getAttribute('data-latex'), 'y=x^{2}');
   const waitForLatex = (latex) => portrait.waitForFunction(latex =>
     [...document.querySelectorAll('[data-math-editor]')].at(-1)?.dataset.latex === latex, latex);
-  await button(portrait, 'Undo').tap();
-  await waitForLatex('');
-  await button(portrait, 'Redo').tap();
-  await waitForLatex('y=x^{2}');
+  // Keys pressed within 600 ms undo together; on a slow machine they are several steps, so go all the way.
+  const steps = async (name, latex) => {
+    for (let i = 0; i < 4 && await expression.getAttribute('data-latex') !== latex; i++) {
+      const before = await expression.getAttribute('data-latex');
+      await button(portrait, name).tap();
+      await eventually(async () => assert.notEqual(await expression.getAttribute('data-latex'), before));
+    }
+    await waitForLatex(latex);
+  };
+  await steps('Undo', '');
+  await steps('Redo', 'y=x^{2}');
 
   // The system keyboard switch lets the OS keyboard (and input methods) come up beside the keypad.
   const inputMode = () => portrait.locator('textarea:focus').getAttribute('inputmode');
@@ -176,6 +183,85 @@ try {
   await button(landscape, 'Expressions').tap();
   await eventually(async () => assert.ok((await measure(landscape, '[data-plot]')).width > before.width));
   console.log('PASS landscape split, keypad dock and full-width graph');
+
+  // A tap that opens the keypad only places the caret: its click must not press the key that appears under the finger.
+  const setRows = (page, latex) => page.evaluate(latex => {
+    const { useGraph } = window.__locus, base = useGraph.getState().rows[0];
+    document.activeElement?.blur();
+    useGraph.setState({ keypad: false, active: null, selection: [], rows: latex.map((latex, i) => ({ ...base, id: `tap${i}`, latex })) });
+  }, latex);
+  const rowsAre = async page => (await graphState(page, 'rows')).map(row => row.latex);
+  const inside = page => page.evaluate(() => {
+    const field = document.activeElement.closest('.math-field'), caret = field.querySelector('.mf-caret').getBoundingClientRect();
+    const panel = field.closest('.expression-scroll').getBoundingClientRect();
+    return caret.top >= panel.top && caret.bottom <= panel.bottom;
+  });
+  for (const device of ['iPhone SE', 'Pixel 7', 'iPhone SE landscape']) {
+    const page = await open(devices[device]);
+    const pad = page.locator('.graph-keypad');
+    for (const latex of [[''], ['y=x+1', 'y=x', 'x']]) {
+      for (let i = 0; i < latex.length; i++) {
+        await setRows(page, latex);
+        await pad.waitFor({ state: 'hidden' });
+        await page.locator('[data-row] .math-field').nth(i).tap();
+        await pad.waitFor();
+        await page.waitForTimeout(200);
+        assert.deepEqual(await rowsAre(page), latex, `${device}: a tap changed the rows`);
+      }
+    }
+    assert.equal(await page.evaluate(() => localStorage.getItem('locus-system-keyboard')), null);
+    // Nothing in the tray's or the keypad's bar runs off the screen or over its neighbour.
+    const bars = await page.evaluate(() => ['.keypad-toolbar button', '.expression-tray button'].map(bar =>
+      [...document.querySelectorAll(bar)].map(b => b.getBoundingClientRect()).map(({ left, right }) => ({ left, right }))));
+    for (const bar of bars) bar.forEach((b, i) => assert.ok(b.right <= page.viewportSize().width && (!i || b.left >= bar[i - 1].right - 0.5), `${device}: a bar's buttons overlap`));
+    // Suggestions leave the keys free.
+    // The function list arrives from the engine after the first focus; what was typed before it shows none.
+    await eventually(async () => {
+      await setRows(page, ['']);
+      await page.locator('[data-row] .math-field').first().tap();
+      await button(pad, 'ABC').tap();
+      for (const letter of 'si') await button(pad, letter).tap();
+      await page.locator('[data-hint=complete]').waitFor({ timeout: 1000 });
+    }, 20000);
+    await button(pad, 'n').tap();
+    await eventually(async () => assert.deepEqual(await rowsAre(page), ['\\sin']));
+    await page.close();
+  }
+
+  const growing = await open(devices['iPhone SE']);
+  const pad = growing.locator('.graph-keypad');
+  await setRows(growing, ['1', '2', '3', 'x']);
+  await growing.locator('[data-row] .math-field').last().tap();
+  for (const key of ['÷', '2', '÷', '3']) await button(pad, key).tap();
+  await eventually(async () => assert.ok(await inside(growing), 'the denominator is out of view'));
+  await growing.setViewportSize({ width: 568, height: 320 });
+  await eventually(async () => assert.ok(await inside(growing), 'turning the phone hid the caret'));
+  // Holding Delete empties the row and stops there.
+  await setRows(growing, ['', 'abcdefgh']);
+  await growing.setViewportSize({ width: 320, height: 568 });
+  await growing.locator('[data-row] .math-field').last().tap();
+  const erase = await button(pad, 'Delete').boundingBox();
+  const touches = await growing.context().newCDPSession(growing);
+  await touches.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: erase.x + erase.width / 2, y: erase.y + erase.height / 2 }] });
+  await growing.waitForTimeout(1800);
+  await touches.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  assert.deepEqual(await rowsAre(growing), ['', '']);
+  // Enter in a cell goes down, as a keyboard's does.
+  await growing.evaluate(() => {
+    const { useGraph } = window.__locus, base = useGraph.getState().rows[0];
+    useGraph.setState({ rows: [{ ...base, latex: '', matrix: { rows: 2, cols: 2, cells: [['1', '2'], ['3', '4']] } }] });
+  });
+  await growing.locator('[data-matrix] [data-cell="0:1"]').tap();
+  await button(pad, 'New expression').tap();
+  await eventually(async () => assert.equal(await growing.evaluate(() => document.activeElement.closest('[data-cell]')?.dataset.cell), '1:1'));
+  assert.equal((await graphState(growing, 'rows')).length, 1);
+  await growing.close();
+
+  const tablet = await open(devices['iPad Mini']);
+  assert.equal(await tablet.locator('.expression-delete').first().evaluate(el => getComputedStyle(el).opacity), '1');
+  assert.ok((await button(tablet, 'Zoom in').boundingBox()).width >= 44);
+  await tablet.close();
+  console.log('PASS keypad-opening taps, bars, suggestions, growing rows, rotation, held Delete, Enter in cells and tablet targets');
 } finally {
   await browser.close();
 }

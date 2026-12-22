@@ -50,13 +50,23 @@ const ARROW_WIDTH_SHARE = 0.56;
 /** Stretches arrows shorter than `MIN_ARROW_SHARE` of the longest to that length, along their own direction. A zero vector has none and stays a point. */
 export function withMinimumReach<S extends { start: Pt; end: Pt }>(segments: S[]): S[] {
   const length = (s: S) => Math.hypot(s.end.x - s.start.x, s.end.y - s.start.y);
-  const floor = MIN_ARROW_SHARE * Math.max(0, ...segments.map(length));
+  const floor = MIN_ARROW_SHARE * segments.reduce((m, s) => Math.max(m, length(s)), 0);
   return segments.map((s) => {
     const l = length(s);
     if (!(l > 0) || l >= floor) return s;
     const k = floor / l;
     return { ...s, end: { x: s.start.x + (s.end.x - s.start.x) * k, y: s.start.y + (s.end.y - s.start.y) * k } };
   });
+}
+
+/** A curve can have more paths than a call can take arguments, so never `push(...items)`. */
+const append = <T>(to: T[], items: T[]) => { for (const item of items) to.push(item); };
+
+/** Finer stand-ins for shader-drawn graphs whose shader is still compiling, by the graph they stand in for. */
+const previews = new WeakMap<GraphOutput, GraphOutput>();
+export function setPreview(graph: GraphOutput, fine: GraphOutput) {
+  previews.set(graph, { ...graph, contours: fine.contours.length ? fine.contours : fine.segments, styled_contours: fine.styled_contours,
+    inequality_mesh: fine.inequality_mesh, inequality_mesh_colors: fine.inequality_mesh_colors });
 }
 
 type Emitted = { key: string; layers: Layer[]; curves: Pickable["curves"]; points: Pickable["points"]; exact: Pickable["exact"] };
@@ -78,10 +88,10 @@ export function build2D(result: SceneResult, rows: Row[], scale = 1, log: LogAxe
     let byKey = emitted.get(g);
     const hit = byKey?.get(key);
     if (hit) {
-      layers.push(...hit.layers);
-      pick.curves.push(...hit.curves);
-      pick.points.push(...hit.points);
-      pick.exact.push(...hit.exact);
+      append(layers, hit.layers);
+      append(pick.curves, hit.curves);
+      append(pick.points, hit.points);
+      append(pick.exact, hit.exact);
       return;
     }
     const start = [layers.length, pick.curves.length, pick.points.length, pick.exact.length];
@@ -97,10 +107,12 @@ export function build2D(result: SceneResult, rows: Row[], scale = 1, log: LogAxe
     const color: RGB = [paint[0], paint[1], paint[2]], fieldAlpha = g.color?.[3] ?? 1;
     const a = style.opacity * fieldAlpha, w = style.lineWidth * scale;
     const curves: Pt[][] = [];
+    // A strict inequality leaves its boundary out, so that line is never solid; dotted says the same.
+    const boundary = (kind: string | null | undefined) => (kind === "dashed" && style.lineStyle !== "dotted" ? "dashed" : style.lineStyle);
     const line = (paths: Pt[][], dash: "solid" | "dashed" | "dotted" = style.lineStyle, width = w, alpha = a) => {
       if (!paths.length || style.hideLines) return;
       layers.push({ id, kind: "line", paths, color, alpha, width, dash, colored: paths.some((p) => p.some((q) => q.c)) });
-      curves.push(...paths);
+      append(curves, paths);
     };
     // Triangles colored by a color field become one fill layer per color.
     const fill = (tris: [Pt, Pt, Pt][], colors: VertexColor[] | undefined, alpha: number) => {
@@ -138,7 +150,7 @@ export function build2D(result: SceneResult, rows: Row[], scale = 1, log: LogAxe
       if (!style.hideLines) {
         // Dashed boundaries are not available on the GPU stroke pass: they are drawn solid.
         for (const b of shader.boundaries ?? []) layers.push({ id, kind: "implicit", shader: b.program, color, alpha: a, width: w, ...(b.mask ? { mask: b.mask } : {}) });
-        if (g.contours.length) layers.push({ id, kind: "line", paths: g.contours, color, alpha: a, width: w, dash: g.boundary_style === "dashed" ? "dashed" : "solid", fallbackFor: id });
+        if (g.contours.length) layers.push({ id, kind: "line", paths: g.contours, color, alpha: a, width: w, dash: boundary(g.boundary_style), fallbackFor: id });
         if (shader.boundaries?.length) pick.exact.push({ id, owner: style.owner });
       }
     }
@@ -146,11 +158,11 @@ export function build2D(result: SceneResult, rows: Row[], scale = 1, log: LogAxe
     const styled = g.styled_contours ?? [];
     if (styled.length) {
       const first = layers.length;
-      for (const c of styled) line([c.points], c.style === "dashed" ? "dashed" : style.lineStyle);
+      for (const c of styled) line([c.points], boundary(c.style));
       // Coarse preview boundaries give way to the GPU strokes once those are drawn.
       if (shader?.kind === "fill" && shader.boundaries?.length) for (let i = first; i < layers.length; i++) (layers[i] as { fallbackFor?: string }).fallbackFor = id;
     }
-    else if (!shader) line(g.contours, g.boundary_style === "dashed" ? "dashed" : style.lineStyle);
+    else if (!shader) line(g.contours, boundary(g.boundary_style));
     if (!g.point_list_join || style.connectPoints) {
       for (const p of g.connected_paths) line([p.closed && p.points.length ? [...p.points, p.points[0]] : p.points], g.point_list_join ? style.lineStyle : p.style);
     }
@@ -182,7 +194,7 @@ export function build2D(result: SceneResult, rows: Row[], scale = 1, log: LogAxe
     if (g.field_segments?.length) {
       // Arrows are their own thing, not curves: the row's "hide lines" and dash style do not apply, the width
       // follows the line width slider, and an arrow is never a hover or trace target.
-      const max = Math.max(...g.field_segments.map((s) => s.magnitude), 1e-12);
+      const max = g.field_segments.reduce((m, s) => Math.max(m, s.magnitude), 1e-12);
       const segments = withMinimumReach(g.field_segments);
       const arrowWidth = w * ARROW_WIDTH_SHARE, arrowAlpha = 0.55 * a;
       const arrow = (paths: Pt[][], alpha: number) => {
@@ -254,7 +266,7 @@ export function build2D(result: SceneResult, rows: Row[], scale = 1, log: LogAxe
     if (latex !== undefined && !drawsGraph(latex, row.value?.type)) continue;
     graphs.set(id, row.graph);
     if (style.hidden) continue;
-    emit(id, style, row.graph);
+    emit(id, style, previews.get(row.graph) ?? row.graph);
   }
   for (const s of result.doc.shades) {
     const g = result.rows.get(s.pdf)?.graph;

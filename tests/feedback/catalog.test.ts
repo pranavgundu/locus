@@ -39,7 +39,16 @@ describe("search", () => {
   test("ignores a typed parenthesis and case", () => {
     expect(searchFunctions("SIN(", list)[0].name).toBe("sin");
   });
-  test("an empty query lists everything up to the limit", () => {
+  test("several words match separately, in the name first and then the signature or description", () => {
+    const more = [...list, { name: "stdev", signature: "stdev(list)", description: "Sample standard deviation." }];
+    expect(searchFunctions("std dev", more).map((f) => f.name)).toEqual(["stdev"]);
+    expect(searchFunctions("deviation standard", more).map((f) => f.name)).toEqual(["stdev"]);
+    expect(searchFunctions("sin x", more)[0].name).toBe("sin");
+    expect(searchFunctions("sin nothing", more)).toEqual([]);
+  });
+  test("an empty query lists everything, or as many as asked for", () => {
+    const many = Array.from({ length: 200 }, (_, i) => ({ name: `f${i}`, signature: `f${i}(x)`, description: "." }));
+    expect(searchFunctions("", many)).toHaveLength(200);
     expect(searchFunctions("", list, 3)).toHaveLength(3);
   });
 });

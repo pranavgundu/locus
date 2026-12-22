@@ -36,8 +36,8 @@ function rotation({ azimuth, elevation }: Camera3D): number[] {
 }
 
 export function toDesmos({ rows, settings: s, view, mode = "2d", camera }: Input): DesmosExport {
-  const lost = new Map<string, number>();
-  const drop = (what: string) => lost.set(what, (lost.get(what) ?? 0) + 1);
+  const lost = new Map<string, { count: number; why?: string }>();
+  const drop = (what: string, why?: string) => lost.set(what, { count: (lost.get(what)?.count ?? 0) + 1, why });
   const ids = new Map<string, string>();
   const known = new Set(rows.map(r => r.id));
   let next = 1;
@@ -48,7 +48,7 @@ export function toDesmos({ rows, settings: s, view, mode = "2d", camera }: Input
   const at = (r: Row) => (r.folder && known.has(r.folder) ? { folderId: ids.get(r.folder) } : {});
   for (const r of rows) {
     const id = ids.get(r.id)!;
-    if (r.kind === "folder" && r.folder && known.has(r.folder)) drop("nested folder (kept, but Desmos folders do not nest)");
+    if (r.kind === "folder" && r.folder && known.has(r.folder)) drop("nested folder", "kept, but Desmos folders do not nest");
     if (r.showWhen?.trim()) drop("show-when condition");
     if (r.kind === "folder") {
       list.push({ type: "folder", id, title: r.title, collapsed: r.collapsed, hidden: r.hidden });
@@ -57,17 +57,18 @@ export function toDesmos({ rows, settings: s, view, mode = "2d", camera }: Input
     } else if (r.kind === "table") {
       list.push({
         type: "table", id, ...at(r), ...(r.hidden ? { hidden: true } : {}),
-        columns: r.columns.map(c => ({ latex: c.latex, values: c.values.map(v => typed(v.trim())), color: color(c.color), hidden: c.hidden })),
+        columns: r.columns.map(c => ({ latex: c.latex, values: c.values.map(v => typed(v.trim())), color: color(c.color), hidden: c.hidden,
+          ...(c.pointStyle ? { pointStyle: c.pointStyle.toUpperCase() } : {}), ...(c.pointSize ? { pointSize: String(c.pointSize * 2) } : {}) })),
       });
     } else if (r.kind === "image") {
       drop("picture");
     } else if (r.matrix) {
-      drop("matrix grid (Desmos has no matrix type)");
+      drop("matrix grid", "Desmos has no matrix type");
     } else {
       list.push(expressionItem(r, typed(rowSource(r)), id, at(r)));
     }
   }
-  const dropped = [...lost].map(([what, n]) => `${n} ${what}${n === 1 ? "" : "s"}`);
+  const dropped = [...lost].map(([what, { count, why }]) => `${count} ${what}${count === 1 ? "" : "s"}${why ? ` (${why})` : ""}`);
   if (mode === "3d" && (s.perspective !== undefined || s.translucent || s.noLighting || s.richLighting)) dropped.push("3D lighting and perspective options");
 
   const log = (on: boolean | undefined, lo: number, hi: number) => on ? [10 ** lo, 10 ** hi] : [lo, hi];

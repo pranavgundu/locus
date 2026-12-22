@@ -18,6 +18,14 @@
   user-select: none;
 }
 .mf-field::-webkit-scrollbar { display: none; }
+
+/* An expression too long for its field fades out where it goes on (`markCut` in index.ts). */
+.mf-cut-left { --mf-from: transparent; }
+.mf-cut-right { --mf-to: transparent; }
+.mf-cut-left, .mf-cut-right {
+  -webkit-mask-image: linear-gradient(to right, var(--mf-from, #000), #000 22px, #000 calc(100% - 22px), var(--mf-to, #000));
+  mask-image: linear-gradient(to right, var(--mf-from, #000), #000 22px, #000 calc(100% - 22px), var(--mf-to, #000));
+}
 .mf-content { position: relative; isolation: isolate; display: inline-block; min-width: 0.5em; padding-right: 0.15em; line-height: 1.25; }
 
 /* The text box that receives keys and IME input is present but invisible. */

@@ -881,11 +881,7 @@ pub(super) fn eval(
                 .get(function_name)
                 .ok_or_else(|| format!("unknown function '{function_name}'"))?;
             if function.parameters.len() != args.len() - 2 {
-                return Err(format!(
-                    "{} expects {} derivative arguments",
-                    function_name,
-                    function.parameters.len()
-                ));
+                return Err(super::wrong_count(function_name, function.parameters.len()));
             }
             let at = args[1..args.len() - 1]
                 .iter()

@@ -31,6 +31,17 @@ describe("document history", () => {
     useGraph.getState().updateRow("a", { latex: "a=5" }, "type:a");
     expect(useGraph.getState().past).toHaveLength(1);
   });
+  test("one drag is one step however long it rests, and the next drag is another", () => {
+    // The store numbers presses from the page's pointer events; without a page the mark is set by hand.
+    const edit = (v: number) => useGraph.getState().updateRow("a", { latex: `a=${v}` }, "slide:a");
+    edit(2);
+    useGraph.setState({ lastEdit: { key: "slide:a", at: performance.now() - 5000 } });
+    edit(3);
+    expect(useGraph.getState().past).toHaveLength(2);
+    useGraph.setState({ lastEdit: { key: "slide:a", at: performance.now(), drag: 1 } });
+    edit(4);
+    expect(useGraph.getState().past).toHaveLength(3);
+  });
   test("unchanged edits and missing rows preserve redo and history", () => {
     useGraph.getState().setTitle("Edited"); useGraph.getState().undo();
     const before = useGraph.getState();
@@ -72,6 +83,19 @@ describe("document history", () => {
     useGraph.getState().redo(); expect(ids()).toEqual(["z"]);
     expect(useGraph.getState()).toMatchObject({ view: imported.view, mode: "2d", camera: DEFAULT_CAMERA });
   });
+});
+
+test("undo and redo never set a paused slider going", () => {
+  const { setState, getState } = useGraph;
+  const playing = (on: boolean) => ({ rows: getState().rows.map(r => r.id === "a" ? { ...r, playing: on } as Row : r) });
+  setState({ rows: [row("a"), row("b")], past: [], future: [] });
+  getState().commit(() => playing(true));
+  getState().updateRow("b", { latex: "b=2" });
+  setState(playing(false));
+  getState().undo();
+  expect(getState().rows[0]).toMatchObject({ playing: false });
+  getState().undo(); getState().redo(); getState().redo();
+  expect(getState().rows[0]).toMatchObject({ playing: false });
 });
 
 describe("folders, selection and focus", () => {
@@ -218,4 +242,43 @@ test("a row deep inside a hidden folder is not drawn, but its definition still c
   expect(doc.styles.get("deep")?.hidden).toBe(true);
   expect(doc.styles.get("out")?.hidden).toBe(false);
   expect(doc.expressions.some(e => e.id === "deep")).toBe(true);
+});
+
+test("a row picked on the graph opens the folders around it without an undo step", () => {
+  useGraph.setState({ rows: [folder("f", true), { ...folder("g", true), folder: "f" }, row("a", "g"), folder("h", true), row("b", "h")] });
+  useGraph.getState().showRow("a");
+  expect(useGraph.getState()).toMatchObject({ selection: ["a"], chosen: false, shown: { id: "a" }, past: [] });
+  expect(visibleRows(useGraph.getState().rows).map(r => r.id)).toEqual(["f", "g", "a", "h"]);
+  useGraph.getState().showRow("gone");
+  expect(useGraph.getState().selection).toEqual(["a"]);
+});
+
+test("only a selection made from the list counts as chosen, until a row is typed in", () => {
+  useGraph.getState().select("a", "replace");
+  expect(useGraph.getState().chosen).toBe(false);
+  useGraph.getState().select("a", "replace", true);
+  expect(useGraph.getState().chosen).toBe(true);
+  useGraph.getState().setActive("a");
+  expect(useGraph.getState().chosen).toBe(false);
+  useGraph.getState().selectAll();
+  expect(useGraph.getState()).toMatchObject({ selection: ["a", "b", "c"], chosen: true });
+});
+
+test("a row added to a collapsed folder, or moved in with the keyboard, opens it", () => {
+  useGraph.setState({ rows: [folder("f", true), row("a", "f"), row("b")] });
+  useGraph.getState().moveRows(["b"], null, "f");
+  expect(visibleRows(useGraph.getState().rows).map(r => r.id)).toEqual(["f"]);
+  useGraph.getState().insertRow(row("c"), "f");
+  expect(visibleRows(useGraph.getState().rows).map(r => r.id)).toEqual(["f", "c", "a", "b"]);
+  useGraph.setState({ rows: [folder("f", true), row("a", "f"), row("b")] });
+  useGraph.getState().moveRows(["b"], null, "f", true);
+  expect(visibleRows(useGraph.getState().rows).map(r => r.id)).toEqual(["f", "a", "b"]);
+});
+
+test("a new graph has square units on the graph paper there is", () => {
+  useGraph.setState({ graphSize: { width: 1000, height: 500 } });
+  useGraph.getState().clearAll();
+  expect(useGraph.getState().view).toEqual({ xMin: -10, xMax: 10, yMin: -5, yMax: 5 });
+  useGraph.getState().load({ title: "", rows: [], settings: DEFAULT_SETTINGS });
+  expect(useGraph.getState().view).toEqual({ xMin: -10, xMax: 10, yMin: -5, yMax: 5 });
 });

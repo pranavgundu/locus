@@ -163,7 +163,9 @@ export type ExpressionRow = Base & {
 };
 export type NoteRow = Base & { kind: "note"; text: string };
 export type FolderRow = Base & { kind: "folder"; title: string; collapsed: boolean; hidden: boolean };
-type TableColumn = { id: string; latex: string; values: string[]; color: Color; hidden: boolean };
+export type TableColumn = { id: string; latex: string; values: string[]; color: Color; hidden: boolean;
+  /** Point mark and radius, as on `ExpressionRow`. */
+  pointStyle?: PointShape; pointSize?: number };
 export type TableRow = Base & {
   kind: "table";
   columns: TableColumn[];

@@ -52,6 +52,40 @@ fn arrow_3d(start: Vec3, direction: Vec3, reach: f64) -> Vec<Vec3> {
     ]
 }
 
+/// One 3D vector: its shaft and a head of four barbs, two in the plane of `arrow_3d` and two across it, so
+/// that it shows from every side. The proportions are those of a vector in the plane.
+pub(super) fn vector_3d(start: Vec3, end: Vec3) -> Vec<Vec3> {
+    let (x, y, z) = (end.x - start.x, end.y - start.y, end.z - start.z);
+    let reach = x.hypot(y).hypot(z);
+    if reach == 0.0 || !reach.is_finite() {
+        return vec![start, end];
+    }
+    let direction = Vec3 { x: x / reach, y: y / reach, z: z / reach };
+    let flat = direction.x.hypot(direction.y);
+    let side = if flat > 1e-9 {
+        Vec3 { x: direction.y / flat, y: -direction.x / flat, z: 0.0 }
+    } else {
+        Vec3 { x: 1.0, y: 0.0, z: 0.0 }
+    };
+    let across = Vec3 {
+        x: direction.y * side.z - direction.z * side.y,
+        y: direction.z * side.x - direction.x * side.z,
+        z: direction.x * side.y - direction.y * side.x,
+    };
+    let mut path = vec![start, end];
+    for (wing, sign) in [(side, 1.0), (side, -1.0), (across, 1.0), (across, -1.0)] {
+        let at = |tip: f64, d: f64, w: f64| tip - 0.15 * reach * (d - 0.5 * sign * w);
+        path.push(Vec3 {
+            x: at(end.x, direction.x, wing.x),
+            y: at(end.y, direction.y, wing.y),
+            z: at(end.z, direction.z, wing.z),
+        });
+        path.push(end);
+    }
+    path.pop();
+    path
+}
+
 /// Arrows of a planar field (dx, dy) drawn in space on the floor plane z = 0.
 pub(super) fn field_arrows_3d(
     dx: String,

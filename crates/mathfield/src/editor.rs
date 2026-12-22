@@ -236,6 +236,9 @@ impl Editor {
             // The subscript of `x1` ends where the digits do.
             self.leave_auto_subscript();
         }
+        if let Some(depth) = self.leaves_fraction_before(c) {
+            self.move_out_to(depth);
+        }
         if self.leaves_script_before(c) {
             // `x^2!=3`: the `!` was the first half of ≠, not a factorial in the exponent.
             let unequal = c == '=' && self.row().len() > 1 && self.previous() == Some(&Node::Char('!'));
@@ -380,6 +383,28 @@ impl Editor {
         }
         self.cursor.offset == self.row().len()
             && matches!(self.owner_at(self.cursor.path.len() - 1), Node::Script { .. })
+    }
+
+    /// How deep the bracket is whose next item a separator typed now starts: `(sin(x)/x,` goes on
+    /// after the fraction, since a bare separator means nothing inside a denominator.
+    fn leaves_fraction_before(&self, c: char) -> Option<usize> {
+        if !matches!(c, ',' | ';') || !self.options.break_out_of_scripts.contains(c) || self.row().is_empty() {
+            return None;
+        }
+        let mut end = self.cursor.offset == self.row().len();
+        let mut left = false;
+        for depth in (0..self.cursor.path.len()).rev() {
+            let step = self.cursor.path[depth];
+            match self.owner_at(depth) {
+                Node::Delim { .. } => return left.then_some(depth + 1),
+                Node::Frac { .. } if end && step.slot == 1 => left = true,
+                Node::Script { .. } if end => {}
+                _ => return None,
+            }
+            let row = row_at(&self.root, &self.cursor.path[..depth]).expect("valid path");
+            end = step.node + 1 == row.len();
+        }
+        None
     }
 
     /// Digits after a letter make its subscript, unless the letters and digits so far

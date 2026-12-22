@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { keypadTarget } from "./fields";
 import { revealExpressionEditor, touchInputMode, usesTouchKeypad } from "./mobile";
 import { useGraph } from "../state/store";
-import { MathField as Field, type Config } from "../mathfield";
+import { latexFromPaste, MathField as Field, type Config } from "../mathfield";
 import { AUTO_COMMANDS, AUTO_OPERATOR_NAMES, SCRIPT_BREAKS, UNDERSCORED_FUNCTIONS } from "../lib/words";
 import { isTableMacro } from "../lib/table";
 import { completedTemplate, polarTemplate, type PolarTemplate } from "../lib/polar";
 import { callAtCaret, completions, functionCatalog, insertionSteps, insertsWhole, insideGroup, loadCatalog, type FunctionInfo } from "../lib/catalog";
-import { Hint, type HintState } from "./Hint";
+import { pastedBlock } from "../lib/block";
+import { Hint, optionId, type HintState } from "./Hint";
 
 export type MathAction =
   | { text: string }
@@ -32,6 +33,10 @@ export type MathInputHandle = { focus: (atEnd?: boolean | "start") => void; perf
 type Props = {
   value: string;
   placeholder?: string;
+  /** What a screen reader calls the field, whether it has a mistake, and the id of the message about it. */
+  label?: string;
+  invalid?: boolean;
+  describedBy?: string;
   /** `run` changes where an undo step has to start (a paste, a cut, a keypad key), so it belongs in the
    *  store's coalescing key: edits with one `run` may merge, others never do. */
   onChange: (latex: string, run: number) => void;
@@ -45,6 +50,11 @@ type Props = {
   onExit?: (side: "left" | "right", deleting: boolean) => void;
   onDeleteEmpty?: () => void;
   onMove?: (direction: "up" | "down") => void;
+  /** Several lines were pasted: the field now holds `latex` (the first of them, where the caret was) and
+   *  `more` are the rest. Without this the lines are read as one expression. */
+  onLines?: (latex: string, more: string[]) => void;
+  /** The cells of a spreadsheet were pasted. The field is as it was. */
+  onCells?: (cells: string[][]) => void;
   onFocus?: () => void;
   onBlur?: () => void;
   handle?: (handle: MathInputHandle | null) => void;
@@ -57,9 +67,28 @@ type Snapshot = { latex: string; caret?: string };
 type MathField = Field;
 type MathConfig = Config;
 
+/** The vocabulary and typing rules of every editor. */
+const TYPING: MathConfig = {
+  scriptsRequireOperand: true,
+  // The break set makes operators, relations and separators leave a sub/superscript instead of extending it, so `x^2*y` and
+  // `y_1~m` continue at top level.
+  breakOutOfScripts: SCRIPT_BREAKS,
+  sumStartsWithNEquals: true,
+  // Desmos: digits typed straight after a letter are its subscript (`x1` → x₁).
+  autoSubscriptNumerals: true,
+  autoCommands: AUTO_COMMANDS,
+  autoOperatorNames: AUTO_OPERATOR_NAMES,
+};
+
+/** With the decimal comma, `2,5` is a number, so a comma goes on in an exponent or a denominator. */
+const typing = (decimalComma?: boolean): MathConfig => decimalComma ? { ...TYPING, breakOutOfScripts: SCRIPT_BREAKS.replace(",", "") } : TYPING;
+
 /** Two edits closer together than this merge into a single undo step. */
 const COALESCE_MS = 600;
 const HISTORY_LIMIT = 150;
+
+/** How long typing has to pause before a screen reader is given the expression again. */
+const SPEAK_MS = 800;
 
 const NO_HISTORY = -1e9;
 /** Undo runs are numbered across every editor, so a row's next editor never reuses one. */
@@ -91,10 +120,15 @@ export function MathInput(props: Props) {
   const typedAt = useRef("");
   /** `#` and the digits typed after it, toward a `#24` matrix shortcut. */
   const dims = useRef("");
+  const decimalComma = useGraph((s) => s.settings.decimalComma);
+  useEffect(() => { fieldRef.current?.configure({ breakOutOfScripts: typing(decimalComma).breakOutOfScripts }); }, [decimalComma]);
   const [latex, setLatex] = useState(props.value);
   const [focused, setFocused] = useState(false);
   /** What the screen-reader region says: the caret's place after a move, or (null) the document. */
   const [spoken, setSpoken] = useState<string | null>(null);
+  /** The document in words, once typing it paused. */
+  const [told, setTold] = useState<{ latex: string; words: string } | null>(null);
+  const suggestions = useId();
   /** Function suggestions while a name is typed, then the signature while its arguments are (src/lib/catalog.ts). */
   const [hint, setHint] = useState<HintState | null>(null);
   const hintRef = useRef<HintState | null>(null);
@@ -185,6 +219,7 @@ export function MathInput(props: Props) {
     refreshHint();
     setSpoken(field.describeCaret());
   };
+  const pasteBlockRef = useRef<(text: string) => boolean>(() => false);
   const editedRef = useRef(edited);
   editedRef.current = edited;
   const movedRef = useRef(moved);
@@ -319,6 +354,33 @@ export function MathInput(props: Props) {
     updateHintRef.current();
   };
 
+  /** Paste clipboard text that is several expressions or a block of cells; false when it is one
+   *  expression, which the editor pastes. The caller changes the list in a single undo step. */
+  const pasteBlock = (text: string): boolean => {
+    const field = fieldRef.current;
+    const { onLines, onCells } = latest.current;
+    const block = field && (onLines || onCells) ? pastedBlock(text) : null;
+    if (!field || !block || !("cells" in block ? onCells : onLines)) return false;
+    isolated.current = false;
+    if ("cells" in block) onCells!(block.cells);
+    else {
+      suspended.current = true;
+      try {
+        field.paste(block.lines[0]);
+      } finally {
+        suspended.current = false;
+      }
+      const value = field.latex();
+      history.current.prev = { latex: value, caret: field.caretState() };
+      emitted.current = value;
+      setLatex(value);
+      setHint(null);
+      onLines!(value, block.lines.slice(1).map((line) => latexFromPaste(line, typing(useGraph.getState().settings.decimalComma))));
+    }
+    boundary();
+    return true;
+  };
+
   /** Take the typed trigger back out without publishing, so the grid replaces it in one undo step. */
   const replaceWithMatrix = (typed: number, rows?: number, cols?: number) => {
     const field = fieldRef.current;
@@ -385,16 +447,9 @@ export function MathInput(props: Props) {
     const element = host.current;
     if (!element) return;
     const config: MathConfig = {
-      scriptsRequireOperand: true,
-      // The break set makes operators, relations and separators leave a sub/superscript instead of extending it, so `x^2*y` and
-      // `y_1~m` continue at top level.
-      breakOutOfScripts: SCRIPT_BREAKS,
-      sumStartsWithNEquals: true,
-      // Desmos: digits typed straight after a letter are its subscript (`x1` → x₁).
-      autoSubscriptNumerals: true,
-      autoCommands: AUTO_COMMANDS,
-      autoOperatorNames: AUTO_OPERATOR_NAMES,
+      ...typing(useGraph.getState().settings.decimalComma),
       onTypedText: (text) => typedText(text),
+      onPaste: (text) => pasteBlockRef.current(text),
       onKey: (_key, event) => {
         const shown = hintRef.current;
         if (shown?.kind === "complete" && !event.metaKey && !event.ctrlKey && !event.altKey) {
@@ -588,6 +643,8 @@ export function MathInput(props: Props) {
     } else if (typeof action === "object" && "paste" in action) {
       boundary();
       isolated.current = true;
+      // Into a new row, the caret belongs to that row now.
+      if (pasteBlock(action.paste)) return;
       field.paste(action.paste);
     } else if (typeof action === "object" && "call" in action) {
       keyed();
@@ -618,15 +675,60 @@ export function MathInput(props: Props) {
     if (focus) field.focus();
   };
 
-  const speak = () => {
-    if (!focused) return "";
-    try {
-      if (spoken) return spoken;
-      return fieldRef.current?.mathspeak() || (latex ? "" : "Empty expression");
-    } catch {
-      return "";
+  useEffect(() => {
+    const input = host.current?.querySelector("textarea");
+    if (!input) return;
+    const set = (name: string, value: string | undefined) => { if (value) input.setAttribute(name, value); else input.removeAttribute(name); };
+    set("aria-label", props.label ?? "Math expression");
+    set("aria-invalid", props.invalid ? "true" : undefined);
+    set("aria-describedby", props.describedBy);
+  }, [props.label, props.invalid, props.describedBy]);
+
+  pasteBlockRef.current = pasteBlock;
+
+  // Read out at every key, an expression queues up whole behind each letter; it waits for a pause instead.
+  useEffect(() => {
+    if (!focused || spoken !== null) return;
+    const timer = setTimeout(() => {
+      try {
+        setTold({ latex, words: fieldRef.current?.mathspeak() || (latex ? "" : "Empty expression") });
+      } catch { /* the field went away */ }
+    }, SPEAK_MS);
+    return () => clearTimeout(timer);
+  }, [focused, spoken, latex]);
+  const speech = !focused ? "" : spoken ?? (told?.latex === latex ? told.words : "");
+
+  // The text box points a screen reader at the suggestions and the chosen one.
+  const chosen = focused && hint?.kind === "complete" ? hint.index : -1;
+  useEffect(() => {
+    const keyboard = fieldRef.current?.keyboard;
+    if (!keyboard) return;
+    keyboard.setAttribute("aria-autocomplete", "list");
+    keyboard.setAttribute("aria-haspopup", "listbox");
+    if (chosen < 0) {
+      keyboard.removeAttribute("aria-controls");
+      keyboard.removeAttribute("aria-activedescendant");
+    } else {
+      keyboard.setAttribute("aria-controls", suggestions);
+      keyboard.setAttribute("aria-activedescendant", optionId(suggestions, chosen));
     }
-  };
+  }, [chosen, suggestions]);
+
+  // The row being typed in stays in view as it grows and as the panel around it changes size.
+  useEffect(() => {
+    const editor = host.current?.parentElement;
+    const panel = editor?.closest(".expression-scroll");
+    if (!focused || !editor || !panel) return;
+    let settled = false;
+    const observer = new ResizeObserver(() => {
+      // The first report is of the sizes as they are.
+      if (settled) revealExpressionEditor(editor);
+      settled = true;
+    });
+    observer.observe(editor);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [focused]);
 
   return (
     <div
@@ -663,8 +765,8 @@ export function MathInput(props: Props) {
       {!latex && !focused && (
         <span className="math-placeholder">{props.placeholder ?? "Type an expression"}</span>
       )}
-      <span className="sr-only" aria-live="polite" aria-atomic="true">{speak()}</span>
-      {hint && focused && <Hint hint={hint} anchor={host.current} onPick={acceptHint} />}
+      <span className="sr-only" aria-live="polite" aria-atomic="true">{speech}</span>
+      {hint && focused && <Hint hint={hint} anchor={host.current} onPick={acceptHint} id={suggestions} />}
     </div>
   );
 }

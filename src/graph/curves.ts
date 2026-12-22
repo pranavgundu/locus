@@ -40,13 +40,15 @@ export class CurveIndex {
     return [cell(Math.min(a.x, b.x), v.x_min, v.x_max), cell(Math.max(a.x, b.x), v.x_min, v.x_max),
       cell(Math.min(a.y, b.y), v.y_min, v.y_max), cell(Math.max(a.y, b.y), v.y_min, v.y_max)];
   }
-  nearest(p: Pt, sx: number, sy: number, radius: number): { d: number; p: Pt; owner: string; id: string } | null {
+  /** The nearest point on any curve within `radius` pixels, or on `only` one row's curves. */
+  nearest(p: Pt, sx: number, sy: number, radius: number, only?: string): { d: number; p: Pt; owner: string; id: string } | null {
     this.build();
     const [x0, x1, y0, y1] = this.cells({ x: p.x - radius / sx, y: p.y - radius / sy }, { x: p.x + radius / sx, y: p.y + radius / sy });
     let best: { d: number; p: Pt; owner: string; id: string } | null = null;
     let distance = radius * radius;
     // Project onto the nearest member without enumerating the family.
     for (const { periodic, owner, id } of this.periodic) {
+      if (only !== undefined && owner !== only) continue;
       const { axis, spacing, offset } = periodic!;
       const delta = (p[axis] - offset) % spacing;
       const shift = Math.round(delta / spacing) * spacing - delta;
@@ -58,7 +60,7 @@ export class CurveIndex {
     }
     const seen = new Set<Segment>();
     const test = (s: Segment) => {
-      if (seen.has(s)) return;
+      if (seen.has(s) || (only !== undefined && s.owner !== only)) return;
       seen.add(s);
       const ax = (s.a.x - p.x) * sx, ay = (s.a.y - p.y) * sy;
       const dx = (s.b.x - s.a.x) * sx, dy = (s.b.y - s.a.y) * sy, length = dx * dx + dy * dy;

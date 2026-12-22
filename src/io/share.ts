@@ -1,5 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
-import { openGraphData, serializeGraph } from "./files";
+import { openGraphData, openedNote, serializeGraph } from "./files";
 
 /**
  * Sharing a graph as a link. The whole graph travels in the link's fragment (`#g=...`), compressed
@@ -96,13 +96,15 @@ export function withoutRemoteImages(graph: unknown): { graph: unknown; removed: 
 const LEFT_OUT = "Pictures from the web were left out.";
 
 /** Open the graph a location hash carries, replacing the current one (version history keeps it).
- *  Returns null if the hash is no share link, true if a graph was opened, else the error. */
+ *  Returns null if the hash is no share link, true if a graph was opened, else what to say: the
+ *  error, or what the person should know about the graph that opened. */
 export async function openSharedHash(hash: string): Promise<true | string | null> {
   const result = await readShareFragment(hash);
   if (!result) return null;
   if ("error" in result) return result.error;
   const { graph, removed } = withoutRemoteImages(result.graph);
-  if (openGraphData(graph)) return removed ? LEFT_OUT : true;
+  const opened = openGraphData(graph);
+  if (opened) return [removed ? LEFT_OUT : "", await openedNote(opened)].filter(Boolean).join(" ") || true;
   return removed ? "That link held only pictures from the web, which were left out." : "That link is not a Locus graph.";
 }
 

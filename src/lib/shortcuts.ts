@@ -56,6 +56,8 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "style", group: "Expressions", label: "Style the current expression", ...both("Ctrl+Shift+O"), whileTyping: true },
   { id: "move-up", group: "Expressions", label: "Move the current row up", ...both("Alt+ArrowUp"), whileTyping: true },
   { id: "move-down", group: "Expressions", label: "Move the current row down", ...both("Alt+ArrowDown"), whileTyping: true },
+  { id: "move-in", group: "Expressions", label: "Move the current row into the folder above or below", mac: ["Ctrl+Cmd+]"], other: ["Alt+]"], whileTyping: true },
+  { id: "move-out", group: "Expressions", label: "Move the current row out of its folder", mac: ["Ctrl+Cmd+["], other: ["Alt+["], whileTyping: true },
   { id: "collapse-all", group: "Expressions", label: "Collapse every folder", ...both("Alt+Shift+ArrowUp"), whileTyping: true },
   { id: "expand-all", group: "Expressions", label: "Expand every folder", ...both("Alt+Shift+ArrowDown"), whileTyping: true },
   { id: "select-all", group: "Expressions", label: "Select every row (when not typing)", ...both("Mod+A") },
@@ -72,7 +74,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "graph-zoom-keys", group: "Graph", label: "Zoom, when the graph has focus", ...both("=", "-") },
 
   { id: "enter", group: "Typing math", label: "New expression below", ...both("Enter") },
-  { id: "rows", group: "Typing math", label: "Previous or next expression", ...both("ArrowUp", "ArrowDown") },
+  { id: "rows", group: "Typing math", label: "Previous or next expression, note or folder", ...both("ArrowUp", "ArrowDown") },
   { id: "tab", group: "Typing math", label: "Next blank, or out of an exponent", ...both("Tab") },
   { id: "word", group: "Typing math", label: "Move by word", mac: ["Alt+ArrowLeft", "Alt+ArrowRight"], other: ["Ctrl+ArrowLeft", "Ctrl+ArrowRight"] },
   { id: "word-select", group: "Typing math", label: "Select by word", mac: ["Alt+Shift+ArrowLeft"], other: ["Ctrl+Shift+ArrowLeft"] },
@@ -87,7 +89,7 @@ export const SHORTCUTS: Shortcut[] = [
 export const HANDLED = new Set([
   "help", "palette", "undo", "redo", "save", "open", "export", "clear", "settings", "guide", "keypad", "mode", "angle", "theme", "present",
   "list", "add-expression", "add-note", "add-folder", "add-table", "add-image", "duplicate", "delete", "hide", "style",
-  "move-up", "move-down", "collapse-all", "expand-all", "select-all", "remove-selected", "deselect",
+  "move-up", "move-down", "move-in", "move-out", "collapse-all", "expand-all", "select-all", "remove-selected", "deselect",
   "zoom-in", "zoom-out", "zoom-home", "zoom-fit", "focus-graph",
 ]);
 
@@ -108,7 +110,7 @@ function parse(keys: string): Chord {
   };
 }
 
-const CODES: Record<string, string> = { Equal: "=", Minus: "-", Slash: "/", Digit0: "0", NumpadAdd: "=", NumpadSubtract: "-" };
+const CODES: Record<string, string> = { Equal: "=", Minus: "-", Slash: "/", BracketLeft: "[", BracketRight: "]", Digit0: "0", NumpadAdd: "=", NumpadSubtract: "-" };
 
 /** The key an event names, as written in the table. */
 function eventKey(e: KeyboardEvent): string {
@@ -132,8 +134,9 @@ const table = SHORTCUTS.filter((s) => HANDLED.has(s.id))
 export function match(e: KeyboardEvent): Shortcut | undefined {
   const key = eventKey(e);
   return table.find(({ chord: c }) => c.key === key && c.ctrl === e.ctrlKey && c.meta === e.metaKey && c.alt === e.altKey
-    // Shifted punctuation (`+`, `?`) carries its own shift, so `=` and `/` ignore it.
-    && (c.shift === e.shiftKey || (!c.shift && (e.key === "+" || e.key === "?"))))?.shortcut;
+    // Shifted punctuation carries its own shift, so `=` and `/` ignore it: `+`, `?`, and `/` itself on
+    // layouts that shift it (⇧7 on a German keyboard).
+    && (c.shift === e.shiftKey || (!c.shift && /^[+?/]$/.test(e.key))))?.shortcut;
 }
 
 const MAC_GLYPHS: Record<string, string> = { Ctrl: "⌃", Alt: "⌥", Shift: "⇧", Cmd: "⌘", Mod: "⌘" };

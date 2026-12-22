@@ -605,3 +605,41 @@ fn oscillation_bounds_include_nested_functions_and_degree_mode() {
             < 1e-10
     );
 }
+
+#[test]
+fn branches_that_cross_at_a_small_angle_meet() {
+    // Every point of a branch near the crossing has some drawn segment within one lattice cell of it.
+    let context = Context::default();
+    let (half, resolution) = (10.0, 100);
+    let pi = std::f64::consts::PI;
+    type Branch = fn(f64) -> f64;
+    let shallow: [Branch; 2] = [|x| 0.31 * x, |x| 0.45 * x];
+    let waves: [Branch; 2] = [|x| (6.5 * std::f64::consts::PI - x) / x, |x| (0.5 * std::f64::consts::PI + x) / x];
+    for (source, branches, at) in [
+        ("(y-0.31x)*(y-0.45x)+0*sin(x*y)=0", shallow, 0.0),
+        ("sin(x*y)=cos(x)", waves, 3.0 * pi),
+    ] {
+        for shift in [0.0, 0.0123, 0.0377] {
+            let viewport = Viewport { x_min: -half + shift, x_max: half + shift, y_min: -half + shift, y_max: half + shift };
+            let options = SamplingOptions { contour_resolution: resolution, ..SamplingOptions::default() };
+            let graph = classify_source("c", source, &context).unwrap();
+            let contours = sample_graphs_with_context(&[graph], viewport, options, &context).unwrap().remove(0).contours;
+            let cell = 2.0 * half / (4 * resolution) as f64;
+            for i in -40..=40 {
+                let x = at + f64::from(i) * cell * 0.25;
+                for branch in branches {
+                    let y = branch(x);
+                    if x == 0.0 && !y.is_finite() || x > viewport.x_max || y.abs() > half {
+                        continue;
+                    }
+                    let nearest = contours.iter().flat_map(|path| path.windows(2)).map(|s| {
+                        let (ex, ey) = (s[1].x - s[0].x, s[1].y - s[0].y);
+                        let t = (((x - s[0].x) * ex + (y - s[0].y) * ey) / (ex * ex + ey * ey)).clamp(0.0, 1.0);
+                        (s[0].x + t * ex - x).hypot(s[0].y + t * ey - y)
+                    }).fold(f64::INFINITY, f64::min);
+                    assert!(nearest < cell, "{source} shift {shift} at ({x}, {y}): {} cells", nearest / cell);
+                }
+            }
+        }
+    }
+}

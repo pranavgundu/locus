@@ -41,3 +41,18 @@ test("vertical cross-sections hold x or y constant and stay on the surface", () 
   for (const [p, q] of surfaceContours(t, 3, "y")) expect(p.y).toBe(q.y);
   expect(contourLevels(t, 3, "x")).toEqual([1, 2, 3]);
 });
+
+test("levels spread over the part of the surface the box shows", () => {
+  // z=x² sampled on a box that ends at 5: the mesh climbs to 25.
+  const strip = Array.from({ length: 40 }, (_, i) => -5 + i / 4).flatMap((x) => {
+    const [a, b] = [x, x + 0.25];
+    return [tri([a, -5, a * a], [b, -5, b * b], [a, 5, a * a]), tri([b, -5, b * b], [b, 5, b * b], [a, 5, a * a])];
+  });
+  const mesh = surfaceMesh(strip);
+  expect(levels(mesh, 4).filter((z) => z < 5).length).toBe(0);
+  expect(levels(mesh, 4, "z", 5)).toEqual([1, 2, 3, 4]);
+  for (const [p, q] of contours(mesh, 4, "z", 5)) expect(Math.max(p.z, q.z)).toBeLessThan(5);
+  // A part wholly outside the box, even one at a visible height, does not count.
+  const aside = surfaceMesh([...strip, tri([9, 0, -4], [8, 0, -4], [9, 1, -3])]);
+  expect(levels(aside, 4, "z", 5)).toEqual([1, 2, 3, 4]);
+});

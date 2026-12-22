@@ -94,3 +94,16 @@ test("distribution shading follows its bounds on log axes", () => {
   expect([Math.min(...xs), Math.max(...xs)]).toEqual([0, 2]);
   expect(Math.min(...ys)).toBe(result.bounds.y_min);
 });
+
+test("a curve in more pieces than a call can take arguments is still drawn", () => {
+  const segments = Array.from({ length: 300_000 }, () => [{ x: 0, y: 0 }, { x: 1, y: 1 }]);
+  const result = scene({ segments });
+  for (let i = 0; i < 2; i++) expect(build2D(result, []).pick.curves[0].paths).toHaveLength(300_000);
+});
+test("a strict inequality's boundary is dashed, or dotted when the row asks for dots", () => {
+  for (const [lineStyle, dash] of [["solid", "dashed"], ["dashed", "dashed"], ["dotted", "dotted"]] as const) {
+    const result = scene({ contours: [[{ x: -1, y: 0 }, { x: 1, y: 0 }]], boundary_style: "dashed" });
+    result.doc.styles.get("g")!.lineStyle = lineStyle;
+    expect(build2D(result, []).layers[0]).toMatchObject({ kind: "line", dash });
+  }
+});

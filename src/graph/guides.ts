@@ -4,8 +4,14 @@ import type { ExpressionRow, GraphSettings } from "../state/model";
 type LabelStyle = Pick<ExpressionRow, "labelSize" | "labelAnchor" | "labelAngle" | "labelNoOutline">;
 export type ExportPointLabel = { x: number; y: number; text: string; row: LabelStyle };
 
-export function pointLabelLayout(row: LabelStyle) {
-  const anchor = row.labelAnchor && row.labelAnchor !== "auto" ? row.labelAnchor : "above-right";
+/** Where a point's label goes. An automatic label stands above and to the right, or on the other side where the
+ *  edge of the graph would cut it off: `at` gives the point, the graph's size and the label's width, in pixels. */
+export function pointLabelLayout(row: LabelStyle, at?: { x: number; y: number; width: number; height: number; text: number }) {
+  let anchor: string = row.labelAnchor && row.labelAnchor !== "auto" ? row.labelAnchor : "above-right";
+  if (at && anchor === "above-right" && row.labelAnchor !== "above-right" && !row.labelAngle && at.x >= 0 && at.x <= at.width && at.y >= 0 && at.y <= at.height) {
+    const tall = 15 * (row.labelSize ?? 1) * 1.2 + 7.2, wide = at.text + 9;
+    anchor = `${at.y < tall && at.y + tall <= at.height ? "below" : "above"}-${at.x + wide > at.width && at.x >= wide ? "left" : "right"}`;
+  }
   const left = anchor.endsWith("left"), right = anchor.endsWith("right");
   const above = anchor.startsWith("above"), below = anchor.startsWith("below");
   return {
@@ -14,6 +20,18 @@ export function pointLabelLayout(row: LabelStyle) {
     dx: left ? -9 : right ? 9 : 0, dy: above ? -7.2 : below ? 7.2 : 0,
     angle: -(row.labelAngle ?? 0) * Math.PI / 180,
   };
+}
+
+type Box = { x: number; y: number; w: number; h: number };
+/** The corner of a coordinate label `text` px wide for a dot at `s`: above and to the right, moved to the other
+ *  side where the graph's edge or the zoom buttons (`avoid`) would hide it. `lift` clears a finger. */
+export function traceLabelPlace(s: { x: number; y: number }, text: number, width: number, height: number, options: { lift?: boolean; below?: boolean; avoid?: Box | null } = {}) {
+  const tall = 22, above = s.y - (options.lift ? 60 : 26), under = s.y + 8;
+  const top = (options.below ? under + tall <= height : above < 2) ? under : above;
+  const fits = (left: number) => left >= 4 && left + text <= width - 4
+    && !(options.avoid && left + text > options.avoid.x - 4 && left < options.avoid.x + options.avoid.w && top < options.avoid.y + options.avoid.h && top + tall > options.avoid.y);
+  const left = [s.x + 10, s.x - 10 - text].find(fits) ?? Math.max(4, Math.min(s.x + 10, width - text - 4));
+  return { left, top };
 }
 
 /** Screen-space guide geometry shared by the canvas and SVG. */

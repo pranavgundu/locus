@@ -9,18 +9,27 @@ export const MAX_CONTOURS = 40;
 
 const OFFSET = { x: 0, y: 1, z: 2 } as const;
 
-/** `count` evenly spaced values strictly between the lowest and highest vertex along `axis`. */
-export function contourLevels(mesh: Pick<SurfaceMesh, "positions">, count: number, axis: Axis = "z"): number[] {
+/** `count` evenly spaced values strictly between the lowest and highest visible part of the mesh along
+ * `axis`. The mesh runs past the box (`z=x^2` climbs to 25 in a box that ends at 5): `half` keeps
+ * the levels to what the box shows, and leaves out triangles that lie wholly outside it. */
+export function contourLevels(mesh: Pick<SurfaceMesh, "positions">, count: number, axis: Axis = "z", half = Infinity): number[] {
   const n = Math.min(MAX_CONTOURS, Math.floor(count));
   if (!(n > 0)) return [];
   const p = mesh.positions, o = OFFSET[axis];
   let lo = Infinity, hi = -Infinity;
-  for (let i = o; i < p.length; i += 3) {
-    const c = p[i];
-    if (!Number.isFinite(c)) continue;
-    if (c < lo) lo = c;
-    if (c > hi) hi = c;
+  triangles: for (let t = 0; t + 9 <= p.length; t += 9) {
+    for (let k = 0; k < 3; k++) {
+      const a = p[t + k], b = p[t + 3 + k], c = p[t + 6 + k];
+      if (Math.min(a, b, c) > half || Math.max(a, b, c) < -half) continue triangles;
+    }
+    for (let i = t + o; i < t + 9; i += 3) {
+      const c = p[i];
+      if (!Number.isFinite(c)) continue;
+      if (c < lo) lo = c;
+      if (c > hi) hi = c;
+    }
   }
+  lo = Math.max(lo, -half); hi = Math.min(hi, half);
   if (!(hi > lo)) return [];
   return Array.from({ length: n }, (_, i) => lo + ((hi - lo) * (i + 1)) / (n + 1));
 }
@@ -31,7 +40,7 @@ export function contourLevels(mesh: Pick<SurfaceMesh, "positions">, count: numbe
  * cross-sections. Each triangle the plane crosses contributes one two-point
  * segment whose ends lie on its edges, so the lines sit exactly on the surface.
  */
-export function surfaceContours(mesh: Pick<SurfaceMesh, "positions">, count: number, axis: Axis = "z"): Pt3[][] {
+export function surfaceContours(mesh: Pick<SurfaceMesh, "positions">, count: number, axis: Axis = "z", half = Infinity): Pt3[][] {
   const out: Pt3[][] = [];
   const p = mesh.positions, o = OFFSET[axis];
   const cross = (a: number, b: number, c: number): Pt3 => {
@@ -40,7 +49,7 @@ export function surfaceContours(mesh: Pick<SurfaceMesh, "positions">, count: num
     q[axis] = c;
     return q;
   };
-  for (const c of contourLevels(mesh, count, axis)) {
+  for (const c of contourLevels(mesh, count, axis, half)) {
     for (let t = 0; t + 9 <= p.length; t += 9) {
       const v = [t, t + 3, t + 6];
       if (!Number.isFinite(p[v[0] + o] + p[v[1] + o] + p[v[2] + o])) continue;

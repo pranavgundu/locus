@@ -115,3 +115,37 @@ fn interval_analysis_recovers_a_narrow_cartesian_spike() {
         .fold(0.0_f64, f64::max);
     assert!(peak > 0.9, "narrow peak was flattened to {peak}");
 }
+
+#[test]
+fn powers_with_no_values_left_of_zero_finish() {
+    // A tile the curve never enters must not ask to be refined.
+    for source in [
+        "y=x^0.5", "y=x^(1/2)", "y=x^(1/4)", "y=x^2.5", "y=x^-0.5", "y=x^pi", "y=nthroot(x,4)", "y=(x-3)^1.5",
+        "y=x^(5/3)", "y=x^(2/3)", "y=x^(-1/3)", "y=nthroot(x,20001)", "y=2x^0.5+1",
+    ] {
+        let output = graph(source, false);
+        assert_ne!(output["quality"], "partial", "{source}");
+    }
+}
+
+#[test]
+fn a_vector_in_space_has_a_head() {
+    let output = graph("vector((0,0,0),(3,4,3))", true);
+    let path = output["connected_paths3d"][0]["points"].as_array().unwrap();
+    let at = |i: usize| ["x", "y", "z"].map(|k| path[i][k].as_f64().unwrap());
+    assert_eq!(at(0), [0.0; 3]);
+    assert_eq!(path.len(), 9);
+    for tip in [1, 3, 5, 7] {
+        assert_eq!(at(tip), [3.0, 4.0, 3.0]);
+    }
+    let length = 34f64.sqrt();
+    for barb in [2, 4, 6, 8] {
+        let p = at(barb);
+        let along = (p[0] * 3.0 + p[1] * 4.0 + p[2] * 3.0) / length;
+        assert!((along - 0.85 * length).abs() < 1e-9);
+        let off = (p.iter().map(|c| c * c).sum::<f64>() - along * along).sqrt();
+        assert!((off - 0.075 * length).abs() < 1e-9);
+    }
+    // Straight up has no horizontal side of its own.
+    assert_eq!(graph("vector((0,0,0),(0,0,2))", true)["connected_paths3d"][0]["points"].as_array().unwrap().len(), 9);
+}

@@ -42,12 +42,15 @@ export type BuiltDocument = {
   colors: Record<string, string>;
   /** Point label templates that interpolate `${expr}`, resolved by the engine. */
   labels: Record<string, string>;
+  /** Ids of the rows that hold a table column: a cell with an error there counts as empty (see `tableProblems`). */
+  tables: string[];
 };
 
 const NAME = String.raw`[A-Za-z](?:_\{?[A-Za-z0-9]+\}?|_[A-Za-z0-9])?`;
 const IDENT = new RegExp(`^${NAME}$`);
 const DIST = String.raw`\\operatorname\{(?:normaldist|uniformdist|tdist|chisqdist|binomialdist|poissondist|geodist|discretedist)\}`;
 const NAMED_DIST = new RegExp(`^(${NAME})=${DIST}`);
+const DEFINES = new RegExp(`^(${NAME})\\s*=(?!=)`);
 const CDF = new RegExp(`^(${NAME})\\.\\\\operatorname\\{cdf\\}\\\\left\\((-?[0-9.]+),(-?[0-9.]+)\\\\right\\)$`);
 
 export const isIdentifier = (latex: string) => IDENT.test(latex.trim());
@@ -74,25 +77,74 @@ const hiddenFolders = hiddenFolderIds;
 export const readDecimalComma = (latex: string) =>
   latex.replace(/^(\s*(?:[A-Za-z](?:_\{?[A-Za-z0-9]+\}?)?\s*=\s*)?[-−]?\d+),(\d+\s*)$/, "$1.$2");
 
-function tableExpressions(t: TableRow, hidden: boolean, out: BuiltDocument, decimalComma?: boolean) {
+const EMPTY_CELL = "\\frac{0}{0}";
+/** Names the engine keeps for the graph itself or a constant, so a column cannot take them. */
+const RESERVED = /^[xyzre]$/;
+const columnName = (latex: string) => isIdentifier(latex) && !RESERVED.test(latex.trim()) ? latex.trim().replace(/[{}]/g, "") : null;
+
+/** What is wrong with a table, in the engine's words or ready to read (`prettyError` suits both).
+ *  `cells[column]` maps a row index to its problem; `headers` maps a column index to its problem. */
+export type TableProblems = { cells: Map<number, string>[]; headers: Map<number, string> };
+
+/** Problems of each cell and header of a table. A cell listed here is left out of the graph, of lists
+ *  and of fits, along with nothing else; a column listed in `headers` defines no list at all.
+ *  `scene` is the scene result's `rows`; without it only problems visible in the text are found. */
+export function tableProblems(t: TableRow, scene?: Map<string, SceneRow>, decimalComma?: boolean): TableProblems {
+  const headers = new Map<number, string>(), names = new Set<string>();
+  const cells = t.columns.map((col, i) => {
+    const found = new Map<number, string>();
+    const row = scene?.get(columnId(t.id, i)), name = columnName(col.latex);
+    if (name === null) {
+      const header = col.latex.trim();
+      if (header || col.values.some(v => v.trim())) {
+        headers.set(i, !header ? `This column needs a name, like ${i ? `y_${i}` : "x_1"}`
+          : RESERVED.test(header) ? `“${header}” has its own meaning on the graph; name the column ${header}_1, for example`
+          : "A column name is one letter, with a subscript if you like, such as x_1");
+      }
+    } else if (names.has(name)) headers.set(i, `Another column of this table is already named ${name}`);
+    else if (row?.error) headers.set(i, row.error);
+    if (name) names.add(name);
+    col.values.forEach((value, j) => {
+      const cell = decimalComma ? readDecimalComma(value.trim()) : value.trim();
+      const problem = cell && cellProblem(cell);
+      if (problem) found.set(j, problem);
+    });
+    for (const { index, error } of row?.cells ?? []) if (col.values[index]?.trim() && !found.has(index)) found.set(index, error);
+    return found;
+  });
+  return { cells, headers };
+}
+
+/** The engine row that defines a table's column as a list. */
+const columnId = (table: string, column: number) => `${table}#c${column}`;
+
+/** `taken` holds the names defined by the rows above, to which this table's columns are added. */
+function tableExpressions(t: TableRow, hidden: boolean, out: BuiltDocument, taken: Set<string>, decimalComma?: boolean) {
   const [first, ...rest] = t.columns;
   // Trim only shared trailing blanks. Interior/missing cells must stay undefined,
   // otherwise x/y pairs and regression observations silently shift rows.
   const length = Math.max(0, ...t.columns.map(col => col.values.reduce((n, v, i) => v.trim() ? i + 1 : n, 0)));
-  t.columns.forEach((col, i) => {
-    if (!isIdentifier(col.latex)) return;
+  const owned = t.columns.map((col, i) => {
+    const name = columnName(col.latex);
+    if (name === null) return false;
     const values = Array.from({ length }, (_, j) => {
       const cell = decimalComma ? readDecimalComma(col.values[j]?.trim() ?? "") : col.values[j]?.trim();
-      return cell && isSingleValue(cell) ? `\\left(${cell}\\right)` : "\\frac{0}{0}";
+      return cell && isSingleValue(cell) ? `\\left(${cell}\\right)` : EMPTY_CELL;
     });
-    out.expressions.push({ id: `${t.id}#c${i}`, source: `${col.latex}=\\left[${values.join(",")}\\right]` });
+    const id = columnId(t.id, i);
+    out.expressions.push({ id, source: `${col.latex}=\\left[${values.join(",")}\\right]` });
+    out.tables.push(id);
+    // A name that is already defined keeps its first meaning, so this column's points would be someone else's.
+    const free = !taken.has(name);
+    taken.add(name);
+    return free;
   });
-  if (!first || !isIdentifier(first.latex)) return;
+  if (!first || !owned[0]) return;
   rest.forEach((col, i) => {
-    if (!isIdentifier(col.latex)) return;
+    if (!owned[i + 1]) return;
     const id = `${t.id}#p${i + 1}`;
     out.expressions.push({ id, source: `\\left(${first.latex},${col.latex}\\right)` });
-    out.styles.set(id, { owner: t.id, color: col.color, hidden: hidden || !!t.hidden || col.hidden, lineStyle: "solid", lineWidth: 2.5, opacity: 1 });
+    out.styles.set(id, { owner: t.id, color: col.color, hidden: hidden || !!t.hidden || col.hidden, lineStyle: "solid", lineWidth: 2.5, opacity: 1, pointStyle: col.pointStyle, pointSize: col.pointSize });
   });
 }
 
@@ -211,6 +263,8 @@ export function extendableTo3d(latex: string) {
   const [relation] = splitRestrictions(latex);
   // A function definition (`f(x)=x^2`) would only be redefined by an added term.
   if (/^\s*[A-Za-z](?:_\{?\w+\}?)?\\left\(/.test(relation)) return false;
+  // `\rho=3` is a surface already, and so is anything else written in \rho or \phi.
+  if (hasName(relation, "\\rho") || hasName(relation, "\\phi")) return false;
   return /=|<|>|\\le(?![A-Za-z])|\\ge(?![A-Za-z])/.test(relation) && !/\\to(?![A-Za-z])|\\sim|~/.test(relation)
     && !hasName(relation, "z") && !hasFor(relation);
 }
@@ -246,22 +300,25 @@ function splitRestrictions(latex: string): [string, string] {
 
 /** `threeD`: the graph is drawn in 3D, where rows marked `extend3d` become surfaces. */
 export function buildDocument(rows: Row[], options: { threeD?: boolean; decimalComma?: boolean } = {}): BuiltDocument {
-  const out: BuiltDocument = { expressions: [], regressions: {}, styles: new Map(), shades: [], colors: {}, labels: {} };
+  const out: BuiltDocument = { expressions: [], regressions: {}, styles: new Map(), shades: [], colors: {}, labels: {}, tables: [] };
   const folders = hiddenFolders(rows);
   const defined = new Set(rows.flatMap((r) => {
     const m = r.kind === "expression" && /^([A-Za-z])=/.exec(r.latex.trim());
     return m ? [m[1]] : [];
   }));
   const pdfOf = new Map<string, string>();
+  const taken = new Set<string>();
   for (const row of rows) {
     const folderHidden = !!row.folder && folders.has(row.folder);
-    if (row.kind === "table") tableExpressions(row, folderHidden, out, options.decimalComma);
+    if (row.kind === "table") tableExpressions(row, folderHidden, out, taken, options.decimalComma);
     if (row.kind === "image") imageExpressions(row, out);
     if (row.kind !== "expression") continue;
     const typed = options.decimalComma ? readDecimalComma(rowSource(row)) : rowSource(row);
     const latex = options.threeD && row.extend3d ? extendTo3d(typed) : typed;
     // Actions run on click (see actions.ts); evaluating them as rows is an error.
     if (!latex || /\\to(?![a-zA-Z])|->|→/.test(latex)) continue;
+    const name = DEFINES.exec(latex)?.[1].replace(/[{}]/g, "");
+    if (name) taken.add(name);
     const style: GraphStyle = {
       owner: row.id, color: row.color, hidden: row.hidden || folderHidden,
       lineStyle: row.lineStyle, lineWidth: row.lineWidth, opacity: row.opacity, contours: row.contours, verticalContours: row.verticalContours,
@@ -341,13 +398,19 @@ function hasTopLevel(latex: string, target: "," | "=") {
   return found;
 }
 
-function isSingleValue(latex: string) {
+const isSingleValue = (latex: string) => cellProblem(latex) === null;
+
+/** Why a cell cannot be one value, as far as its text shows. */
+function cellProblem(latex: string): string | null {
+  if (/^[-−]?[\d.]+$/.test(latex)) return null;
   let comma = false;
   const balanced = scanDelimiters(latex, (text, i) => { if (text[i] === ",") comma = true; });
   // Table cells and image placement are values, never notebook definitions. Check
   // at every nesting level so parentheses cannot turn `a=7` into a definition.
   const assignment = /(^|[^<>=!])=(?!=)/.test(latex);
-  return balanced && !comma && !assignment;
+  if (!balanced) return "A bracket is missing its partner";
+  if (comma) return "A cell holds one value, so it cannot contain a comma";
+  return assignment ? "A cell holds a value, so it cannot contain an equals sign" : null;
 }
 
 /** Bare constants (`2+2`, `mean(L)`) evaluate but do not draw a horizontal line. */
@@ -355,6 +418,11 @@ export function drawsGraph(latex: string, valueType: string | undefined) {
   // A function of anything but x alone (`f(x,y)=…`, `g(t)=…`) is a definition, not a 2D graph.
   const def = /^[A-Za-z](?:_\{?\w+\}?)?\\left\((.*?)\\right\)=/.exec(latex.trim());
   if (def && def[1].replace(/\s/g, "") !== "x") return false;
+  // The `=` of a sum's lower limit or of `with a=3` sets a variable; it is not an equation.
+  const body = latex.replace(/_\{(?:[^{}]|\{[^{}]*\})*\}/g, "").replace(/\\operatorname\{with\}.*$/s, "");
   // `\le`/`\ge` only as whole commands: `\left(` must not count as a relation.
-  return !(valueType === "number" && !/[=<>~]|\\(?:le|ge|leq|geq)(?![a-zA-Z])/.test(latex));
+  const inequality = /[<>]|\\(?:le|ge|leq|geq)(?![a-zA-Z])/.test(body);
+  // `3=4` is simply true or false; `3<4` still shades where it holds.
+  if (valueType === "bool") return inequality;
+  return !(valueType === "number" && !inequality && !/[=~]/.test(body));
 }

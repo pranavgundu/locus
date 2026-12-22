@@ -117,6 +117,13 @@ describe("Desmos import", () => {
       expect(fromDesmos(state(list)).rows[0]).toMatchObject({ kind: "expression", latex: "" });
     }
   });
+  test("what an import leaves out is listed, and one with nothing to show is refused", async () => {
+    const lost = [{ type: "image" }, { type: "image", image_url: "file:///x.png" }, { type: "hologram" }];
+    expect(fromDesmos(state([expr(), ...lost])).skipped).toEqual(["2 pictures without a usable address", "1 item of an unknown type"]);
+    expect(fromDesmos(state([expr()])).skipped).toEqual([]);
+    await expect(readDesmos(JSON.stringify(state([])))).rejects.toThrow(/empty/);
+    await expect(readDesmos(JSON.stringify(state(lost)))).rejects.toThrow(/holds only 2 pictures/);
+  });
   test("duplicate external folder IDs cannot create duplicate application row IDs", () => {
     const imported = fromDesmos(state([
       { id: "f", type: "folder", title: "First" }, { id: "f", type: "folder", title: "Second" }, expr({ folderId: "f" }),

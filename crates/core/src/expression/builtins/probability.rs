@@ -12,7 +12,7 @@ pub(super) fn call(
         if a.len() == n {
             Ok(())
         } else {
-            Err(format!("{name} expects {n} argument(s)"))
+            Err(crate::expression::wrong_count(name, n))
         }
     };
     match name {

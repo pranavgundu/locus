@@ -1,6 +1,7 @@
 import { create } from "zustand";
+import { fitAspect } from "../graph/aspect";
 import {
-  DEFAULT_CAMERA, DEFAULT_SETTINGS, DEFAULT_VIEW, containAspect, expression, fieldRowId, nextInk, squareUnits, subtreeIds, validView,
+  DEFAULT_CAMERA, DEFAULT_SETTINGS, DEFAULT_VIEW, containAspect, expression, fieldRowId, folderPath, nextInk, squareUnits, subtreeIds, validView,
   type Camera3D, type GraphSettings, type Row, type View2D,
 } from "./model";
 
@@ -14,6 +15,11 @@ type GraphState = Snapshot & {
   /** The graph paper in CSS pixels; rows read it as `width` and `height`, as in Desmos. */
   graphSize: { width: number; height: number };
   selection: string[];
+  /** The selection was made on purpose, from the row numbers or by selecting all, rather than by editing a row
+   *  or clicking its curve. Only then may Delete remove the rows. */
+  chosen: boolean;
+  /** Row the list should scroll to because the graph picked it; `seq` as in `focus`. */
+  shown: { id: string; seq: number } | null;
   /** Row the caret should move into; `seq` re-triggers focusing the same row. */
   focus: { id: string; atEnd: boolean; seq: number } | null;
   /** Row whose editor currently has focus; the keypad types into it. */
@@ -25,18 +31,20 @@ type GraphState = Snapshot & {
   tickerError: string | null;
   past: Snapshot[];
   future: Snapshot[];
-  lastEdit: { key: string; at: number } | null;
+  lastEdit: { key: string; at: number; drag?: number } | null;
   /** Outcome of the latest autosave write; a failed quota write stays visible until a retry succeeds. */
   saveState: { status: "idle" | "error"; message: string | null };
 
-  /** Every undoable change goes through here. Same `coalesce` key within 600 ms merges into one step. */
+  /** Every undoable change goes through here. Changes with the same `coalesce` key merge into one step: all
+   *  those of one drag, however long it rests, and otherwise those within 600 ms of each other. */
   commit: (change: (s: Snapshot) => Partial<Snapshot>, coalesce?: string) => void;
   updateRow: (id: string, patch: Partial<Row>, coalesce?: string) => void;
   insertRow: (row: Row, after?: string | null, focus?: boolean) => void;
   /** Swap a row for another in place (one undo step), keeping its folder. */
   replaceRow: (id: string, row: Row) => void;
   removeRows: (ids: string[]) => void;
-  moveRows: (ids: string[], before: string | null, folder?: string) => void;
+  /** `open` expands the folder moved into, so the rows stay in sight. */
+  moveRows: (ids: string[], before: string | null, folder?: string, open?: boolean) => void;
   setSettings: (patch: Partial<GraphSettings>) => void;
   setTitle: (title: string) => void;
   setView: (view: View2D) => void;
@@ -46,7 +54,11 @@ type GraphState = Snapshot & {
   setMode: (mode: Mode) => void;
   setCamera: (camera: Camera3D) => void;
   setGraphSize: (width: number, height: number) => void;
-  select: (id: string, extend: "replace" | "toggle" | "range") => void;
+  /** `chosen` marks a plain selection as made on purpose; adding to one always is. */
+  select: (id: string, extend: "replace" | "toggle" | "range", chosen?: boolean) => void;
+  selectAll: () => void;
+  /** Select a row from the graph: open the folders around it and scroll the list to it. */
+  showRow: (id: string) => void;
   clearSelection: () => void;
   focusRow: (id: string, atEnd?: boolean) => void;
   setActive: (id: string | null) => void;
@@ -60,6 +72,17 @@ type GraphState = Snapshot & {
 
 const COALESCE_MS = 600;
 const HISTORY_LIMIT = 200;
+
+/** The press of a pointer now held down, numbered; 0 when none is. Edits made while it is held belong to that drag. */
+let drag = 0, presses = 0;
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  const release = () => { drag = 0; };
+  window.addEventListener("pointerdown", (e) => { if (e.isPrimary) drag = ++presses; }, true);
+  // After the page's own pointerup handlers, which may write a drag's last value, but before the click.
+  window.addEventListener("pointerup", release);
+  for (const end of ["mouseup", "touchend", "pointercancel", "blur"]) window.addEventListener(end, release, true);
+}
+
 const snapshot = (s: Snapshot, changed: Partial<Snapshot>): Snapshot => ({
   title: s.title, rows: s.rows, settings: s.settings,
   ...(changed.view && { view: s.view }),
@@ -76,6 +99,22 @@ function liveUI(s: GraphState, rows: Row[]) {
   };
 }
 
+/** The rows with the folders around one of them expanded; the same array when they already are. */
+function openAround(rows: Row[], id: string | undefined): Row[] {
+  const row = rows.find((r) => r.id === id);
+  const around = new Set(row ? folderPath(rows, row) : []);
+  return rows.some((r) => r.kind === "folder" && r.collapsed && around.has(r.id))
+    ? rows.map((r) => (r.kind === "folder" && r.collapsed && around.has(r.id) ? { ...r, collapsed: false } : r)) : rows;
+}
+
+/** Playing is not part of an edit: undo and redo can stop a slider but never set one going again. */
+function atRest(rows: Row[], current: Row[]): Row[] {
+  const playing = new Set(current.flatMap((r) => (r.kind === "expression" && r.playing ? [r.id] : [])));
+  const restart = (r: Row) => r.kind === "expression" && !!r.playing && !playing.has(r.id);
+  // The same array when nothing changes, so what compares rows by identity still can.
+  return rows.some(restart) ? rows.map((r) => (restart(r) ? ({ ...r, playing: false } as Row) : r)) : rows;
+}
+
 const starter = (): Row[] => [expression("", "prussian")];
 
 /** Called just before a whole new document replaces the current one (version history keeps it). */
@@ -84,6 +123,8 @@ export function onBeforeReplace(callback: (() => void) | null) { beforeReplace =
 /** For paths that replace the document without `load` (opening a file). */
 export function replacingDocument() { beforeReplace?.(); }
 export const DEFAULT_TITLE = "Untitled graph";
+/** What to call a graph whose title may have been cleared. */
+export const graphName = (title: string) => title.trim() || DEFAULT_TITLE;
 
 export const useGraph = create<GraphState>()((set, get) => ({
   title: DEFAULT_TITLE,
@@ -94,6 +135,8 @@ export const useGraph = create<GraphState>()((set, get) => ({
   camera: DEFAULT_CAMERA,
   graphSize: { width: 0, height: 0 },
   selection: [],
+  chosen: false,
+  shown: null,
   focus: null,
   active: null,
   keypad: false,
@@ -106,7 +149,8 @@ export const useGraph = create<GraphState>()((set, get) => ({
 
   commit(change, coalesce) {
     const s = get(), now = performance.now();
-    const merge = coalesce !== undefined && s.lastEdit?.key === coalesce && now - s.lastEdit.at < COALESCE_MS;
+    const merge = coalesce !== undefined && s.lastEdit?.key === coalesce && (s.lastEdit.drag ?? 0) === drag
+      && (drag > 0 || now - s.lastEdit.at < COALESCE_MS);
     const next = change(s);
     if (next.view && !validView(next.view)) return;
     if (next.rows?.length === s.rows.length && next.rows.every((row, i) => row === s.rows[i])) next.rows = s.rows;
@@ -117,7 +161,7 @@ export const useGraph = create<GraphState>()((set, get) => ({
       ...liveUI(s, next.rows ?? s.rows),
       past: merge ? s.past : [...s.past, snapshot(s, next)].slice(-HISTORY_LIMIT),
       future: [],
-      lastEdit: coalesce === undefined ? null : { key: coalesce, at: now },
+      lastEdit: coalesce === undefined ? null : { key: coalesce, at: now, ...(drag && { drag }) },
     });
   },
   updateRow(id, patch, coalesce) {
@@ -132,7 +176,8 @@ export const useGraph = create<GraphState>()((set, get) => ({
       // A row added after a folder header or a folder member joins that folder; folders nest.
       const folder = anchor?.kind === "folder" ? anchor.id : anchor?.folder;
       rows.splice(at, 0, { ...row, folder: row.folder ?? folder });
-      return { rows };
+      // The caret needs somewhere to go: a row added to a collapsed folder opens it.
+      return { rows: focus ? openAround(rows, row.id) : rows };
     });
     if (focus) get().focusRow(row.id);
   },
@@ -158,7 +203,7 @@ export const useGraph = create<GraphState>()((set, get) => ({
     });
     set((s) => ({ selection: s.selection.filter((id) => !drop.has(id)) }));
   },
-  moveRows(ids, before, folder) {
+  moveRows(ids, before, folder, open = false) {
     get().commit((s) => {
       // A folder moves with everything inside it, and cannot move into itself.
       const moving = subtreeIds(s.rows, ids);
@@ -169,7 +214,7 @@ export const useGraph = create<GraphState>()((set, get) => ({
       const index = before === null ? -1 : rest.findIndex((r) => r.id === before);
       const at = index < 0 ? rest.length : index;
       rest.splice(at, 0, ...picked);
-      return { rows: rest };
+      return { rows: open ? openAround(rest, ids[0]) : rest };
     });
   },
   setSettings(patch) {
@@ -187,19 +232,27 @@ export const useGraph = create<GraphState>()((set, get) => ({
     const old = get().graphSize;
     if (size.width && size.height && (size.width !== old.width || size.height !== old.height)) set({ graphSize: size });
   },
-  select(id, extend) {
+  select(id, extend, chosen = false) {
     const { selection, rows } = get();
     const order = visibleRows(rows).map(r => r.id);
     if (!order.includes(id)) return;
-    if (extend === "replace") return set({ selection: [id] });
-    if (extend === "toggle") return set({ selection: selection.includes(id) ? selection.filter((x) => x !== id) : [...selection, id] });
+    if (extend === "replace") return set({ selection: [id], chosen });
+    if (extend === "toggle") return set({ chosen: true, selection: selection.includes(id) ? selection.filter((x) => x !== id) : [...selection, id] });
     const anchor = selection.length ? order.indexOf(selection[selection.length - 1]) : order.indexOf(id);
     const [a, b] = [anchor, order.indexOf(id)].sort((x, y) => x - y);
-    set({ selection: [...new Set([...selection, ...order.slice(a, b + 1)])] });
+    set({ chosen: true, selection: [...new Set([...selection, ...order.slice(a, b + 1)])] });
   },
-  clearSelection: () => set({ selection: [] }),
+  selectAll: () => set((s) => ({ selection: visibleRows(s.rows).map((r) => r.id), chosen: true })),
+  showRow(id) {
+    // Opening folders to show a row is not an edit: nothing to undo, and redo stays.
+    const rows = openAround(get().rows, id);
+    if (!rows.some((r) => r.id === id)) return;
+    set((s) => ({ rows, selection: [id], chosen: false, shown: { id, seq: (s.shown?.seq ?? 0) + 1 } }));
+  },
+  clearSelection: () => set({ selection: [], chosen: false }),
   focusRow: (id, atEnd = true) => set((s) => ({ focus: { id, atEnd, seq: (s.focus?.seq ?? 0) + 1 } })),
-  setActive: (active) => set({ active }),
+  // Typing in a row ends a selection made on purpose, though the row stays selected.
+  setActive: (active) => set(active ? { active, chosen: false } : { active }),
   toggleKeypad: () => set((s) => ({ keypad: !s.keypad })),
   load(doc) {
     beforeReplace?.();
@@ -207,25 +260,27 @@ export const useGraph = create<GraphState>()((set, get) => ({
     // A view saved on another screen keeps all of its box in sight; with square
     // axes the shorter side grows so circles stay round.
     const { width, height } = get().graphSize;
-    const view = doc.view && squareUnits(doc.settings) ? containAspect(doc.view, width, height) : doc.view;
-    get().commit(() => ({ title: doc.title, rows: doc.rows.length ? doc.rows : starter(), settings: doc.settings, view: view ?? DEFAULT_VIEW, mode: doc.mode ?? "2d", camera: doc.camera ?? DEFAULT_CAMERA }));
+    const view = !squareUnits(doc.settings) ? doc.view ?? DEFAULT_VIEW
+      : doc.view ? containAspect(doc.view, width, height) : fitAspect(DEFAULT_VIEW, width, height);
+    get().commit(() => ({ title: doc.title, rows: doc.rows.length ? doc.rows : starter(), settings: doc.settings, view, mode: doc.mode ?? "2d", camera: doc.camera ?? DEFAULT_CAMERA }));
   },
   clearAll() {
     beforeReplace?.();
     set({ tickerRunning: false, tickerError: null, layoutView: undefined });
-    get().commit(() => ({ title: DEFAULT_TITLE, rows: starter(), settings: DEFAULT_SETTINGS, view: DEFAULT_VIEW, mode: "2d", camera: DEFAULT_CAMERA }));
+    const { width, height } = get().graphSize;
+    get().commit(() => ({ title: DEFAULT_TITLE, rows: starter(), settings: DEFAULT_SETTINGS, view: fitAspect(DEFAULT_VIEW, width, height), mode: "2d", camera: DEFAULT_CAMERA }));
   },
   undo() {
     const s = get();
     const prev = s.past[s.past.length - 1];
     if (!prev) return;
-    set({ ...prev, ...liveUI(s, prev.rows), past: s.past.slice(0, -1), future: [snapshot(s, prev), ...s.future], lastEdit: null });
+    set({ ...prev, rows: atRest(prev.rows, s.rows), ...liveUI(s, prev.rows), past: s.past.slice(0, -1), future: [snapshot(s, prev), ...s.future], lastEdit: null });
   },
   redo() {
     const s = get();
     const next = s.future[0];
     if (!next) return;
-    set({ ...next, ...liveUI(s, next.rows), past: [...s.past, snapshot(s, next)].slice(-HISTORY_LIMIT), future: s.future.slice(1), lastEdit: null });
+    set({ ...next, rows: atRest(next.rows, s.rows), ...liveUI(s, next.rows), past: [...s.past, snapshot(s, next)].slice(-HISTORY_LIMIT), future: s.future.slice(1), lastEdit: null });
   },
 }));
 

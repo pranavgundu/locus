@@ -52,6 +52,8 @@ test("3D camera and mode round-trip; matrices and conditions are reported, not s
   const shown = expression("y=x", "ink", { showWhen: "a>1" });
   const out = toDesmos({ rows: [matrix, shown], settings: DEFAULT_SETTINGS, mode: "3d", camera });
   expect(out.dropped).toEqual(["1 matrix grid (Desmos has no matrix type)", "1 show-when condition"]);
+  const twice = toDesmos({ rows: [matrix, { ...matrix, id: "again" }], settings: DEFAULT_SETTINGS });
+  expect(twice.dropped).toEqual(["2 matrix grids (Desmos has no matrix type)"]);
   const back = fromDesmos(JSON.parse(JSON.stringify(out.state)));
   expect(back.mode).toBe("3d");
   expect(back.camera.azimuth).toBeCloseTo(camera.azimuth, 6);
@@ -107,4 +109,10 @@ test("a slider with default bounds keeps its play mode and speed", () => {
   const back = fromDesmos(toDesmos({ rows, settings: DEFAULT_SETTINGS }).state).rows as ExpressionRow[];
   expect([back[0].playMode, back[0].playSpeed, back[0].slider]).toEqual(["bounce", 2, undefined]);
   expect([back[1].playMode, back[1].playSpeed]).toEqual([undefined, undefined]);
+});
+
+test("a table column's mark and size survive the round trip", () => {
+  const styled: TableRow = { ...table, columns: table.columns.map((c, i) => i ? { ...c, pointStyle: "square", pointSize: 6 } : c) };
+  const back = fromDesmos(toDesmos({ rows: [styled], settings: DEFAULT_SETTINGS, view, mode: "2d", camera: DEFAULT_CAMERA }).state);
+  expect(back.rows[0]).toMatchObject({ kind: "table", columns: [{}, { pointStyle: "square", pointSize: 6 }] });
 });

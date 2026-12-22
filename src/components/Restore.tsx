@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { lastSessionVersion, restoreVersion, type VersionMeta } from "../io/versions";
 import { postNotice } from "../lib/notice";
-import { useGraph } from "../state/store";
+import { graphName, useGraph } from "../state/store";
 
 /** An address that opens a graph of its own (a share link or a gallery example) is not an
  *  empty start, so it is read when the page loads, before the app clears it from the address. */
@@ -29,7 +29,7 @@ export function RestoreOffer() {
   return (
     <div role="status" data-restore-offer
       className="fixed bottom-4 left-1/2 z-50 flex max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded border border-rule bg-chrome px-3 py-2 text-sm shadow-lg">
-      <span className="truncate">Restore “{offer.title}” from your last session?</span>
+      <span className="truncate">Restore “{graphName(offer.title)}” from your last session?</span>
       <button className="rounded border px-2 py-0.5" onClick={() => {
         void restoreVersion(offer.id).then((error) => { if (error) postNotice(error); });
         close();

@@ -187,7 +187,7 @@ pub(super) fn expand(name: &str, args: &[Expr], context: &Context) -> Result<Exp
         _ => 4,
     };
     if args.len() != arity {
-        return Err(format!("{name} expects {arity} arguments"));
+        return Err(super::wrong_count(name, arity));
     }
     if name == "polar" {
         let coords = components(&call(name, args.to_vec()), context, 0).unwrap();

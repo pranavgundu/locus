@@ -48,6 +48,9 @@ fn default_opacity() -> f64 {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ResolvedLabel {
     pub anchor: Vec2,
+    /// Height of the anchor when the label belongs to a point in space.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub z: Option<f64>,
     pub text: String,
     pub is_math: bool,
     pub visible: bool,
@@ -59,7 +62,28 @@ pub struct ResolvedLabel {
 }
 
 pub fn resolve_label(spec: &LabelSpec, context: &Context) -> Result<ResolvedLabel, String> {
-    resolve_label_at(spec, spec.anchor, &spec.text, context)
+    resolve_label_at(spec, Anchor { x: spec.anchor.x, y: spec.anchor.y, z: None }, &spec.text, context)
+}
+
+/// Where a label belongs: a point of the plane, or of space when `z` is set.
+#[derive(Clone, Copy)]
+struct Anchor {
+    x: f64,
+    y: f64,
+    z: Option<f64>,
+}
+
+impl Anchor {
+    fn of(value: &Value) -> Option<Self> {
+        match value {
+            Value::Point(x, y) => Some(Anchor { x: *x, y: *y, z: None }),
+            Value::Point3(x, y, z) => Some(Anchor { x: *x, y: *y, z: Some(*z) }),
+            _ => None,
+        }
+    }
+    fn is_finite(self) -> bool {
+        self.x.is_finite() && self.y.is_finite() && self.z.is_none_or(f64::is_finite)
+    }
 }
 
 pub fn resolve_labels_for_value(
@@ -68,11 +92,11 @@ pub fn resolve_labels_for_value(
     context: &Context,
 ) -> Result<Vec<ResolvedLabel>, String> {
     let points = match value {
-        Value::Point(x, y) => vec![Some(Vec2 { x: *x, y: *y })],
+        Value::Point(..) | Value::Point3(..) => vec![Anchor::of(value)],
         Value::List(values) => values
             .iter()
             .map(|value| match value {
-                Value::Point(x, y) => Ok(Some(Vec2 { x: *x, y: *y })),
+                Value::Point(..) | Value::Point3(..) => Ok(Anchor::of(value)),
                 Value::Undefined => Ok(None),
                 _ => Err("point label lists must contain only points or undefined values".into()),
             })
@@ -90,7 +114,7 @@ pub fn resolve_labels_for_value(
     let template = {
         // Coordinate templates also work through the backend API.
         let mut text = spec.text.clone();
-        for name in ["x", "y", "n"] {
+        for name in ["x", "y", "z", "n"] {
             text = text.replace(&format!("{{{name}}}"), &format!("${{{name}}}"));
             for precision in 0..=12 {
                 for style in ["f", "e"] {
@@ -122,10 +146,16 @@ pub fn resolve_labels_for_value(
         }
         *local.variables.get_mut("x").unwrap() = Value::Number(anchor.x);
         *local.variables.get_mut("y").unwrap() = Value::Number(anchor.y);
+        if let Some(z) = anchor.z {
+            local.variables.insert("z".into(), Value::Number(z));
+        }
         *local.variables.get_mut("n").unwrap() = Value::Number((index + 1) as f64);
         let default_text;
         let text = if spec.text.is_empty() {
-            default_text = format!("({}, {})", format_number(anchor.x), format_number(anchor.y));
+            default_text = format_value(&match anchor.z {
+                Some(z) => Value::Point3(anchor.x, anchor.y, z),
+                None => Value::Point(anchor.x, anchor.y),
+            });
             default_text.as_str()
         } else {
             template.as_str()
@@ -142,7 +172,7 @@ pub fn resolve_labels_for_value(
 
 fn resolve_label_at(
     spec: &LabelSpec,
-    anchor: Vec2,
+    anchor: Anchor,
     source: &str,
     context: &Context,
 ) -> Result<ResolvedLabel, String> {
@@ -164,7 +194,8 @@ fn resolve_label_at(
     };
     let text = interpolate(content, context)?;
     Ok(ResolvedLabel {
-        anchor,
+        anchor: Vec2 { x: anchor.x, y: anchor.y },
+        z: anchor.z,
         text,
         is_math,
         visible: spec.visible,
@@ -267,6 +298,9 @@ fn format_segment(value: &Value, format: Option<&str>) -> Result<String, String>
 pub struct PointText {
     pub x: f64,
     pub y: f64,
+    /// Set for a point in space.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub z: Option<f64>,
     pub text: String,
 }
 
@@ -278,17 +312,8 @@ pub fn point_texts(
     translate: impl Fn(&str) -> String,
 ) -> Result<Vec<PointText>, String> {
     let (points, listed) = match value {
-        Value::Point(x, y) => (vec![Some(Vec2 { x: *x, y: *y })], false),
-        Value::List(values) => (
-            values
-                .iter()
-                .map(|value| match value {
-                    Value::Point(x, y) => Some(Vec2 { x: *x, y: *y }),
-                    _ => None,
-                })
-                .collect(),
-            true,
-        ),
+        Value::Point(..) | Value::Point3(..) => (vec![Anchor::of(value)], false),
+        Value::List(values) => (values.iter().map(Anchor::of).collect(), true),
         _ => return Ok(Vec::new()),
     };
     let segments = parse_template(template)?;
@@ -309,7 +334,7 @@ pub fn point_texts(
                 match crate::expression::compile(&translate(body)) {
                     Ok(compiled)
                         if compiled.dependencies().iter().any(|name| {
-                            matches!(name.as_str(), "x" | "y" | "n")
+                            matches!(name.as_str(), "x" | "y" | "z" | "n")
                                 && !context.variables.contains_key(name)
                         }) =>
                     {
@@ -332,6 +357,9 @@ pub fn point_texts(
         if let Some(local) = local.as_mut() {
             local.variables.insert("x".into(), Value::Number(point.x));
             local.variables.insert("y".into(), Value::Number(point.y));
+            if let Some(z) = point.z {
+                local.variables.insert("z".into(), Value::Number(z));
+            }
             local
                 .variables
                 .insert("n".into(), Value::Number((index + 1) as f64));
@@ -366,6 +394,7 @@ pub fn point_texts(
         out.push(PointText {
             x: point.x,
             y: point.y,
+            z: point.z,
             text,
         });
     }
@@ -409,6 +438,9 @@ fn format_value(value: &Value) -> String {
         Value::Bool(b) => b.to_string(),
         Value::Undefined => "undefined".into(),
         Value::Point(x, y) => format!("({}, {})", format_number(*x), format_number(*y)),
+        Value::Point3(x, y, z) => {
+            format!("({}, {}, {})", format_number(*x), format_number(*y), format_number(*z))
+        }
         Value::List(xs) => format!(
             "[{}]",
             xs.iter().map(format_value).collect::<Vec<_>>().join(", ")
@@ -572,5 +604,24 @@ mod formatting_contract {
         )
         .unwrap();
         assert_eq!(labels[0].text, "P2: (0.33, 2.0) / 2.333");
+    }
+
+    #[test]
+    fn labels_on_points_in_space_know_their_height() {
+        let context = Context::default();
+        let points = Value::List(vec![Value::Point3(1.0, 2.0, 3.0), Value::Undefined, Value::Point3(4.0, 5.0, 6.5)]);
+        let same = |s: &str| s.to_string();
+        let texts = point_texts("p${n}: ${x+z} ${z:.1f}", &points, &context, same).unwrap();
+        let found: Vec<_> = texts.iter().map(|t| (t.x, t.y, t.z, t.text.as_str())).collect();
+        assert_eq!(found, [(1.0, 2.0, Some(3.0), "p1: 4 3.0"), (4.0, 5.0, Some(6.5), "p3: 10.5 6.5")]);
+        let one = point_texts("${z}", &Value::Point3(0.0, 0.0, -2.0), &context, same).unwrap();
+        assert_eq!(one[0].text, "-2");
+
+        let spec: LabelSpec =
+            serde_json::from_value(serde_json::json!({"anchor": {"x": 0, "y": 0}, "text": "h=${z} {z}"})).unwrap();
+        let labels = resolve_labels_for_value(&spec, &points, &context).unwrap();
+        assert_eq!(labels.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["h=3 3", "h=6.5 6.5"]);
+        let spec = LabelSpec { text: String::new(), ..spec };
+        assert_eq!(resolve_labels_for_value(&spec, &points, &context).unwrap()[0].text, "(1, 2, 3)");
     }
 }

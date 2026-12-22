@@ -29,14 +29,20 @@ const domainOf = (d: Record<string, unknown> | undefined) =>
   ({ min: String(d?.min ?? "") || "0", max: String(d?.max ?? "") || "1" });
 const LABEL_SIZES: Record<string, number> = { small: 0.75, medium: 1, large: 1.5 };
 
-/** Point, label and playback options of a Desmos expression, where they differ from the defaults. */
-function desmosStyle(item: Record<string, unknown>, slider: boolean): Partial<ExpressionRow> {
-  const out: Partial<ExpressionRow> = {};
+/** The mark and size of an expression's or a table column's points, where they differ from the defaults. */
+function pointMark(item: Record<string, unknown>) {
+  const out: { pointStyle?: PointShape; pointSize?: number } = {};
   const shape = typeof item.pointStyle === "string" ? item.pointStyle.toLowerCase() : "";
   if (shape !== "point" && POINT_SHAPES.includes(shape as PointShape)) out.pointStyle = shape as PointShape;
   // Desmos sizes points by diameter.
   const size = n(item.pointSize, NaN);
   if (size > 0) out.pointSize = Math.min(MAX_SIZE, size / 2);
+  return out;
+}
+
+/** Point, label and playback options of a Desmos expression, where they differ from the defaults. */
+function desmosStyle(item: Record<string, unknown>, slider: boolean): Partial<ExpressionRow> {
+  const out: Partial<ExpressionRow> = pointMark(item);
   if (item.points === false) out.hidePoints = true;
   if (item.lines === true) out.connectPoints = true;
   const fill = n(item.fillOpacity, NaN);
@@ -84,7 +90,9 @@ function desmosStyle(item: Record<string, unknown>, slider: boolean): Partial<Ex
 
 type DesmosItem = Record<string, unknown> & { type?: string; id?: string; folderId?: string };
 
-type Imported = { title: string; rows: Row[]; settings: GraphSettings; view?: View2D; mode: "2d" | "3d"; camera: Camera3D };
+type Imported = { title: string; rows: Row[]; settings: GraphSettings; view?: View2D; mode: "2d" | "3d"; camera: Camera3D;
+  /** What was left out, as short phrases with their counts, for the person to see. */ skipped: string[];
+  /** How many items became rows; with none, `rows` is one blank expression. */ kept: number };
 
 /** Desmos 3D stores the camera as a rotation whose first column is the look direction. */
 function desmosCamera(g: Record<string, unknown>): Camera3D {
@@ -126,7 +134,7 @@ const PRODUCTS: Record<string, DesmosProduct> = {
 const productOf = (name: unknown): DesmosProduct | undefined => typeof name === "string" ? PRODUCTS[name.toLowerCase()] : undefined;
 
 /** Convert a Desmos `Calc.getState()` object from any of its products. Unknown item types are
- *  skipped. `product` is where the graph came from when the state itself does not say, as
+ *  left out and listed in `skipped`. `product` is where the graph came from when the state itself does not say, as
  *  for a `desmos.com/3d/…` link. */
 export function fromDesmos(state: unknown, title = "Imported graph", evaluatedBounds?: ReadonlyMap<string, number | null>, product?: DesmosProduct): Imported {
   state = untoken(state);
@@ -134,10 +142,11 @@ export function fromDesmos(state: unknown, title = "Imported graph", evaluatedBo
   const list = s?.expressions?.list;
   if (!Array.isArray(list)) throw new Error("That does not look like a Desmos graph state (no expressions list).");
   const nativeRows = discretizationRows(list.filter(record));
-  if (nativeRows) return { title, rows: nativeRows, settings: { ...DEFAULT_SETTINGS }, mode: "3d", camera: DEFAULT_CAMERA };
+  if (nativeRows) return { title, rows: nativeRows, settings: { ...DEFAULT_SETTINGS }, mode: "3d", camera: DEFAULT_CAMERA, skipped: [], kept: nativeRows.length };
   const folderIds = new Map<string, string>();
   const folderRows = new Map<DesmosItem, string>();
   const rows: Row[] = [];
+  const left = { pictures: 0, items: 0 };
   // A referenced folder need not precede its members in an exported state.
   for (const item of list) if (record(item) && item.type === "folder") {
     const id = newId();
@@ -145,7 +154,7 @@ export function fromDesmos(state: unknown, title = "Imported graph", evaluatedBo
     if (!folderIds.has(String(item.id))) folderIds.set(String(item.id), id);
   }
   for (const item of list) {
-    if (!record(item)) continue;
+    if (!record(item)) { left.items++; continue; }
     const folder = item.folderId ? folderIds.get(String(item.folderId)) : undefined;
     if (item.type === "folder") {
       const id = folderRows.get(item)!;
@@ -159,6 +168,7 @@ export function fromDesmos(state: unknown, title = "Imported graph", evaluatedBo
       const columns = (Array.isArray(item.columns) ? item.columns : []).filter(record).map((c) => ({
         id: newId("c"), latex: String(c.latex ?? ""), values: (Array.isArray(c.values) ? c.values : []).map(v => v == null ? "" : String(v)),
         color: color(c.color), hidden: !!c.hidden,
+        ...pointMark(c),
       }));
       rows.push({ id: newId(), kind: "table", columns, folder, hidden: !!item.hidden });
     } else if (item.type === "image") {
@@ -171,6 +181,7 @@ export function fromDesmos(state: unknown, title = "Imported graph", evaluatedBo
         angle: latex(item.angle, "0"), opacity: latex(item.opacity, "1"), hidden: !!item.hidden,
         ...(item.foreground ? { foreground: true } : {}),
       });
+      else left.pictures++;
     } else if (item.type === "expression" || item.type === undefined) {
       const latex = String(item.latex ?? "");
       // Desmos treats a leading `#` as a comment, often used to keep alternative formulas.
@@ -196,7 +207,7 @@ export function fromDesmos(state: unknown, title = "Imported graph", evaluatedBo
         domain: domain ? { min: String(domain.min ?? "0") || "0", max: String(domain.max ?? "1") || "1" } : undefined,
         ...desmosStyle(item, !!bounds || record(item.slider)),
       });
-    }
+    } else left.items++;
   }
   const g = record(s.graph) ? s.graph : {};
   const threeD = g.threeDMode === true || (productOf(g.product) ?? product) === "3d";
@@ -240,6 +251,11 @@ export function fromDesmos(state: unknown, title = "Imported graph", evaluatedBo
   return {
     title, rows: rows.length ? rows : [expression("", "oxblood")], settings,
     view: threeD ? undefined : view, mode: threeD ? "3d" : "2d", camera: threeD ? desmosCamera(g) : DEFAULT_CAMERA,
+    kept: rows.length,
+    skipped: [
+      ...(left.pictures ? [`${left.pictures} ${left.pictures === 1 ? "picture" : "pictures"} without a usable address`] : []),
+      ...(left.items ? [`${left.items} ${left.items === 1 ? "item" : "items"} of an unknown type`] : []),
+    ],
   };
 }
 
@@ -270,7 +286,11 @@ async function importState(payload: unknown, signal?: AbortSignal, linked?: Desm
     formula, await evaluateNumericInput(formula, settings, {}, signal),
   ] as const));
   signal?.throwIfAborted();
-  return fromDesmos(state, title, new Map(entries), product);
+  const imported = fromDesmos(state, title, new Map(entries), product);
+  // A blank graph in place of the current one would look like the import had worked.
+  if (Array.isArray(expressions) && !expressions.length) throw new Error("That Desmos graph is empty, so there is nothing to import.");
+  if (Array.isArray(expressions) && !imported.kept) throw new Error(`Locus cannot show anything in that Desmos graph: it holds only ${imported.skipped.join(" and ")}.`);
+  return imported;
 }
 
 /** Accept pasted state JSON, a whole `{ state }` API response, or a link to a saved graph in

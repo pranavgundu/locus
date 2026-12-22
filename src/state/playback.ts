@@ -1,6 +1,6 @@
 import { sliderParts } from "../graph/points";
 import { DEFAULT_SLIDER, type PlayMode, type Row } from "./model";
-import { sliderDisplay, validSliderBounds } from "./sliders";
+import { sliderDisplay, validSliderBounds, workingBounds } from "./sliders";
 
 /** Duration of a full sweep from minimum to maximum at speed 1. */
 export const SLIDER_SWEEP_SECONDS = 6;
@@ -16,7 +16,7 @@ export class SliderPlayback {
       if (row.noSlider) return { ...row, playing: false };
       const parts = sliderParts(row.latex, decimalComma);
       if (!parts) return { ...row, playing: false };
-      const b = row.slider ?? DEFAULT_SLIDER;
+      const b = workingBounds(row.slider ?? DEFAULT_SLIDER);
       if (!validSliderBounds(b) || !Number.isFinite(dt)) return { ...row, playing: false };
       const mode = row.playMode ?? "loop";
       const speed = row.playSpeed && row.playSpeed > 0 ? row.playSpeed : 1;

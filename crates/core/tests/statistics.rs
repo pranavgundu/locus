@@ -223,3 +223,15 @@ fn gamma_and_factorial_goldens() {
     assert!((number("ncr(10,3)") - 120.0).abs() < 1e-12);
     assert!((number("npr(21,21)") - 5.109094217170944e19).abs() < 1e5);
 }
+
+#[test]
+fn quartiles_agree_everywhere() {
+    for list in ["[1,2,3,4,5,6,7,8]", "[52,61,68,68,70,74,75,77,79,82,81,85]", "[3,1,2]", "[7]", "[1,2,3,4,100]"] {
+        for (k, property) in [(1, "q1"), (2, "median"), (3, "q3"), (0, "min"), (4, "max")] {
+            assert_eq!(number(&format!("quartile({list},{k})")), number(&format!("stats({list}).{property}")), "{list} {property}");
+        }
+        // The editor types a digit after a letter as a subscript.
+        assert_eq!(number(&format!("stats({list}).q_1")), number(&format!("stats({list}).q1")));
+        assert_eq!(number(&format!("stats({list}).q_3")), number(&format!("stats({list}).q3")));
+    }
+}

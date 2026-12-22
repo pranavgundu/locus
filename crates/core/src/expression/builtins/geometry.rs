@@ -8,7 +8,7 @@ pub(super) fn call(name: &str, a: Vec<Value>, angle_mode: AngleMode) -> Result<V
         if a.len() == n {
             Ok(())
         } else {
-            Err(format!("{name} expects {n} argument(s)"))
+            Err(crate::expression::wrong_count(name, n))
         }
     };
     match name {

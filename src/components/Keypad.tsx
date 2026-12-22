@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { MathAction, MathInputHandle } from "./Input";
 import { fields, keypadTarget } from "./fields";
@@ -17,7 +17,9 @@ const SHORTCUTS = AUTO_COMMANDS.split(" ").filter((w) => w.length >= 3);
 const insertWhole = (name: string) => name === "cross" || !SHORTCUTS.includes(name);
 
 type Action = MathAction | "enter" | "functions" | "abc" | "main" | "greek" | "shift";
-type Key = { label: ReactNode; action: Action; kind?: "num" | "fn" | "op" | "nav" | "dark"; span?: number; gap?: boolean; title?: string };
+type Key = { label: ReactNode; action: Action; kind?: "num" | "fn" | "op" | "nav" | "dark"; span?: number; gap?: boolean; title?: string;
+  /** Row and column, for a key that keeps its place when the keys before it change. */
+  at?: [number, number] };
 const t = (text: string, label: ReactNode = text, kind?: Key["kind"]): Key => ({ label, action: { text }, kind });
 const l = (latex: string, label: ReactNode, kind?: Key["kind"]): Key => ({ label, action: { latex }, kind });
 const v = (name: string) => t(name, <i>{name}</i>);
@@ -34,6 +36,7 @@ const left: Key = { label: <Icon name="left" className="h-5 w-5" />, action: "le
 const right: Key = { label: <Icon name="right" className="h-5 w-5" />, action: "right", kind: "nav", title: "Move right" };
 const erase: Key = { label: <Icon name="back" className="h-5 w-5" />, action: "backspace", kind: "nav", title: "Delete" };
 const enter: Key = { label: <Icon name="enter" className="h-5 w-5" />, action: "enter", kind: "dark", title: "New expression" };
+const space: Key = { label: <svg viewBox="0 0 24 24" aria-hidden className="h-5 w-5 fill-none stroke-current" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round"><path d="M4 11v4h16v-4" /></svg>, action: { text: " " }, kind: "nav", title: "space" };
 const alphabet: Key = { label: "ABC", action: "abc", kind: "fn" };
 
 const MAIN: Key[] = [
@@ -96,6 +99,15 @@ const FUNCTIONS: [string, (string | [string, Action])[]][] = [
   ["Colors", ["rgb", "hsv"]],
 ];
 
+/** Keys that repeat while they are held down, like a keyboard's: after `wait`, one every `every` ms. */
+const REPEATS = new Set<Action>(["backspace", "left", "right"]);
+const REPEAT = { wait: 420, every: 70 };
+/** A click this soon after the keypad opened, with no press of its own, is the end of the tap that opened it. */
+const OPENING_MS = 700;
+
+/** The editor being typed in, as the page shows it. */
+const editing = () => document.activeElement?.closest<HTMLElement>("[data-math-editor]") ?? null;
+
 /** Docked keypad. Keys never take focus, so the caret stays in the active row. */
 export function Keypad({ mobile }: { mobile: boolean }) {
   const landscape = useSyncExternalStore(subscribeLandscape, () => landscapeLayout.matches);
@@ -127,6 +139,11 @@ export function Keypad({ mobile }: { mobile: boolean }) {
     if (action === "functions") return setFunctions((f) => !f);
     if (action === "abc" || action === "main" || action === "greek") { setPad(action); setUpper(false); return; }
     if (action === "shift") return setUpper((u) => !u);
+    // In a table or a matrix, Enter goes to the cell below, as a keyboard's does.
+    if (action === "enter" && editing()?.closest("[data-cell]")) {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      return;
+    }
     const s = useGraph.getState();
     const target = destination();
     const id = target.id;
@@ -144,22 +161,70 @@ export function Keypad({ mobile }: { mobile: boolean }) {
     if (handle) doPerform(handle, action);
   };
 
-  const abc: Key[] = [
+  const pressRef = useRef(press);
+  pressRef.current = press;
+
+  const repeat = useRef<{ timer?: ReturnType<typeof setTimeout>; fired: boolean }>({ fired: false });
+  const release = () => clearTimeout(repeat.current.timer);
+  const hold = (action: Action) => {
+    release();
+    repeat.current.fired = false;
+    let field: HTMLElement | null = null;
+    const again = () => {
+      // It stops at the end of what it was held for: an emptied row, or the caret gone to another.
+      const now = editing();
+      if (repeat.current.fired && (!now || now !== field)) return;
+      if (action === "backspace" && now?.dataset.latex === "") return;
+      field = now;
+      repeat.current.fired = true;
+      pressRef.current(action);
+      field ??= editing();
+      repeat.current.timer = setTimeout(again, REPEAT.every);
+    };
+    repeat.current.timer = setTimeout(again, REPEAT.wait);
+  };
+  useEffect(() => release, []);
+
+  // The tap that opens the keypad ends over it, and must not press what appeared under the finger.
+  const opened = useRef(0);
+  const pressed = useRef(false);
+  useEffect(() => {
+    opened.current = performance.now();
+    const down = (e: PointerEvent) => {
+      repeat.current.fired = false;
+      pressed.current = e.target instanceof Element && !!e.target.closest(".graph-keypad");
+    };
+    window.addEventListener("pointerdown", down, true);
+    return () => window.removeEventListener("pointerdown", down, true);
+  }, []);
+  const guard = (e: MouseEvent) => {
+    if (!e.detail || pressed.current || performance.now() - opened.current > OPENING_MS) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const subscript = t("_", <><i>a</i><sub>n</sub></>), prime = t("'", "′");
+  const shift: Key = { label: "⇧", action: "shift", kind: upper ? "dark" : "fn" };
+  const abc: Key[] = mobile ? [
+    ...letters("qwertyuiop", upper),
+    ...letters("asdfghjkl", upper), subscript,
+    shift, ...letters("zxcvbnm", upper), prime, erase,
+    t("|", "|a|"), t(":"), t("!"), t("~", "∼"), space, t("[", "[ ]"), t("{", "{ }"), left, right, enter,
+  ] : [
     ...letters("qwertyuiop", upper),
     ...letters("asdfghjkl", upper), t("theta", <i>θ</i>),
-    { label: "⇧", action: "shift", kind: upper ? "dark" : "fn" }, ...letters("zxcvbnm", upper),
+    shift, ...letters("zxcvbnm", upper),
     { ...erase, span: 2 },
-    ...(mobile ? [t("|", "|a|"), t(":")] : [{ label: "123", action: "main", kind: "fn" }, { label: "αβγ", action: "greek", kind: "fn" }] as Key[]), t("_", <><i>a</i><sub>n</sub></>), t("!"), t("~", "∼"),
-    t(" ", "space", "nav"), t("'", "′"), t("[", "[ ]"), t("{", "{ }"),
+    { label: "123", action: "main", kind: "fn" }, { label: "αβγ", action: "greek", kind: "fn" }, subscript, t("!"), t("~", "∼"),
+    t(" ", "space", "nav"), prime, t("[", "[ ]"), t("{", "{ }"),
     enter,
   ];
   const greekKeys = upper ? Object.keys(UPPER_GREEK) : GREEK;
   const greek: Key[] = [
     // Inserted as commands, not typed names: `gamma` and `chi` are deliberately not typing shortcuts (see words.ts).
     ...greekKeys.map((g) => l(`\\${g}`, <i>{upper ? UPPER_GREEK[g] : GREEK_GLYPH[g]}</i>)),
-    { label: "⇧", action: "shift", kind: upper ? "dark" : "fn" },
-    ...(mobile ? [left, right] : [{ label: "123", action: "main", kind: "fn" }, alphabet] as Key[]),
-    erase,
+    // The capitals are fewer; the keys after them stay where they were.
+    ...[shift, ...(mobile ? [left, right] : [{ label: "123", action: "main", kind: "fn" } as Key, alphabet]), erase].map((k, i): Key => ({ ...k, at: [3, 6 + i] })),
   ];
   const paste = async () => {
     setPasteError(false);
@@ -191,20 +256,25 @@ export function Keypad({ mobile }: { mobile: boolean }) {
   const dismiss = () => {
     const focused = document.activeElement;
     if (mobile && focused instanceof HTMLElement && focused.closest("[data-math-editor]")) focused.blur();
-    useGraph.getState().toggleKeypad();
+    const held = !mobile && !!focused?.closest(".graph-keypad");
+    flushSync(() => useGraph.getState().toggleKeypad());
+    // The button that brings the keypad back takes the keyboard from the one that is gone.
+    if (held) document.querySelector<HTMLElement>('[aria-label="Show keypad"]')?.focus();
   };
 
   return (
-    <div className="graph-keypad relative col-span-full border-t border-rule bg-chrome" role="region" aria-label="Math keypad" onMouseDown={(e) => e.preventDefault()}>
+    <div className="graph-keypad relative col-span-full border-t border-rule bg-chrome" role="region" aria-label="Math keypad" onMouseDown={(e) => e.preventDefault()} onClickCapture={guard}>
       {mobile && <div className="keypad-toolbar">
         <div className="keypad-tabs" role="group" aria-label="Keypad layout">
           {([["main", "123"], ["abc", "ABC"], ["greek", "αβγ"]] as const).map(([value, label]) =>
             <button key={value} aria-pressed={!functions && pad === value} onClick={() => { setFunctions(false); press(value); }}>{label}</button>
           )}
-          <button aria-pressed={functions} onClick={() => press("functions")}><Icon name="fx" /><span>Functions</span></button>
+          <button aria-label="Functions" aria-pressed={functions} onClick={() => press("functions")}><Icon name="fx" /><span className="keypad-functions-label">Functions</span></button>
         </div>
         <div className="flex items-center">
-          <button aria-label="System keyboard" aria-pressed={systemKeyboard} title="Use the system keyboard, for other languages and input methods" onClick={toggleKeyboard}>⌨</button>
+          <button aria-label="System keyboard" aria-pressed={systemKeyboard} title="Use the system keyboard, for other languages and input methods" onClick={toggleKeyboard}>
+            <svg viewBox="0 0 24 24" aria-hidden className="h-[18px] w-[18px] fill-none stroke-current" strokeWidth={1.5}><circle cx="12" cy="12" r="9" /><ellipse cx="12" cy="12" rx="4" ry="9" /><path d="M3 12h18" /></svg>
+          </button>
           <button aria-label="Paste LaTeX" onClick={paste}><Icon name="paste" /></button>
           <button className="keypad-done" onClick={dismiss}>Done</button>
         </div>
@@ -215,13 +285,13 @@ export function Keypad({ mobile }: { mobile: boolean }) {
           <div className="mx-auto grid max-w-[1080px] grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-x-6 gap-y-2">
             {FUNCTIONS.map(([group, names]) => (
               <section key={group}>
-                <div className="mb-1 text-[12.5px] italic text-muted">{group}</div>
+                <div className="mb-1 text-[0.78125rem] italic text-muted">{group}</div>
                 <div className="flex flex-wrap gap-1">
                   {names.map((n) => {
                     const [label, action] = typeof n === "string" ? [n, { text: `${n}(` } as Action] : n;
                     return (
                       <button key={label} onClick={() => press(action)}
-                        className="keypad-function min-w-[52px] rounded-[5px] border border-rule bg-paper px-2 py-1 text-[14px] shadow-[0_1px_0_var(--rule)] hover:bg-hover active:translate-y-px">{label}</button>
+                        className="keypad-function min-w-[52px] rounded-[5px] border border-rule bg-paper px-2 py-1 text-[0.875rem] shadow-[0_1px_0_var(--rule)] hover:bg-hover active:translate-y-px">{label}</button>
                     );
                   })}
                 </div>
@@ -234,16 +304,24 @@ export function Keypad({ mobile }: { mobile: boolean }) {
         className="absolute left-3 top-3 grid h-8 w-10 place-items-center rounded-md text-muted hover:bg-hover hover:text-text">
         <Icon name="chevron" className="h-5 w-5" />
       </button>}
-      {(!mobile || !functions) && <div className="keypad-keys mx-auto grid h-[214px] max-w-[1080px] gap-1.5 px-4 py-3" data-pad={pad} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+      {(!mobile || !functions) && <div className="keypad-keys mx-auto grid h-[214px] max-w-[1080px] gap-1.5 py-3 pr-4 pl-[max(1rem,calc(60px-max(0px,(100%-1080px)/2)))]" data-pad={pad}
+        style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: pad === "greek" ? "repeat(3, minmax(0, 1fr))" : undefined }}>
         {keys.map((k, i) => (
-          <button key={i} title={k.title} aria-label={typeof k.label === "string" ? k.label : k.title} onClick={() => press(k.action)}
-            style={{ gridColumn: k.span ? `span ${k.span}` : undefined }}
+          <button key={i} title={k.title} aria-label={typeof k.label === "string" ? k.label : k.title}
+            onClick={() => { if (repeat.current.fired) repeat.current.fired = false; else press(k.action); }}
+            {...(REPEATS.has(k.action) && {
+              onPointerDown: (e) => { if (e.button === 0) hold(k.action); },
+              onPointerUp: release, onPointerLeave: release, onPointerCancel: release,
+              onContextMenu: (e) => e.preventDefault(),
+            })}
+            style={{ gridColumn: k.at ? k.at[1] : k.span ? `span ${k.span}` : undefined, gridRow: k.at?.[0] }}
             className={cn(
-              "grid min-w-0 place-items-center rounded-md border border-rule text-[18px] shadow-[0_1px_0_var(--rule)] active:translate-y-px",
-              k.kind === "num" ? "bg-graph" : k.kind === "dark" ? "border-text bg-text text-paper" : k.kind === "fn" ? "bg-paper text-[14px] text-muted hover:text-text" : k.kind === "nav" ? "bg-paper text-muted hover:text-text" : "bg-paper",
+              "grid min-w-0 place-items-center rounded-md border border-rule text-[1.125rem] shadow-[0_1px_0_var(--rule)] active:translate-y-px",
+              k.kind === "num" ? "bg-graph" : k.kind === "dark" ? "border-text bg-text text-paper" : k.kind === "fn" ? "bg-paper text-[0.875rem] text-muted hover:text-text" : k.kind === "nav" ? "bg-paper text-muted hover:text-text" : "bg-paper",
               k.kind !== "dark" && "hover:bg-hover",
               k.action === "functions" && functions && "border-text text-text",
               k.gap && "ml-3",
+              REPEATS.has(k.action) && "touch-none",
             )}>
             {/* One inline run: the key itself is a grid, which would stack a label's parts. */}
             <span className="whitespace-nowrap">{k.label}</span>

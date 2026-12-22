@@ -1,6 +1,6 @@
 import { beforeAll, expect, test } from "bun:test";
-import { buildDocument } from "../../src/engine/document";
-import { FIT_MODELS, followsTemplate, isTableMacro, newTable, nextTableColumn, pasteTable, regressionRow, regressionSource } from "../../src/lib/table";
+import { buildDocument, tableProblems } from "../../src/engine/document";
+import { FIT_MODELS, followsTemplate, isTableMacro, newTable, nextTableColumn, pasteNote, pasteTable, regressionRow, regressionSource, unfinishedFit } from "../../src/lib/table";
 import { expression, type TableRow } from "../../src/state/model";
 import { useGraph } from "../../src/state/store";
 import init, { engine } from "../../src/wasm/locus_wasm.js";
@@ -157,4 +157,68 @@ test("replacing a row with a table keeps its place and folder", () => {
   expect(s.selection).toEqual([made.id]);
   s.undo();
   expect(useGraph.getState().rows[1].id).toBe(b.id);
+});
+
+test("pasted spreadsheet numbers are read as the importer reads them", () => {
+  const t = table([], []);
+  expect(pasteTable(t, 0, 0, "1,234\t-1,000.5\nn/a\t1/2\n−3\t\\sqrt{2}", [t]).map(c => c.values)).toEqual([["1234", "", "-3"], ["-1000.5", "1/2", "\\sqrt{2}"]]);
+  expect(pasteTable(t, 0, 0, "1,5\t2\n2,25\t3", [t])[0].values).toEqual(["1.5", "2.25"]);
+  // With decimal commas on, numbers copied from Locus still have a dot.
+  expect(pasteTable(t, 0, 0, "1.234\t2,500", [t], true).map(c => c.values)).toEqual([["1.234"], ["2.500"]]);
+});
+
+test("a pasted header row names the columns or becomes a note, and never a data row", () => {
+  const t = table(["", ""], ["", ""]);
+  const words = "hours\tscore\n1\t52\n2\t55";
+  const columns = pasteTable(t, 0, 0, words, [t]);
+  expect(columns.map(c => [c.latex, c.values])).toEqual([["x_1", ["1", "2"]], ["y_1", ["52", "55"]]]);
+  expect(pasteNote(columns, 0, words)?.text).toBe("x_1 = hours; y_1 = score");
+  const names = "t_1\tv_1\n1\t52";
+  expect(pasteTable(t, 0, 0, names, [t]).map(c => c.latex)).toEqual(["t_1", "v_1"]);
+  expect(pasteNote(pasteTable(t, 0, 0, names, [t]), 0, names)).toBeNull();
+  // A name in use, or a table that already holds data, keeps the columns it has.
+  expect(pasteTable(t, 0, 0, names, [t, expression("t_1=3", "ink")]).map(c => c.latex)).toEqual(["x_1", "y_1"]);
+  expect(pasteTable(table(["1"], ["2"]), 0, 0, names, []).map(c => c.latex)).toEqual(["x_1", "y_1"]);
+  // Math above numbers is data.
+  expect(pasteTable(t, 0, 0, "1/2\tpi\n1\t2", [t])[0].values).toEqual(["1/2", "1"]);
+});
+
+test("a fit with nothing after its ~ is unfinished, not wrong", () => {
+  expect(unfinishedFit("y_1\\sim ")).toBe(true);
+  for (const latex of ["y_1\\sim mx_1", "\\sim ", "y_1=2"]) expect(unfinishedFit(latex)).toBe(false);
+});
+
+test("a bad cell drops its own row, is marked, and never becomes a fitted value", () => {
+  for (const bad of ["abc", "\\frac{n}{a}", "-", "+", "\\$5", "1,2", "a=7", "(1"]) {
+    const t = table(["1", "2", "3", "4"], ["3", bad, "7", "9"]);
+    const doc = buildDocument([t, expression("y_1\\sim mx_1+b", "ink", { id: "fit" })]);
+    const out = JSON.parse(engine(JSON.stringify({ operation: "scene", latex: true, document: { expressions: doc.expressions, tables: doc.tables },
+      viewport: { x_min: -10, x_max: 10, y_min: -10, y_max: 50 } })));
+    const rows = new Map<string, any>(out.rows.map((r: any) => [r.id, r]));
+    expect(rows.get("t#p1").graph.points.map((p: any) => p.x)).toEqual([1, 3, 4]);
+    expect(rows.get("fit").regression.sample_count).toBe(3);
+    expect(rows.get("fit").regression.parameters.map((p: any) => p.name)).toEqual(["b", "m"]);
+    const problems = tableProblems(t, rows);
+    expect(problems.cells.map(c => [...c.keys()])).toEqual([[], [1]]);
+    expect(problems.headers.size).toBe(0);
+  }
+});
+
+test("a header that cannot name a column says so and plots nothing", () => {
+  for (const latex of ["2", "\\sin", "x", "y_1+1", "", "x_1"]) {
+    const t = table(["1", "2"], ["3", "4"]);
+    t.columns[1].latex = latex;
+    expect(tableProblems(t).headers.has(1)).toBe(true);
+    expect(buildDocument([t]).expressions.some(e => e.id === "t#p1")).toBe(false);
+  }
+  // A name defined above keeps its meaning; the engine says why the column cannot have it.
+  const t = table(["1", "2"], ["3", "4"]);
+  const doc = buildDocument([expression("y_1=5", "ink", { id: "a" }), t]);
+  expect(doc.expressions.some(e => e.id === "t#p1")).toBe(false);
+  const rows = new Map<string, any>(call([expression("y_1=5", "ink", { id: "a" }), t]).rows.map((r: any) => [r.id, r]));
+  expect(tableProblems(t, rows).headers.get(1)).toContain("already defined");
+  // A new column nobody has typed in is not a mistake.
+  const fresh = table(["1"], []);
+  fresh.columns[1].latex = "";
+  expect(tableProblems(fresh).headers.size).toBe(0);
 });

@@ -166,23 +166,42 @@ fn power(base: Bound, exponent: Bound) -> Bound {
             }
             return quotient(Bound::point(1.0), power(base, Bound::point(-p)));
         }
-        if base.lo >= 0.0 {
-            return if p > 0.0 {
-                base.rising(|x| x.powf(p))
+        if !p.is_finite() {
+            return ALL;
+        }
+        // A negative number has a real power only when the exponent is a fraction with an odd
+        // denominator, whatever the number: x^0.5 has no values left of 0, x^(2/3) mirrors its
+        // right side and x^(5/3) turns it over.
+        let sign = real_power(-1.0, p).ok().and_then(|v| v.as_number().ok());
+        let positive = |x: Bound| {
+            let range = if p > 0.0 {
+                x.rising(|x| x.powf(p))
             } else {
-                base.falling(|x| x.powf(p))
+                x.falling(|x| x.powf(p))
             };
+            // Those fractions are evaluated through a root, a few ulps away from `powf`.
+            let pad = |v: f64| if sign.is_some() && v.is_finite() { v * 1e-14 } else { 0.0 };
+            Bound { lo: range.lo - pad(range.lo), hi: range.hi + pad(range.hi) }
+        };
+        if base.lo >= 0.0 {
+            return positive(base);
         }
-        let ends = [base.lo, base.hi, 0.0f64.clamp(base.lo, base.hi)]
-            .map(|x| real_power(x, p).ok().and_then(|v| v.as_number().ok()));
-        if ends.iter().all(Option::is_some) && p > 0.0 && p.abs() <= 1.0 {
-            let ends = ends.map(Option::unwrap);
-            return Bound::new(
-                ends.iter().copied().fold(f64::INFINITY, f64::min),
-                ends.iter().copied().fold(f64::NEG_INFINITY, f64::max),
-            );
-        }
-        return ALL;
+        // 0 itself has no negative power.
+        let right = if base.hi > 0.0 || (base.hi == 0.0 && p > 0.0) {
+            positive(Bound::new(0.0, base.hi))
+        } else {
+            EMPTY
+        };
+        let Some(sign) = sign else {
+            return right;
+        };
+        let mirrored = positive(Bound::new((-base.hi).max(0.0), -base.lo));
+        let left = if sign < 0.0 {
+            Bound::new(-mirrored.hi, -mirrored.lo)
+        } else {
+            mirrored
+        };
+        return left.union(right);
     }
     if base.lo > 0.0 {
         let logs = base.rising(f64::ln);
@@ -677,8 +696,12 @@ fn bound_node(node: &Node, slots: &mut [Bound], phase: &mut Track) -> Option<Bou
                 }
                 F2::NthRoot => {
                     phase.defined = false;
-                    if b.lo == b.hi && b.lo != 0.0 {
-                        power(a, Bound::point(1.0 / b.lo))
+                    let degree = b.lo;
+                    if degree == b.hi && degree > 0.0 && degree.fract() == 0.0 && degree % 2.0 == 1.0 {
+                        // An odd root of any number is real.
+                        a.rising(|x| x.signum() * x.abs().powf(1.0 / degree)).widen()
+                    } else if degree == b.hi && degree != 0.0 {
+                        power(a, Bound::point(1.0 / degree))
                     } else {
                         ALL
                     }

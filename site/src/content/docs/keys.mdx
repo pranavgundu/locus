@@ -29,7 +29,7 @@ Each row gives the Mac keys first, then the keys on Windows and Linux.
 
 ## Expressions
 
-The *current row* is the one you are typing in, or else the last one you selected.
+The *current row* is the one you are typing in, or else the last one you selected. When it is one of several selected rows, duplicating, deleting, hiding and moving act on all of them.
 
 | Action | Mac | Windows and Linux |
 | --- | --- | --- |
@@ -41,15 +41,17 @@ The *current row* is the one you are typing in, or else the last one you selecte
 | New image | <kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>I</kbd> | <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>I</kbd> |
 | Duplicate the current row | <kbd>⌃</kbd> <kbd>⇧</kbd> <kbd>C</kbd> | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>C</kbd> |
 | Delete the current row | <kbd>⌃</kbd> <kbd>⇧</kbd> <kbd>D</kbd> | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>D</kbd> |
-| Show or hide the current row (or every selected row) | <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>H</kbd> | <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>H</kbd> |
+| Show or hide the current row | <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>H</kbd> | <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>H</kbd> |
 | Style the current expression | <kbd>⌃</kbd> <kbd>⇧</kbd> <kbd>O</kbd> | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>O</kbd> |
 | Move the current row up or down | <kbd>⌥</kbd> <kbd>↑</kbd> <kbd>↓</kbd> | <kbd>Alt</kbd> <kbd>↑</kbd> <kbd>↓</kbd> |
+| Move the current row into the folder above it (or, with none there, below it) | <kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>]</kbd> | <kbd>Alt</kbd> <kbd>]</kbd> |
+| Move the current row out of its folder | <kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>[</kbd> | <kbd>Alt</kbd> <kbd>[</kbd> |
 | Collapse or expand every folder | <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>↑</kbd> <kbd>↓</kbd> | <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>↑</kbd> <kbd>↓</kbd> |
 | Select every row (when not typing) | <kbd>⌘</kbd> <kbd>A</kbd> | <kbd>Ctrl</kbd> <kbd>A</kbd> |
 | Delete the selected rows (when not typing) | <kbd>⌫</kbd> or <kbd>Fn</kbd> <kbd>⌫</kbd> | <kbd>Delete</kbd> or <kbd>Backspace</kbd> |
 | Clear the selection | <kbd>Esc</kbd> | <kbd>Esc</kbd> |
 
-Moving a row keeps it inside its folder; moving a folder carries its contents.
+Moving a row up or down keeps it inside its folder; moving a folder carries its contents. <kbd>⌫</kbd> and <kbd>Delete</kbd> remove only rows you selected by their numbers, or with Select every row, and only while the keyboard is in the list.
 
 ## Graph
 
@@ -68,7 +70,7 @@ With the graph focused (click it, press the shortcut above, or <kbd>Tab</kbd> to
 | Action | Mac | Windows and Linux |
 | --- | --- | --- |
 | New expression below | <kbd>Enter</kbd> | <kbd>Enter</kbd> |
-| Previous or next expression | <kbd>↑</kbd> <kbd>↓</kbd> | <kbd>↑</kbd> <kbd>↓</kbd> |
+| Previous or next expression, note or folder | <kbd>↑</kbd> <kbd>↓</kbd> | <kbd>↑</kbd> <kbd>↓</kbd> |
 | Next blank, or out of an exponent | <kbd>Tab</kbd> | <kbd>Tab</kbd> |
 | Move by word | <kbd>⌥</kbd> <kbd>←</kbd> <kbd>→</kbd> | <kbd>Ctrl</kbd> <kbd>←</kbd> <kbd>→</kbd> |
 | Select by word | <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>←</kbd> <kbd>→</kbd> | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>←</kbd> <kbd>→</kbd> |

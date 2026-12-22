@@ -13,6 +13,7 @@ import { registerOffline } from "./lib/offline";
 import { applyTheme } from "./state/theme";
 import { startVersionHistory } from "./io/versions";
 import { startOpenedGraphs } from "./io/opened";
+import { startDrops } from "./io/drop";
 import { initTheme } from "./state/theme";
 import { useGraph } from "./state/store";
 import { cubeHalf, useScene } from "./engine/scene";
@@ -33,21 +34,27 @@ if (new URLSearchParams(location.search).has("perf")) Object.assign(window, { __
 
 initTheme();
 // An embed shows the graph in its address and keeps nothing: no restored graph, autosave or history.
-let opened: Promise<unknown>;
+let opened: Promise<unknown>, restored: Promise<void> | null = null;
 if (EMBED) {
   if (EMBED.theme) applyTheme(EMBED.theme);
+  startDrops(false);
   opened = openExampleFromAddress(); // the guide embeds its examples as `?embed&example=<id>`
 } else {
-  restore();
-  startAutosave();
-  startVersionHistory();
-  startOpenedGraphs();
-  opened = openExampleFromAddress();
+  const begin = () => {
+    startAutosave();
+    startVersionHistory();
+    startOpenedGraphs();
+    startDrops();
+    return openExampleFromAddress();
+  };
+  // A graph too big for session storage arrives a moment later, and nothing is shown or saved before it.
+  restored = restore();
+  opened = restored ? restored.then(begin) : begin();
 }
 // `?play=1` and `?present=1` (or `&play=1` after a share link's graph) apply once the graph is open. The app only.
 const launched = location.hash; // opening a link removes its fragment from the address
 const launch = (search: string, hash: string) => { if (!EMBED) applyLaunch(parseLaunch(search, hash)); };
-void Promise.allSettled([opened, openSharedFromAddress()]).then(() => launch(location.search, launched));
+void Promise.allSettled([opened, restored ? restored.then(openSharedFromAddress) : openSharedFromAddress()]).then(() => launch(location.search, launched));
 window.addEventListener("hashchange", () => { const hash = location.hash; void openSharedFromAddress().then(() => launch("", hash)); });
 registerOffline(!!EMBED);
 
@@ -77,6 +84,7 @@ function openExampleFromAddress(): Promise<unknown> {
   return import("./guide/examples").then(({ exampleById, exampleDocument }) => {
     const example = exampleById(id);
     if (example) useGraph.getState().load(exampleDocument(example));
+    else postNotice(`There is no example called “${id.slice(0, 60)}”.`);
   });
 }
 const fontsReady = Promise.allSettled(fonts);
@@ -86,7 +94,7 @@ function Bootstrap() {
     setBoot({ pending: true });
     load.then(() => setBoot({ pending: false }), error => setBoot({ pending: false, error: String(error) }));
   };
-  useEffect(() => { start(ready); }, []);
+  useEffect(() => { start(restored ? restored.then(() => ready) : ready); }, []);
   useEffect(() => { if (!boot.pending && !boot.error) void fontsReady.then(reflowAll); }, [boot]);
   if (boot.pending) return <div role="status" className="grid h-full place-items-center">Loading math editor…</div>;
   if (boot.error) return <div role="alert" className="grid h-full place-items-center p-6 text-center">

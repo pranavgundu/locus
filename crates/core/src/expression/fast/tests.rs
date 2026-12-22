@@ -592,3 +592,32 @@ fn a_with_binding_that_is_always_defined_lowers_under_a_piecewise_body() {
         assert_matches_interpreter(source, &program, &mut context);
     }
 }
+
+/// A power's bound over a box holds every value the evaluator gives in it, and is empty exactly where no
+/// number of the box has a real power.
+#[test]
+fn power_bounds_hold_every_value() {
+    let context = Context::default();
+    let exponents = [
+        "0.5", "(1/3)", "(2/3)", "(5/3)", "2.5", "(1/4)", "(-1/2)", "(-1/3)", "(-2/3)", "pi", "0.123456789", "(7/5)", "3", "(-2)",
+    ];
+    for p in exponents {
+        for source in [format!("x^{p}"), format!("nthroot(x,{p})")] {
+            let program = FastProgram::compile(&compile(&source).unwrap(), &["x"], &[], &context).unwrap();
+            for (lo, hi) in [(-4.0, -1.0), (-2.0, 0.0), (-1.5, 2.0), (0.0, 3.0), (0.5, 4.0), (-1e-3, 1e-3)] {
+                let bound = program.bound(&[(lo, hi)]).unwrap();
+                let mut any = false;
+                for i in 0..=200 {
+                    let x = (lo + (hi - lo) * f64::from(i) / 200.0).clamp(lo, hi);
+                    if let Some(y) = program.eval(&[x]).filter(|y| y.is_finite()) {
+                        any = true;
+                        assert!(bound.lo <= y && y <= bound.hi, "{source} at {x}: {y} outside {bound:?}");
+                    }
+                }
+                if !any {
+                    assert!(bound.is_empty() || bound.hi - bound.lo == 0.0 || bound.lo == f64::INFINITY, "{source} on [{lo}, {hi}]: {bound:?}");
+                }
+            }
+        }
+    }
+}

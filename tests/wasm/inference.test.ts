@@ -37,7 +37,7 @@ const cases: [string, number | number[], number?][] = [
   ["limit(sin(x)/x,x,0)", 1],
   // tutorial
   [`mean(${L})`, 75.1666667], [`median(${L})`, 75], [`stdev(${L})`, 10.4554336], [`stdevp(${L})`, 10.2796995],
-  [`stats(${L}).q1`, 68.5], [`stats(${L}).q3`, 81.75], [`quantile(${L},0.9)`, 88.2],
+  [`stats(${L}).q1`, 68], [`stats(${L}).q3`, 82], [`quantile(${L},0.9)`, 88.2],
   [`ttest(${L}).null(70).score`, 2.7066308], [`ttest(${L}).null(70).dof`, 29], [`ttest(${L}).null(70).p`, 0.0112699],
   [`ttest(${L}).null(70).lower`, 71.2625436], [`ttest(${L}).null(70).upper`, 79.0707897],
   [`mean(${A})`, 71.3333333], [`mean(${B})`, 79.1666667],

@@ -56,7 +56,9 @@ export type AxisTicks = {
   /** The label for a major tick, or null for none (0 on a linear axis is labelled once, at the origin). */
   label: (v: number) => string | null;
   /** The linear grid step, for the polar grid; absent on a log axis. */
-  step?: { major: number; minor: number };
+  step?: { major: number; minor: number; pi?: boolean };
+  /** Which tick a value is, counted from zero; absent where ticks are unevenly spaced. */
+  index?: (v: number) => number;
 };
 
 /** Gridlines and labels for one axis showing view coordinates `lo` to `hi` at `pixels` per unit. */
@@ -64,7 +66,7 @@ export function axisTicks(log: boolean, lo: number, hi: number, pixels: number, 
   if (log) return logTicks(lo, hi, pixels, spacing);
   const st = gridStep(1 / pixels, spacing, parseTickStep(typedStep));
   return {
-    major: gridValues(lo, hi, st.major), minor: gridValues(lo, hi, st.minor), step: st,
+    major: gridValues(lo, hi, st.major), minor: gridValues(lo, hi, st.minor), step: st, index: (v) => Math.round(v / st.major),
     label: (v) => (Math.abs(v) < st.major * 1e-9 ? null : tickLabel(v, st.major, st.pi)),
   };
 }
@@ -100,7 +102,7 @@ export function logTicks(lo: number, hi: number, perDecade: number, spacing: num
     const k = DECADE_STEPS.find((d) => d * perDecade >= spacing) ?? 10 ** Math.ceil(Math.log10(spacing / perDecade));
     const major: number[] = [];
     for (let n = Math.ceil(lo / k - 1e-9) * k; n <= hi + 1e-9 && major.length < 1000; n += k) major.push(n);
-    return { major, minor: perDecade >= 6 ? decades(lo, hi) : [], label };
+    return { major, minor: perDecade >= 6 ? decades(lo, hi) : [], label, index: (v) => Math.round(v / k) };
   }
   const fit = [...MANTISSAS].reverse().find((m) => m.gap * perDecade >= spacing * 0.55);
   if (fit && !(fit === MANTISSAS[2] && fit.gap * perDecade >= spacing * 2)) {
@@ -117,6 +119,6 @@ export function logTicks(lo: number, hi: number, perDecade: number, spacing: num
   return {
     major: gridValues(a, b, st.major).filter((v) => v > 0).map(Math.log10),
     minor: gridValues(a, b, st.minor).filter((v) => v > 0).map(Math.log10),
-    label: (v) => tickLabel(10 ** v, st.major),
+    label: (v) => tickLabel(10 ** v, st.major), index: (v) => Math.round(10 ** v / st.major),
   };
 }

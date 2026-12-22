@@ -27,6 +27,9 @@ const GREEK = [
   "Gamma", "Delta", "Theta", "Lambda", "Xi", "Pi", "Sigma", "Upsilon", "Phi", "Psi", "Omega",
 ];
 
+/** Greek letters the engine reads as variables, by its names for them (`\alpha` is `alpha`). */
+export const GREEK_VARIABLES = [...GREEK, "gamma", "chi"].filter((name) => !["pi", "varpi", "tau", "theta", "vartheta"].includes(name));
+
 const SYMBOLS = [
   "forall", "exists", "leq", "geq", "neq", "sim",
   "cdot", "times", "div", "pm", "mp", "sqrt",

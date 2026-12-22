@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { SliderPlayback } from "../../src/state/playback";
 import { sliderParts } from "../../src/graph/points";
 import type { ExpressionRow, Row } from "../../src/state/model";
-import { editSliderBounds, sliderDisplay, numericValuesChanged } from "../../src/state/sliders";
+import { boundProblem, editSliderBounds, sliderDisplay, numericValuesChanged } from "../../src/state/sliders";
 
 const slider = (patch: Partial<ExpressionRow> = {}): ExpressionRow => ({
   id: "a", kind: "expression", latex: "a=1", playing: true,
@@ -162,8 +162,8 @@ test("loop playback carries overshoot across the wrap and recognizes a decimal-c
   expect(sliderParts(start.latex)).toBeNull();
   expect(sliderParts(start.latex, true)).toEqual({ name: "a", value: 9 });
   const rows = playback.advance([start], .1, true);
-  expect(sliderParts((rows[0] as ExpressionRow).latex)?.value).toBeCloseTo(7 / 3, 12);
-  expect(sliderParts((playback.advance(rows, .1, true)[0] as ExpressionRow).latex)?.value).toBeCloseTo(17 / 3, 12);
+  expect(sliderParts((rows[0] as ExpressionRow).latex)?.value).toBe(2.33);
+  expect(sliderParts((playback.advance(rows, .1, true)[0] as ExpressionRow).latex)?.value).toBe(5.67);
 });
 
 test("play modes: loop wraps, bounce turns back, once stops, forever passes the maximum", () => {
@@ -212,4 +212,31 @@ test("a ticker or action writing constant lists and points is numeric motion too
   for (const latex of ["\\theta_{c}=\\left[1,a\\right]", "\\theta_{d}=\\left[1\\right]", "\\theta_{c}=\\sin(2)", "\\theta_{c}=e"]) {
     expect(numericValuesChanged(before, [row(latex), before[1]])).toBe(false);
   }
+});
+
+test("dragged and played values carry no floating-point noise", () => {
+  for (const b of [{ min: -10, max: 10, step: 0.02 }, { min: -5, max: 5, step: 0.1 }, { min: -10, max: 10, step: 0 }]) {
+    for (let i = 0; i <= 1000; i++) {
+      expect(String(sliderDisplay(b.min + (i / 1000) * (b.max - b.min), b)).length).toBeLessThanOrEqual(5);
+    }
+  }
+  expect(sliderDisplay(1e-17, { min: -10, max: 10, step: 0.02 })).toBe(0);
+  // An automatic step rounds, but the ends stay exact.
+  const turn = { min: -Math.PI, max: 2 * Math.PI, step: 0 };
+  expect([sliderDisplay(-9, turn), sliderDisplay(1.23456, turn), sliderDisplay(9, turn)]).toEqual([-Math.PI, 1.235, 2 * Math.PI]);
+  const playback = new SliderPlayback();
+  let rows: Row[] = [slider({ latex: "a=1", slider: { min: -10, max: 10, step: 0 } })];
+  for (let i = 0; i < 200; i++) {
+    rows = playback.advance(rows, 1 / 60);
+    expect((rows[0] as ExpressionRow).latex).toMatch(/^a=-?\d+(\.\d{1,2})?$/);
+  }
+});
+
+test("a step longer than the range is refused, and one already saved plays as automatic", () => {
+  expect(boundProblem({ min: -10, max: 10, step: 100 }, "step")).toContain("longer");
+  expect(boundProblem({ min: 0, max: 3, step: 5 }, "max")).toContain("Change the step first");
+  expect(boundProblem({ min: 0.4, max: 0.7, step: 0.3 }, "step")).toBeNull();
+  expect(boundProblem({ min: 5, max: 1, step: 0 }, "min")).toContain("below the maximum");
+  const [row] = new SliderPlayback().advance([slider({ slider: { min: -10, max: 10, step: 100 } })], 0.1);
+  expect(row).toMatchObject({ playing: true, latex: "a=1.33" });
 });

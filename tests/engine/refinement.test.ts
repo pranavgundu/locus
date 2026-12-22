@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { clipGraph, clipPaths, needsRefinement, refineScene } from "../../src/engine/refinement";
+import { clipGraph, clipPaths, needsRefinement, refineScene, filledStrip } from "../../src/engine/refinement";
 import type { GraphOutput, SceneRow } from "../../src/lib/types";
 
 const bounds = { x_min: -10, x_max: 10, y_min: -10, y_max: 10 };
@@ -233,4 +233,28 @@ test("clipping and merging tiles keep colors aligned with the new triangles", as
     },
   });
   expect(published).toBe(true);
+});
+
+const functionPlan = (type: string) => ({ ...prepared, graphs: [{ id: "g", kind: { type } }] });
+for (const [type, most] of [["function", 400], ["parametric", 512], ["polar", 512]] as const) test(`a ${type} row that never resolves still finishes`, async () => {
+  const unresolved = { ...graph(), contours: [], segments: [[{ x: -10, y: 0 }, { x: 10, y: 0 }]] };
+  let calls = 0;
+  await refineScene({ prepared: functionPlan(type), rows: new Map([["g", row(unresolved)]]), bounds, visible: bounds, width: 2560, height: 1600,
+    cancelled: () => false, sample: async () => { calls++; return { rows: [row(unresolved)] }; }, publish: () => {} });
+  expect(calls).toBeGreaterThan(16);
+  expect(calls).toBeLessThanOrEqual(most);
+});
+test("a strip its strokes already fill is not divided further", async () => {
+  const strip = { x_min: 0, x_max: 10, y_min: -5, y_max: 5 };
+  const wave = (n: number) => [Array.from({ length: n + 1 }, (_, i) => ({ x: i * 10 / n, y: i % 2 ? 1 : -1 }))];
+  const filled = filledStrip(wave(400), strip, 100, 100)!;
+  expect(filled).toHaveLength(200);
+  expect([Math.min(...filled.map(p => p.y)), Math.max(...filled.map(p => p.y))]).toEqual([-1, 1]);
+  expect(filledStrip(wave(40), strip, 100, 100)).toBeNull();
+  expect(filledStrip([wave(400)[0].slice(0, 200)], strip, 100, 100)).toBeNull();
+  const solid = { ...graph(), contours: [], segments: [Array.from({ length: 8001 }, (_, i) => ({ x: -10 + i / 400, y: i % 2 ? 1 : -1 }))] };
+  let calls = 0;
+  await refineScene({ prepared: functionPlan("function"), rows: new Map([["g", row(solid)]]), bounds, visible: bounds, width: 800, height: 600,
+    cancelled: () => false, sample: async () => { calls++; return { rows: [row(solid)] }; }, publish: () => {} });
+  expect(calls).toBe(16);
 });

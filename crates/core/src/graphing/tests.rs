@@ -614,7 +614,7 @@ fn angle_bracket_vectors_graph_from_the_origin() {
     );
     let graph = classify_source("w", "<1,2,3>", &context).unwrap();
     let output = sample_graphs_with_context(&[graph], viewport, options, &context).unwrap();
-    let end = output[0].space_segments[0][1];
+    let end = output[0].connected_paths3d[0].points[1];
     assert_eq!((end.x, end.y, end.z), (1.0, 2.0, 3.0));
     // Components may be expressions, and comparison keeps working.
     assert_eq!(

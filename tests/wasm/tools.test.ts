@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildDocument, extendableTo3d, extendTo3d } from "../../src/engine/document";
+import { buildDocument, drawsGraph, extendableTo3d, extendTo3d } from "../../src/engine/document";
 import { expression, type Row } from "../../src/state/model";
 import type { SceneRow } from "../../src/lib/types";
 import { checked as call } from "./engine";
@@ -32,6 +32,8 @@ describe("Extend to 3D", () => {
 
   test("adds a zero z term before any restrictions, as Desmos documents", () => {
     expect(extendTo3d("y=x^{2}-2")).toBe("y=x^{2}-2+0z");
+    // Already a surface: added to, it would no longer define its radius.
+    expect(extendTo3d("\\rho=3")).toBe("\\rho=3");
     expect(extendTo3d("y=x\\left\\{x>0\\right\\}\\left\\{y<2\\right\\}")).toBe("y=x+0z\\left\\{x>0\\right\\}\\left\\{y<2\\right\\}");
   });
 
@@ -89,4 +91,12 @@ describe("geometry transformations", () => {
     expect(valueOf("\\operatorname{sphere}\\left(\\left(0,0,0\\right),1\\right)+\\left(1,1,1\\right)", true))
       .toMatchObject({ type: "sphere", value: { center: { x: 1, y: 1, z: 1 }, radius: 1 } });
   });
+});
+
+test("only an equation of its own makes a constant row a graph", () => {
+  for (const latex of ["2+2", "\\sum_{n=1}^{5}n", "\\prod_{n=a_{1}}^{4}n", "x^{2}\\operatorname{with}x=3"]) expect(drawsGraph(latex, "number")).toBe(false);
+  for (const latex of ["3=4", "2+3=5"]) expect(drawsGraph(latex, "bool")).toBe(false);
+  expect(drawsGraph("3<4", "bool")).toBe(true);
+  expect(drawsGraph("a_{1}=3", "number")).toBe(true);
+  for (const latex of ["y=3", "\\sum_{n=1}^{5}x^{n}"]) expect(drawsGraph(latex, undefined)).toBe(true);
 });

@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 import * as backend from "../../src/engine/backend";
-import { actionParts, isAction, runSource } from "../../src/engine/actions";
+import { actionParts, checkClick, isAction, runSource } from "../../src/engine/actions";
 import { useGraph } from "../../src/state/store";
 import { expression } from "../../src/state/model";
 
@@ -31,6 +31,29 @@ test("an action reads definitions with the decimal comma, as the graph does", as
     useGraph.setState({ rows: [expression("a=0,5", "ink")], settings: { ...original.settings, decimalComma: true } });
     await runSource("a->a+1");
     expect(sources).toEqual(["a=0.5"]);
+  } finally {
+    stub.mockRestore(); useGraph.setState(original);
+  }
+});
+
+test("a click handler is checked without running it", async () => {
+  const original = useGraph.getState();
+  let fails = false;
+  const stub = spyOn(backend, "engine").mockImplementation(async (request: any) => {
+    if (request.operation === "latex_source") return request.latex;
+    if (fails) throw new Error("expected a value at byte 5");
+    return { a: { type: "number", value: 2 } };
+  });
+  try {
+    const rows = [expression("a=1", "ink")];
+    useGraph.setState({ rows });
+    expect(await checkClick("a->a+1")).toBeNull();
+    expect(useGraph.getState().rows).toBe(rows);
+    fails = true;
+    expect(await checkClick("a->a+")).toBe("expected a value at byte 5");
+    fails = false;
+    useGraph.setState({ rows: [] });
+    expect(await checkClick("a->a+1")).toBe("No row defines a, so there is nothing to change");
   } finally {
     stub.mockRestore(); useGraph.setState(original);
   }

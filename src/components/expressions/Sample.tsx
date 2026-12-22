@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useGraph } from "../../state/store";
 import { tableFromFunction } from "../../engine/sample";
+import { evaluateNumericInput } from "../../engine/numbers";
+import { sliderParts } from "../../graph/points";
 import { functionHead, tableFromValue } from "../../lib/table";
 import type { Value } from "../../lib/types";
 import type { ExpressionRow } from "../../state/model";
@@ -28,19 +30,25 @@ export function TableMaker({ row, value }: { row: ExpressionRow; value: Value | 
   const create = async () => {
     const s = useGraph.getState();
     try {
-      const num = (text: string) => text.trim() === "" ? NaN : Number(text);
-      insert(await tableFromFunction(row.latex, s.rows, s.settings, num(range!.from), num(range!.to), num(range!.count)));
+      // As in slider bounds: `pi`, `2a` and other expressions count.
+      const scope = Object.fromEntries(s.rows.flatMap((r) => {
+        const parts = r.kind === "expression" ? sliderParts(r.latex, s.settings.decimalComma) : null;
+        return parts ? [[parts.name, parts.value]] : [];
+      }));
+      const num = async (text: string) => (text.trim() ? await evaluateNumericInput(text, s.settings, scope) : null) ?? NaN;
+      const [from, to, count] = await Promise.all([range!.from, range!.to, range!.count].map(num));
+      insert(await tableFromFunction(row.latex, s.rows, s.settings, from, to, count));
       setOpen(false); setFailed(null);
     } catch (e) { setFailed({ latex: row.latex, message: e instanceof Error ? e.message : String(e) }); }
   };
   return (
-    <div className="-mt-0.5 mb-1 ml-0.5 flex flex-wrap items-center gap-1.5 text-[13px] text-muted">
+    <div className="-mt-0.5 mb-1 ml-0.5 flex flex-wrap items-center gap-1.5 text-[0.8125rem] text-muted">
       {!open && <button className={button} aria-label="Make table" onClick={() => head ? show() : insert(tableFromValue(value, useGraph.getState().rows)!)}>Make table</button>}
       {open && range && (
         <form className="flex flex-wrap items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); void create(); }}>
           {(["from", "to", "count"] as const).map(key => (
             <label key={key} className="flex items-center gap-1 italic">{key}
-              <input className={field} inputMode="decimal" aria-label={`Table ${key}`} value={range[key]} onChange={(e) => setRange({ ...range, [key]: e.target.value })} />
+              <input className={field} inputMode={key === "count" ? "numeric" : "text"} aria-label={`Table ${key}`} value={range[key]} onChange={(e) => setRange({ ...range, [key]: e.target.value })} />
             </label>
           ))}
           <button type="submit" className={button}>Create</button>

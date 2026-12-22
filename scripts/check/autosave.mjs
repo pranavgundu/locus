@@ -33,6 +33,29 @@ try {
   assert.equal(await findTitle(first).inputValue(), title);
   await first.waitForFunction(() => [...document.images].some(image => image.complete && image.naturalWidth === 16 && image.naturalHeight === 16));
   console.log('PASS LOC-047: uploading an AVIF restores both the document and the image');
+
+  // About 8 MB of pictures: more than session storage holds, so the graph goes to IndexedDB.
+  const add = (page, count) => page.evaluate(async count => {
+    const loaded = name => performance.getEntriesByType('resource').map(e => e.name).find(u => new URL(u).pathname === name) || name;
+    const { useGraph } = await import(loaded('/src/state/store.ts'));
+    const picture = i => ({ id: `big${useGraph.getState().rows.length}-${i}`, kind: 'image', src: `data:image/png;base64,${'A'.repeat(1.3e6)}`, name: 'Big', center: '(0,0)', width: '1', height: '1', angle: '0', opacity: '1', hidden: true });
+    useGraph.getState().commit(s => ({ rows: [...s.rows, ...Array.from({ length: count }, (_, i) => picture(i))] }));
+  }, count);
+  const bigRows = page => page.locator('input[aria-label="Image name"]').evaluateAll(inputs => inputs.filter(i => i.value === 'Big').length);
+  await add(second, 6);
+  await second.waitForFunction(() => sessionStorage.getItem('locus:draft:v1') !== null);
+  await second.waitForTimeout(1000);
+  await second.reload();
+  await findTitle(second).waitFor();
+  assert.equal(await bigRows(second), 6);
+  assert.equal(await second.locator('aside [role=alert]').count(), 0);
+  // Leaving before the write has landed asks first, and going ahead still keeps the edit.
+  second.on('dialog', dialog => { void dialog.accept(); });
+  await add(second, 1);
+  await second.reload();
+  await findTitle(second).waitFor();
+  assert.equal(await bigRows(second), 7);
+  console.log('PASS a graph too big for session storage survives a reload, even one straight after an edit');
 } finally {
   await browser.close();
 }

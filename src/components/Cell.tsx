@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { latexFromText, renderStatic } from "../mathfield";
 import { AUTO_COMMANDS, AUTO_OPERATOR_NAMES, SCRIPT_BREAKS } from "../lib/words";
 import { MathInput, type MathInputHandle } from "./Input";
+import { isGroupedNumber } from "../lib/table";
 import { cn } from "./ui";
 
 /**
@@ -56,7 +57,8 @@ export type CellMove = "up" | "down" | "left" | "right" | "next" | "previous" | 
 
 /** Focus a cell element, with the caret at its start or end once the editor opens. */
 export function focusMathCell(el: HTMLElement | null | undefined, at: "start" | "end" = "end") {
-  if (!el) return;
+  // Focusing a cell that is being edited would take the focus out of its editor.
+  if (!el || (el !== document.activeElement && el.contains(document.activeElement))) return;
   el.dataset.caret = at;
   el.focus();
 }
@@ -70,13 +72,15 @@ type Props = {
   label: string;
   className?: string;
   onMove: (move: CellMove) => boolean;
-  /** Text with tabs or line breaks, from a spreadsheet; return true when it was taken. */
+  /** Something is wrong with what the cell holds. */
+  invalid?: boolean;
+  /** Text with tabs or line breaks, from a spreadsheet, or a number the editor would misread (`1,234`); return true when it was taken. */
   onPaste?: (text: string) => boolean;
   /** Backspace in an empty cell. */
   onDeleteEmpty?: () => void;
 };
 
-export function MathCell({ value, onChange, cell, label, className, onMove, onPaste, onDeleteEmpty }: Props) {
+export function MathCell({ value, onChange, cell, label, className, invalid, onMove, onPaste, onDeleteEmpty }: Props) {
   const [editing, setEditing] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const caret = useRef<"start" | "end">("end");
@@ -112,13 +116,13 @@ export function MathCell({ value, onChange, cell, label, className, onMove, onPa
   };
 
   return (
-    <div ref={box} data-cell={cell} data-value={value} role="gridcell" aria-label={label} tabIndex={editing ? -1 : 0}
+    <div ref={box} data-cell={cell} data-value={value} role="gridcell" aria-label={label} aria-invalid={invalid || undefined} tabIndex={editing ? -1 : 0}
       className={cn("math-compact math-cell outline-none", className)}
       onFocus={begin}
       onKeyDownCapture={keyDown}
       onPasteCapture={(e) => {
         const text = e.clipboardData.getData("text/plain");
-        if (!onPaste || !/[\t\r\n]/.test(text) || !onPaste(text)) return;
+        if (!onPaste || !(/[\t\r\n]/.test(text) || (!value.trim() && isGroupedNumber(text))) || !onPaste(text)) return;
         e.preventDefault();
         e.stopPropagation();
       }}>
@@ -126,6 +130,7 @@ export function MathCell({ value, onChange, cell, label, className, onMove, onPa
         ? <MathInput value={latex} placeholder="" handle={handle} onChange={onChange}
             onMove={(dir) => { onMove(dir); }}
             onExit={(side, deleting) => { if (!deleting) onMove(side); }}
+            onCells={onPaste && ((cells) => { onPaste(cells.map((r) => r.join("\t")).join("\n")); })}
             onDeleteEmpty={onDeleteEmpty} />
         : <div className="math-input">
             <div className="math-field mf-field">

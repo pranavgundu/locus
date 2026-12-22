@@ -215,7 +215,7 @@ pub(super) fn builtin(
     }
     if name == "identity" {
         if a.len() != 1 {
-            return Err("identity expects 1 argument(s)".into());
+            return Err(crate::expression::wrong_count("identity", 1));
         }
         return Ok(Value::Matrix(crate::matrix::Matrix::identity(
             positive_count(&a[0], 256)?,

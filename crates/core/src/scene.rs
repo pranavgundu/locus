@@ -25,6 +25,169 @@ pub struct SceneRow {
     /// Resolved text for each point of a row whose label uses `${expr}`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub labels: Option<Vec<crate::labels::PointText>>,
+    /// The cells of a table column (see `Document::tables`) that have an error and count as empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cells: Vec<CellError>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CellError {
+    pub index: usize,
+    pub error: String,
+}
+
+/// A table column's row, `y_1=[(1),(2),…]`, taken apart so that a bad cell can be emptied on its own.
+struct Column {
+    /// The row up to its list, `y_1=`.
+    head: String,
+    cells: Vec<String>,
+    errors: Vec<CellError>,
+}
+
+impl Column {
+    /// The editor sends no cell with a comma of its own, so LaTeX splits before it is translated.
+    fn parse(source: &str, latex: bool) -> Option<Self> {
+        let translate = |s: &str| if latex { crate::latex::to_source(s) } else { Ok(s.to_string()) };
+        let (name, list) = source.split_once('=')?;
+        let list = list.trim();
+        let items = list
+            .strip_prefix("\\left[")
+            .and_then(|l| l.strip_suffix("\\right]"))
+            .or_else(|| list.strip_prefix('[').and_then(|l| l.strip_suffix(']')))?;
+        let mut column = Column { head: format!("{}=", translate(name).ok()?.trim()), cells: vec![], errors: vec![] };
+        for (index, cell) in items.split(',').enumerate() {
+            match translate(cell) {
+                Ok(cell) => column.cells.push(cell),
+                Err(error) => column.empty(index, error),
+            }
+        }
+        Some(column)
+    }
+    /// Empties a cell, or adds it empty.
+    fn empty(&mut self, index: usize, error: String) {
+        const EMPTY: &str = "(0/0)";
+        match self.cells.get_mut(index) {
+            Some(cell) => *cell = EMPTY.into(),
+            None => self.cells.push(EMPTY.into()),
+        }
+        self.errors.push(CellError { index, error: without_position(&error) });
+    }
+    fn source(&self) -> String {
+        format!("{}[{}]", self.head, self.cells.join(","))
+    }
+    fn name(&self) -> &str {
+        self.head.trim_end_matches('=')
+    }
+}
+
+/// An error without its byte offset, for text the row does not show.
+fn without_position(error: &str) -> String {
+    let Some((before, after)) = error.split_once(" at byte ") else {
+        return error.to_string();
+    };
+    format!("{before}{}", after.trim_start_matches(|c: char| c.is_ascii_digit()))
+}
+
+/// A syntax error found in a part of a row counts bytes from the start of that part, after rewriting. This
+/// counts them from the start of `source`, the whole row, or drops the position when it cannot be found again.
+fn position_in_row(error: &str, source: &str) -> String {
+    let Some((problem, after)) = error.split_once(" at byte ") else {
+        return error.to_string();
+    };
+    let rest = after.trim_start_matches(|c: char| c.is_ascii_digit());
+    let mut parts = vec![(0, source.len())];
+    let (mut depth, mut start) = (0i32, 0);
+    for (i, b) in source.bytes().enumerate() {
+        match b {
+            b'(' | b'[' | b'{' => depth += 1,
+            b')' | b']' | b'}' => depth -= 1,
+            b'=' | b'<' | b'>' | b'~' if depth == 0 => {
+                parts.push((start, i));
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push((start, source.len()));
+    parts
+        .into_iter()
+        .find_map(|(from, to)| {
+            let found = crate::expression::compile(&source[from..to]).err()?;
+            let (same, at) = found.split_once(" at byte ")?;
+            let at: usize = at.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()?;
+            (same == problem).then(|| format!("{problem} at byte {}{rest}", from + at))
+        })
+        .unwrap_or_else(|| without_position(error))
+}
+
+/// A problem with a row's color field, told apart from one with the row itself. A position in the field would
+/// be shown against the row, so it goes.
+fn color_error(error: &str) -> String {
+    format!("color field: {}", without_position(error))
+}
+
+/// Empties the cells that keep a table column from being a list of values, recording why. Returns whether any
+/// cell changed, in which case the document has to be evaluated again.
+fn empty_bad_cells<'a>(
+    document: &'a Document,
+    latex: bool,
+    tables: &std::collections::HashSet<&str>,
+    result: &crate::document::DocumentResult,
+    translated: &mut Document,
+    columns: &mut std::collections::HashMap<&'a str, Column>,
+) -> bool {
+    if tables.is_empty() {
+        return false;
+    }
+    let context = &result.context;
+    let failing: Vec<usize> = (0..result.rows.len())
+        .filter(|&i| {
+            result.rows[i].error.is_some()
+                && !document.expressions[i].disabled
+                && tables.contains(document.expressions[i].id.as_str())
+        })
+        .collect();
+    for &i in &failing {
+        let original = &document.expressions[i];
+        if !columns.contains_key(original.id.as_str())
+            && let Some(column) = Column::parse(&original.source, latex)
+        {
+            columns.insert(&original.id, column);
+        }
+    }
+    // A cell that reads a column which failed too may be fine once that one is repaired.
+    let waiting: Vec<String> = failing
+        .iter()
+        .filter_map(|&i| columns.get(document.expressions[i].id.as_str()))
+        .filter(|column| !context.variables.contains_key(column.name()))
+        .map(|column| format!("unknown variable '{}'", column.name()))
+        .collect();
+    let mut changed = false;
+    for i in failing {
+        let Some(column) = columns.get_mut(document.expressions[i].id.as_str()) else {
+            continue;
+        };
+        let mut repaired = false;
+        for index in 0..column.cells.len() {
+            let cell = crate::expression::implicit_products(&column.cells[index], &|name| {
+                context.functions.contains_key(name)
+            });
+            use crate::expression::Value;
+            let error = match crate::expression::evaluate(&cell, context) {
+                Ok(Value::Number(_) | Value::Undefined | Value::Complex(..)) => continue,
+                Ok(_) => "a cell holds one number".to_string(),
+                Err(error) if waiting.contains(&error) => continue,
+                Err(error) => error,
+            };
+            column.empty(index, error);
+            repaired = true;
+        }
+        if repaired {
+            translated.expressions[i].source = column.source();
+            changed = true;
+        }
+    }
+    changed
 }
 
 fn curve_parameter(graph: &GraphExpression) -> Option<String> {
@@ -149,13 +312,35 @@ fn prepare_with(
 ) -> Result<PreparedScene, String> {
     let mut translated = document.clone();
     let mut translation_errors = std::collections::HashMap::new();
+    let tables: std::collections::HashSet<&str> = document.tables.iter().map(String::as_str).collect();
+    let mut columns: std::collections::HashMap<&str, Column> = std::collections::HashMap::new();
     if latex {
-        for row in &mut translated.expressions {
+        for (row, original) in translated.expressions.iter_mut().zip(&document.expressions) {
             match crate::latex::to_source(&row.source) {
                 Ok(source) => row.source = source,
                 Err(error) => {
+                    if tables.contains(original.id.as_str())
+                        && let Some(column) = Column::parse(&original.source, true)
+                    {
+                        row.source = column.source();
+                        columns.insert(&original.id, column);
+                        continue;
+                    }
                     translation_errors.insert(row.id.clone(), error);
-                    row.disabled = true;
+                    // The name it was to define stays claimed, with no value, so that nothing takes it for a
+                    // free one to fit or to offer a slider for.
+                    let name = original
+                        .source
+                        .split_once('=')
+                        .and_then(|(name, _)| crate::latex::to_source(name).ok())
+                        .map(|name| format!("{}=", name.trim()))
+                        .filter(|lhs| {
+                            crate::document::assignment(lhs).is_some_and(|(name, _)| !name.contains('('))
+                        });
+                    match name {
+                        Some(name) => row.source = name,
+                        None => row.disabled = true,
+                    }
                 }
             }
         }
@@ -182,12 +367,29 @@ fn prepare_with(
             }
         }
     }
-    let rewritten = translated.with_complex_arguments();
     let no_surfaces = std::collections::HashMap::new();
+    let mut rewritten = translated.with_complex_arguments();
+    let mut evaluation = {
+        let (evaluated, surfaces) = rewritten
+            .as_ref()
+            .map_or((&translated, &no_surfaces), |(doc, surfaces)| (doc, surfaces));
+        evaluated.evaluate_with_memo(surfaces, prev)?
+    };
+    // A column may read another, so emptying one's bad cells can be what the next needs.
+    for _ in 0..=tables.len() {
+        if !empty_bad_cells(document, latex, &tables, &evaluation.0, &mut translated, &mut columns) {
+            break;
+        }
+        rewritten = translated.with_complex_arguments();
+        let (evaluated, surfaces) = rewritten
+            .as_ref()
+            .map_or((&translated, &no_surfaces), |(doc, surfaces)| (doc, surfaces));
+        evaluation = evaluated.evaluate_with_memo(surfaces, evaluation.1.as_ref())?;
+    }
     let (evaluated, surfaces) = rewritten
         .as_ref()
         .map_or((&translated, &no_surfaces), |(doc, surfaces)| (doc, surfaces));
-    let (mut result, memo) = evaluated.evaluate_with_memo(surfaces, prev)?;
+    let (mut result, memo) = evaluation;
     *state = memo;
     // A branch or empty aggregate may evaluate without visiting its free plot variable.
     for (row, source) in result.rows.iter_mut().zip(&evaluated.expressions) {
@@ -261,7 +463,26 @@ fn prepare_with(
             if let Some(error) = translation_errors.get(&row.id) {
                 row.error = Some(error.clone());
             }
-            let missing = missing_variables(source, &result.context);
+            if let Some(error) = &mut row.error
+                && error.contains(" at byte ")
+                && !translation_errors.contains_key(&row.id)
+            {
+                let typed = &document.expressions[index].source;
+                let typed = if latex { crate::latex::to_source(typed) } else { Ok(typed.clone()) };
+                *error = typed.map_or_else(|_| without_position(error), |typed| {
+                    let start = typed.len() - typed.trim_start().len();
+                    position_in_row(error, typed[start..].trim_end())
+                });
+            }
+            // `y=sin` lacks an argument, not a value for `sin`.
+            let (functions, missing): (Vec<_>, Vec<_>) = missing_variables(source, &result.context)
+                .into_iter()
+                .partition(|name| crate::expression::is_builtin_function(name));
+            if let Some(name) = functions.first() {
+                row.error.get_or_insert_with(|| format!("unknown variable '{name}'"));
+            }
+            let mut cells = columns.remove(row.id.as_str()).map_or_else(Vec::new, |column| column.errors);
+            cells.sort_by_key(|cell| cell.index);
             let parameter = graph_index
                 .get(row.id.as_str())
                 .and_then(|g| curve_parameter(g));
@@ -273,6 +494,7 @@ fn prepare_with(
                 complex_function,
                 parameter,
                 labels: None,
+                cells,
             }
         })
         .collect();
@@ -379,7 +601,7 @@ fn prepare_with(
                 if let Some(row) = rows.iter_mut().find(|r| &r.result.id == id) {
                     row.result
                         .error
-                        .get_or_insert(format!("color field: {error}"));
+                        .get_or_insert_with(|| color_error(&error));
                 }
             }
         }
@@ -494,13 +716,19 @@ pub fn sample_selected_with_cancel(
         if let Some(expression) = graphs.get(row.result.id.as_str()) {
             let field = prepared.colors.get(row.result.id.as_str());
             let parametric = field.and_then(|field| parametric_color(expression, field, &prepared.context));
-            let expression = parametric.as_ref().unwrap_or(*expression);
-            match sample_graphs_with_context(
-                std::slice::from_ref(expression),
-                viewport,
-                options,
-                &prepared.context,
-            ) {
+            let sampled = |expression: &GraphExpression| {
+                sample_graphs_with_context(std::slice::from_ref(expression), viewport, options, &prepared.context)
+            };
+            let mut outputs = sampled(parametric.as_ref().unwrap_or(*expression));
+            if parametric.is_some()
+                && let Err(error) = &outputs
+                && let Ok(plain) = sampled(expression)
+            {
+                // Only the color is at fault: draw the surface without it.
+                row.result.error.get_or_insert_with(|| color_error(error));
+                outputs = Ok(plain);
+            }
+            match outputs {
                 Ok(mut outputs) => {
                     check()?;
                     row.graph = outputs.pop();
@@ -508,7 +736,7 @@ pub fn sample_selected_with_cancel(
                         && let (Some(graph), Some(field)) = (row.graph.as_mut(), field)
                         && let Err(error) = apply_color_field(graph, field, &prepared.context, viewport, options)
                     {
-                        row.result.error.get_or_insert(error);
+                        row.result.error.get_or_insert_with(|| color_error(&error));
                     }
                 }
                 Err(error) => row.result.error = Some(error),

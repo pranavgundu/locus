@@ -131,9 +131,9 @@ try {
     const host = await hostWith(context, `<iframe src="${link}" width="700" height="420"></iframe>`);
     const frame = await frameOf(host, u => u.includes('embed=list'));
     const value = () => frame.getByRole('slider', { name: 'Slider a' }).getAttribute('aria-valuenow');
-    await frame.getByRole('button', { name: 'Play', exact: true }).click();
+    await frame.getByRole('button', { name: /^Play/ }).click();
     await frame.waitForFunction(() => document.querySelector('[role="slider"]')?.getAttribute('aria-valuenow') !== '1', null, { timeout: 10_000 });
-    await frame.getByRole('button', { name: 'Pause', exact: true }).click();
+    await frame.getByRole('button', { name: /^Pause/ }).click();
     const paused = await value();
     await frame.evaluate(async () => {
       const loaded = name => performance.getEntriesByType('resource').map(e => e.name).find(u => new URL(u).pathname === name) || name;

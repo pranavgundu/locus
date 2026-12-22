@@ -32,16 +32,6 @@
   .graph-title { max-width: unset; height: 40px; padding-inline: 6px; }
   .graph-mode { flex: 0 0 auto; }
   .graph-mode button { min-width: 38px; min-height: 36px; padding-inline: 6px; }
-  .copy-status {
-    position: absolute;
-    z-index: 2;
-    top: calc(58px + env(safe-area-inset-top));
-    left: calc(8px + env(safe-area-inset-left));
-    border: 1px solid var(--rule);
-    border-radius: 8px;
-    background: var(--paper);
-    padding: 6px 10px;
-  }
 
   .expression-sidebar {
     z-index: 1;
@@ -62,7 +52,8 @@
   }
   .tray-handle {
     display: inline-flex;
-    flex: 1 0 auto;
+    flex: 1 1 auto;
+    min-width: 0;
     align-items: center;
     gap: 5px;
     min-height: 44px;
@@ -89,7 +80,7 @@
     font-style: normal;
   }
   .expression-add-icon { display: block; color: var(--muted); }
-  .expression-gutter { width: 42px; align-self: stretch; min-height: 46px; padding-top: 0; }
+  .expression-gutter { width: 42px; align-self: stretch; min-height: 46px; }
   .expression-delete {
     width: 44px;
     height: 44px;
@@ -112,6 +103,7 @@
   .plot-controls button, .locus-icon-button { width: 44px; height: 44px; }
 
   .graph-keypad {
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     height: calc(var(--keypad-height) + env(safe-area-inset-bottom));
@@ -160,7 +152,10 @@
     padding: 0 0 6px;
     grid-auto-rows: minmax(0, 1fr);
   }
-  .keypad-keys > button { margin-left: 0; touch-action: manipulation; }
+  .keypad-keys > button { position: relative; margin-left: 0; touch-action: manipulation; }
+  .keypad-keys > button.touch-none { touch-action: none; }
+  /* The gaps belong to the keys beside them. */
+  .keypad-keys > button::after { content: ""; position: absolute; inset: -3px; }
   .keypad-functions {
     position: static;
     min-height: 0;
@@ -197,11 +192,54 @@
 @media (550px <= width < 680px) and (height < 500px), (pointer: coarse) and (550px <= width < 1000px) and (height < 500px) {
   .locus-layout:not([data-tray="collapsed"]) {
     --keypad-height: clamp(160px, 52dvh, 216px);
-    grid-template-columns: minmax(0, 1fr) minmax(285px, 44%);
+    grid-template-columns: minmax(0, 1fr) minmax(322px, 44%);
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas: "toolbar toolbar" "plot expressions" "plot keypad";
   }
-  .locus-layout[data-tray="expanded"] { grid-template-columns: minmax(0, 1fr) minmax(285px, 58%); }
+  .locus-layout[data-tray="expanded"] { grid-template-columns: minmax(0, 1fr) minmax(322px, 58%); }
   .locus-layout:not([data-tray="collapsed"]) .expression-sidebar { border-left: 1px solid var(--rule); }
   .graph-toolbar { min-height: calc(48px + env(safe-area-inset-top)); }
+}
+
+/* The keypad's bar on a narrow phone, or in half of one on its side: the icon says enough. */
+@container (width < 366px) {
+  .keypad-functions-label { display: none; }
+}
+@container (width < 306px) {
+  .keypad-toolbar button { min-width: 37px; }
+  .keypad-toolbar .keypad-done { padding-inline: 6px; }
+}
+
+/* A device that cannot hover never shows what waits for it. */
+@media (hover: none) {
+  .expression-delete, .table-remove-column, .table-remove-row { opacity: 1; }
+  .table-remove-row { position: static; display: block; width: 26px; min-height: 28px; }
+}
+
+/* Fingers, on a tablet as on a phone. */
+@media (pointer: coarse) {
+  .graph-toolbar .locus-icon-button, .plot-controls button { width: 44px; height: 44px; }
+  .graph-mode button { min-width: 44px; min-height: 38px; }
+  .expression-delete { width: 44px; height: 44px; margin: 0; }
+  .keypad-function { min-height: 40px; }
+  .locus-menu [role="menuitem"] { min-height: 44px; }
+  /* Its keys are a keyboard's; so are the suggestions' Tab and Esc. */
+  .locus-menu [role="menuitem"] > [aria-hidden], .hint-keys { display: none; }
+  [data-suggestion] { min-height: 36px; align-items: center; }
+  .locus-popover [role="radio"] { min-height: 40px; }
+  .locus-popover button[aria-label$="decimal places"] { min-width: 44px; min-height: 40px; }
+}
+
+/* A graph embedded in a page is small, not a phone: its buttons leave the curves in view, and with a mouse
+   they wait until the graph is pointed at. */
+@media (width < 680px) {
+  [data-embed] .plot-controls button { width: 36px; height: 36px; }
+}
+@media (width < 680px) and (pointer: fine) {
+  [data-embed] .plot-controls { padding: 2px; }
+  [data-embed] .plot-controls button { width: 28px; height: 28px; }
+}
+@media (width < 480px) and (hover: hover) and (pointer: fine) {
+  [data-embed] .plot-controls { opacity: 0; transition: opacity 0.12s; }
+  [data-embed] [data-plot]:is(:hover, :focus-within) .plot-controls { opacity: 1; }
 }

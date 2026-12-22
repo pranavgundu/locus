@@ -82,6 +82,11 @@ pub fn evaluate(source: &str, context: &Context) -> Result<Value, String> {
     compile(source)?.evaluate(context)
 }
 
+/// The error for calling `name` with a number of arguments other than `count`.
+pub(crate) fn wrong_count(name: &str, count: usize) -> String {
+    format!("{name} expects {count} argument{}", if count == 1 { "" } else { "s" })
+}
+
 pub fn compile(source: &str) -> Result<CompiledExpression, String> {
     compile_shared(source).map(|compiled| (*compiled).clone())
 }

@@ -99,7 +99,101 @@ pub(super) fn contour(
     )?;
     let limited = unresolved.load(std::sync::atomic::Ordering::Relaxed)
         || visited.load(std::sync::atomic::Ordering::Relaxed) >= MAX_CONTOUR_CELLS;
-    Ok((stitch(segments, dx.abs().min(dy.abs()) * 1e-6), limited))
+    let mut lines = stitch(segments, dx.abs().min(dy.abs()) * 1e-6);
+    let joins = crossing_joins(&lines, expr, (dx.abs(), dy.abs()), context);
+    lines.extend(joins);
+    Ok((lines, limited))
+}
+
+/// Two branches that cross at a small angle run through one lattice edge next to the crossing, where no
+/// corner changes sign. The traced path turns back there from one branch into the other, on both sides, and
+/// leaves a gap of a few cells. Each such turn is joined to the crossing itself, once that is found and
+/// proved to lie on the curve.
+fn crossing_joins(
+    lines: &[Vec<Point>],
+    expr: &RestrictedExpression,
+    (dx, dy): (f64, f64),
+    context: &mut Context,
+) -> Vec<Vec<Point>> {
+    const MAX_TURNS: usize = 4096;
+    /// How far, in cells, branches a cell apart can still be from where they meet.
+    const REACH: f64 = 12.0;
+    let mut turns = Vec::new();
+    for line in lines {
+        let closed = line.len() > 3 && line.first() == line.last();
+        let n = if closed { line.len() - 1 } else { line.len() };
+        if n < 5 {
+            continue;
+        }
+        let (from, to) = if closed { (0, n) } else { (2, n - 2) };
+        for i in from..to {
+            let (a, p, b) = (line[(i + n - 2) % n], line[i], line[(i + 2) % n]);
+            let back = (p.x - a.x) * (b.x - p.x) / (dx * dx) + (p.y - a.y) * (b.y - p.y) / (dy * dy);
+            if back < 0.0 && turns.len() < MAX_TURNS {
+                turns.push(p);
+            }
+        }
+    }
+    // Neighbouring vertices of one turn all find the same crossing; the nearest one joins it.
+    let mut joins: Vec<(Point, Point, f64)> = Vec::new();
+    for p in turns {
+        let Some(crossing) = crossing_near(expr, p, (dx, dy), REACH, context) else {
+            continue;
+        };
+        let cells = |a: Point, b: Point| ((a.x - b.x) / dx).hypot((a.y - b.y) / dy);
+        let distance = cells(p, crossing);
+        match joins.iter_mut().find(|(q, c, _)| cells(*c, crossing) < 0.5 && cells(*q, p) < 4.0 && cells(*q, p) <= distance.max(1.0)) {
+            Some(known) if known.2 <= distance => {}
+            Some(known) => *known = (p, crossing, distance),
+            None => joins.push((p, crossing, distance)),
+        }
+    }
+    joins.into_iter().filter(|join| join.2 > 1e-3).map(|(p, crossing, _)| vec![p, crossing]).collect()
+}
+
+/// The saddle of the field within `reach` cells of `start`, if the curve passes through it: a point where the
+/// gradient vanishes, the field bends both ways, and its value is zero to within a thousandth of a cell.
+fn crossing_near(
+    expr: &RestrictedExpression,
+    start: Point,
+    (dx, dy): (f64, f64),
+    reach: f64,
+    context: &mut Context,
+) -> Option<Point> {
+    // Differences over a quarter of a cell find the saddle; over a fiftieth they place it.
+    const WIDE: f64 = 0.25;
+    const CLOSE: f64 = 0.02;
+    let mut h = WIDE;
+    // Offsets from `start` in cells.
+    let (mut u, mut v) = (0.0f64, 0.0f64);
+    for _ in 0..12 {
+        let mut f = |i: f64, j: f64| {
+            let (x, y) = (start.x + (u + i * h) * dx, start.y + (v + j * h) * dy);
+            restricted_value(expr, &[("x", x), ("y", y)], context, false).filter(|f| f.is_finite())
+        };
+        let middle = f(0.0, 0.0)?;
+        let (e, w, n, s) = (f(1.0, 0.0)?, f(-1.0, 0.0)?, f(0.0, 1.0)?, f(0.0, -1.0)?);
+        let (gu, gv) = ((e - w) / (2.0 * h), (n - s) / (2.0 * h));
+        let (fuu, fvv) = ((e - 2.0 * middle + w) / (h * h), (n - 2.0 * middle + s) / (h * h));
+        let fuv = (f(1.0, 1.0)? - f(1.0, -1.0)? - f(-1.0, 1.0)? + f(-1.0, -1.0)?) / (4.0 * h * h);
+        let determinant = fuu * fvv - fuv * fuv;
+        if determinant >= 0.0 || !determinant.is_finite() {
+            return None;
+        }
+        let (su, sv) = ((fuv * gv - fvv * gu) / determinant, (fuv * gu - fuu * gv) / determinant);
+        u += su;
+        v += sv;
+        if u.hypot(v) > reach {
+            return None;
+        }
+        if h == WIDE && su.hypot(sv) < 1e-2 {
+            h = CLOSE;
+        } else if h == CLOSE && su.hypot(sv) < 1e-3 {
+            let size = fuu.abs().max(fvv.abs()).max(fuv.abs());
+            return (middle.abs() <= 1e-6 * size).then_some(Point { x: start.x + u * dx, y: start.y + v * dy });
+        }
+    }
+    None
 }
 
 #[allow(clippy::too_many_arguments)]

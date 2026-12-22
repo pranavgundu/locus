@@ -49,7 +49,7 @@ layout(location=2) in vec4 ca;
 layout(location=3) in vec4 cb;
 uniform mat4 u_mvp;
 uniform vec2 u_res;
-uniform float u_half, u_width, u_clip;
+uniform float u_half, u_width, u_clip, u_bias;
 out vec2 v_q;
 out vec4 v_c;
 void main() {
@@ -80,7 +80,7 @@ void main() {
   v_c = mix(ca, cb, end ? hi : lo);
   vec2 s = (end ? sb + t * hw : sa - t * hw) + nrm * side * hw;
   v_q = vec2(0.0, side * hw);
-  gl_Position = vec4(s / (u_res * 0.5) * p.w, p.z - 0.0004 * p.w, p.w);
+  gl_Position = vec4(s / (u_res * 0.5) * p.w, p.z - u_bias * p.w, p.w);
 }`;
 
 export const LINE_FS = `#version 300 es
@@ -113,6 +113,21 @@ void main() {
   if (any(greaterThan(abs(c), vec3(u_half * 1.0001)))) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   gl_Position = vec4(p.xy + v_q / (u_res * 0.5) * p.w, p.z - 0.001 * p.w, p.w);
 }`;
+
+/** A few pixels around one point, drawn without color to ask whether anything solid is in front of it. */
+export const PROBE_VS = `#version 300 es
+uniform mat4 u_mvp;
+uniform vec3 u_p;
+uniform vec2 u_res;
+void main() {
+  vec2 q = vec2(gl_VertexID == 0 || gl_VertexID == 2 ? -2.5 : 2.5, gl_VertexID < 2 ? -2.5 : 2.5);
+  vec4 p = u_mvp * vec4(u_p, 1.0);
+  gl_Position = vec4(p.xy + q / (u_res * 0.5) * p.w, p.z - 0.002 * p.w, p.w);
+}`;
+export const PROBE_FS = `#version 300 es
+precision highp float;
+out vec4 o;
+void main() { o = vec4(0.0); }`;
 
 /** Point marks are the 2D ones, so every style looks the same in both views. */
 export { POINT_FS as PT_FS } from "./2d";

@@ -19,7 +19,7 @@ beforeEach(() => {
   Object.defineProperty(URL, "createObjectURL", { configurable: true, value: (blob: Blob) => { blobs.push(blob); return "blob:export"; } });
   Object.defineProperty(globalThis, "document", { configurable: true, value: {
     documentElement: {},
-    createElement: (tag: string) => tag === "a" ? { href: "", download: "", click() {} } : (() => { throw new Error(`Unexpected element: ${tag}`); })(),
+    createElement: (tag: string) => tag === "a" ? { href: "", download: "", click() {} } : tag === "canvas" ? { getContext: () => ({ measureText: (text: string) => ({ width: text.length * 6 }) }) } : (() => { throw new Error(`Unexpected element: ${tag}`); })(),
   } });
   Object.defineProperty(globalThis, "getComputedStyle", { configurable: true, value: () => ({ getPropertyValue: (key: string) => key === "--graph" ? "#fff" : "#555" }) });
   class DataReader {

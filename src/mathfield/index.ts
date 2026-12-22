@@ -61,6 +61,8 @@ export type Config = {
   onTypedText?: (text: string, field: MathField) => void;
   /** Called first for every key press; return true to say it was handled. */
   onKey?: (key: string, event: KeyboardEvent, field: MathField) => boolean | void;
+  /** Called with clipboard text before it is pasted; return true to say it was handled. */
+  onPaste?: (text: string, field: MathField) => boolean;
 };
 
 const KEYS: Record<string, string> = {
@@ -93,6 +95,12 @@ const LINE = { above: 0.8, below: 0.2 };
 
 type Point = { x: number; y: number };
 
+/** Hand the document its vocabulary and behaviours. */
+function configure(field: Field, c: Config) {
+  if (c.autoCommands !== undefined || c.autoOperatorNames !== undefined) field.setWords(c.autoCommands ?? "", c.autoOperatorNames ?? "");
+  field.setBehavior(!!c.autoSubscriptNumerals, !!c.scriptsRequireOperand, c.breakOutOfScripts ?? "", !!c.sumStartsWithNEquals);
+}
+
 /** How far a point is from a box; 0 inside it. */
 const distance = (box: DOMRect, { x, y }: Point) =>
   Math.hypot(Math.max(box.left - x, 0, x - box.right), Math.max(box.top - y, 0, y - box.bottom));
@@ -117,6 +125,8 @@ export class MathField {
   private lastTap: (Point & { at: number }) | null = null;
   /** A touch that has not yet moved far enough to be a scroll. */
   private tap: { id: number; x: number; y: number } | null = null;
+  /** The touch that just ended placed the caret, so nothing else may come of it. */
+  private tapped = false;
   private composing = false;
   private preview = "";
   private readonly cleanup: (() => void)[] = [];
@@ -148,11 +158,7 @@ export class MathField {
   }
 
   private applyConfig() {
-    const c = this.config;
-    if (c.autoCommands !== undefined || c.autoOperatorNames !== undefined) {
-      this.field.setWords(c.autoCommands ?? "", c.autoOperatorNames ?? "");
-    }
-    this.field.setBehavior(!!c.autoSubscriptNumerals, !!c.scriptsRequireOperand, c.breakOutOfScripts ?? "", !!c.sumStartsWithNEquals);
+    configure(this.field, this.config);
   }
 
   // ---- reading and writing the document ----
@@ -348,6 +354,15 @@ export class MathField {
     this.paintSelection();
     this.paintCaret();
     this.painted = this.size();
+    this.markCut();
+  }
+
+  /** Say which ends of a long expression lie out of view; the stylesheet fades them. */
+  private markCut() {
+    const { host } = this;
+    const past = host.scrollWidth - host.clientWidth - host.scrollLeft;
+    host.classList.toggle("mf-cut-left", host.scrollLeft > 1);
+    host.classList.toggle("mf-cut-right", past > 1);
   }
 
   private painted = "";
@@ -484,7 +499,7 @@ export class MathField {
    *  after typing at the end of a row, a keypad insert or an arrow key. The page is not scrolled. */
   private scrollToCaret(x: number, room: number) {
     const host = this.host;
-    if (host.scrollWidth <= host.clientWidth) return;
+    if (!this.focused || host.scrollWidth <= host.clientWidth) return;
     const box = host.getBoundingClientRect();
     const margin = Math.min(room, box.width / 4);
     if (x > box.right - margin) host.scrollLeft += x - (box.right - margin);
@@ -515,7 +530,10 @@ export class MathField {
       this.endDrag();
       host.classList.remove("mf-focused");
       this.render();
+      // At rest an expression reads from its beginning.
+      host.scrollLeft = 0;
     });
+    this.on(host, "scroll", () => this.markCut());
     this.on(input, "compositionstart", () => { this.composing = true; });
     // The text being composed is not in the document yet; show it at the caret meanwhile.
     this.on(input, "compositionupdate", (e) => {
@@ -543,7 +561,7 @@ export class MathField {
     this.on(input, "paste", (e) => {
       const text = e.clipboardData?.getData("text/plain") ?? "";
       e.preventDefault();
-      if (!text) return;
+      if (!text || this.config.onPaste?.(text, this)) return;
       const before = this.field.latex();
       this.field.paste(text);
       this.render();
@@ -569,6 +587,16 @@ export class MathField {
       this.touching = e.pointerType === "touch";
       if (this.touching) this.tap = { id: e.pointerId, x: e.clientX, y: e.clientY };
     });
+    // A tap may open a keypad or move the row, and the click the browser makes of it would land on
+    // whatever is under the finger by then. The listener is on the touched element itself: placing
+    // the caret redraws the math, and an element out of the page has no parent to hear its events.
+    this.on(host, "touchstart", (start) => {
+      this.tapped = false;
+      start.target?.addEventListener("touchend", (end) => {
+        if (this.tapped && end.cancelable) end.preventDefault();
+        this.tapped = false;
+      }, { once: true, passive: false });
+    }, { passive: true });
     this.on(host, "mousedown", (e) => this.mouseDown(e));
     const move = (e: PointerEvent) => this.pointerMove(e);
     const up = (e: PointerEvent) => this.pointerUp(e);
@@ -793,6 +821,7 @@ export class MathField {
     const tap = this.tap;
     this.tap = null;
     if (!tap || e.pointerId !== tap.id) return;
+    this.tapped = true;
     const at = { x: e.clientX, y: e.clientY };
     const last = this.lastTap;
     const again = last && e.timeStamp - last.at < DOUBLE_TAP.time && Math.hypot(at.x - last.x, at.y - last.y) < DOUBLE_TAP.distance;
@@ -808,3 +837,13 @@ export const renderStatic = (latex: string): string => renderLatex(latex);
 /** The LaTeX that typing `text` key by key produces, with the given vocabulary. */
 export const latexFromText = (text: string, config: Config): string =>
   latexFromTyping(text, config.autoCommands ?? "", config.autoOperatorNames ?? "", config.breakOutOfScripts ?? "", !!config.scriptsRequireOperand);
+
+/** The LaTeX that pasting `text` into an empty field produces, with the given vocabulary. */
+export function latexFromPaste(text: string, config: Config): string {
+  const field = new Field();
+  configure(field, config);
+  field.paste(text);
+  const latex = field.latex();
+  field.free();
+  return latex;
+}

@@ -146,6 +146,8 @@ export class Renderer2D {
   private arcAtY = 1;
   readonly softwareRendering: boolean;
   hidden = new Set<string>();
+  /** Graphs drawn by their preview in the last frame because their shader was still compiling. */
+  compiling: string[] = [];
   background: RGB = [1, 1, 1];
 
   // ---- frame pacing ---- At most one frame of GPU work in flight.
@@ -587,13 +589,14 @@ export class Renderer2D {
     // Fills under curves under points, each in document order.
     const implicit: { b: Extract<Batch, { kind: "implicit" }>; shader: NonNullable<ReturnType<ExpressionShaderCache["get"]>> }[] = [];
     const waiting = new Set<string>();
+    this.compiling = [];
     for (const b of this.batches) {
       if (b.kind !== "implicit" || this.hidden.has(b.id)) continue;
       const shader = this.expressionShaders.get(b.layer);
       if (shader) implicit.push({ b, shader });
       else {
         waiting.add(b.id);
-        if (this.expressionShaders.pending(b.layer)) complete = false;
+        if (this.expressionShaders.pending(b.layer)) { complete = false; this.compiling.push(b.id); }
       }
     }
     // A graph's CPU preview stays until every one of its shader passes (fill and

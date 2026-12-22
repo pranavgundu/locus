@@ -64,14 +64,17 @@ const SHORTCUTS = AUTO_COMMANDS.split(" ").filter((w) => w.length >= 3);
 export const insertsWhole = (name: string) => SHORTCUTS.some((w) => (w !== name || name === "cross") && name.includes(w));
 
 /** Palette ranking: a name that starts with the query beats one that contains it, which beats a
- *  match in the description. Aliases share a description, so ties go to the shorter name. */
-export function searchFunctions(query: string, list: FunctionInfo[] = catalog, limit = 60): FunctionInfo[] {
+ *  match in the description. Several words may be anywhere, each on its own (`std dev`, `sin x`), after
+ *  any match of the whole phrase. Aliases share a description, so ties go to the shorter name. */
+export function searchFunctions(query: string, list: FunctionInfo[] = catalog, limit = Infinity): FunctionInfo[] {
   const q = query.trim().toLowerCase().replace(/\(.*$/, "");
   if (!q) return list.slice(0, limit);
+  const words = q.split(/\s+/);
   const scored: [number, FunctionInfo][] = [];
   for (const info of list) {
     const name = info.name.toLowerCase();
-    const score = name === q ? 0 : name.startsWith(q) ? 1 : name.includes(q) ? 2 : info.description.toLowerCase().includes(q) ? 3 : -1;
+    const score = name === q ? 0 : name.startsWith(q) ? 1 : name.includes(q) ? 2 : info.description.toLowerCase().includes(q) ? 3
+      : words.length === 1 ? -1 : words.every((w) => name.includes(w)) ? 4 : words.every((w) => `${info.signature} ${info.description}`.toLowerCase().includes(w)) ? 5 : -1;
     if (score >= 0) scored.push([score, info]);
   }
   return scored.sort((a, b) => a[0] - b[0] || a[1].name.length - b[1].name.length || a[1].name.localeCompare(b[1].name)).slice(0, limit).map(([, info]) => info);

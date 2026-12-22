@@ -3,6 +3,9 @@ import { useEffect, useRef, useState, type MutableRefObject, type RefObject } fr
 import { MathCell, focusMathCell, type CellMove } from "../Cell";
 import { fields } from "../fields";
 import { num } from "../../lib/format";
+import { resultFormat } from "../../lib/decimals";
+import { readPaste } from "../../lib/table";
+import { postNotice } from "../../lib/notice";
 import { cn } from "../ui";
 import { useGraph } from "../../state/store";
 import { MAX_MATRIX_SIZE, afterField, expression, joinHalves, nextInk, resizeMatrix, type ExpressionRow } from "../../state/model";
@@ -21,6 +24,19 @@ export function MatrixEditor({ row, grab }: { row: ExpressionRow; grab: MutableR
   const setCell = (i: number, j: number, text: string, run: number) => useGraph.getState().updateRow(row.id, {
     matrix: { ...m, cells: m.cells.map((r, a) => (a === i ? r.map((c, b) => (b === j ? text : c)) : r)) },
   }, `cell:${row.id}:${i}:${j}:${run}`);
+  /** Spreadsheet cells fill the grid from this cell on, growing it as far as a matrix goes. */
+  const paste = (i: number, j: number, text: string) => {
+    // Rows typed as `1 2 3` have spaces where a spreadsheet has tabs.
+    const grid = text.includes("\t") ? text : text.trim().replace(/[^\S\n]+/g, "\t");
+    const { cells, names } = readPaste(grid, useGraph.getState().settings.decimalComma);
+    const all = names ? [names, ...cells] : cells;
+    const rows = i + all.length, cols = j + Math.max(...all.map((r) => r.length));
+    const next = resizeMatrix(stored, Math.max(stored.rows, rows), Math.max(stored.cols, cols));
+    all.forEach((r, a) => r.forEach((c, b) => { if (i + a < next.rows && j + b < next.cols) next.cells[i + a][j + b] = c; }));
+    if (rows > MAX_MATRIX_SIZE || cols > MAX_MATRIX_SIZE) postNotice(`A matrix holds up to ${MAX_MATRIX_SIZE} rows and columns, so the rest was left out.`);
+    useGraph.getState().updateRow(row.id, { matrix: next });
+    return true;
+  };
   const leave = (dir: -1 | 1) => { const id = neighbour(row.id, dir); if (id) useGraph.getState().focusRow(id, dir === -1); };
   const move = (i: number, j: number, to: CellMove): boolean => {
     const last = i === m.rows - 1;
@@ -64,15 +80,16 @@ export function MatrixEditor({ row, grab }: { row: ExpressionRow; grab: MutableR
   };
   return (
     <div className="flex min-w-0 max-w-full items-end" data-matrix={row.id}>
-    <div className="paper-scroll min-w-0 overflow-x-auto" aria-label={`${m.rows} by ${m.cols} matrix`}>
-      <div className="relative px-2.5 py-1">
+    {/* A wide grid scrolls between its brackets. */}
+    <div className="relative min-w-0 px-2.5 py-1" aria-label={`${m.rows} by ${m.cols} matrix`}>
         <span className="absolute inset-y-0 left-0 w-[6px] border-y border-l border-current" />
         <span className="absolute inset-y-0 right-0 w-[6px] border-y border-r border-current" />
-        <div ref={grid} role="grid" className="grid gap-1" style={{ gridTemplateColumns: `repeat(${m.cols}, minmax(3rem, max-content))` }}>
+        <div className="paper-scroll overflow-x-auto">
+        <div ref={grid} role="grid" className="grid w-max gap-1" style={{ gridTemplateColumns: `repeat(${m.cols}, minmax(3rem, max-content))` }}>
           {m.cells.flatMap((r, i) => r.map((text, j) => (
             // Each cell is lightly shaded so the grid reads as separate entries, even when empty.
             <MathCell key={`${i}:${j}`} cell={`${i}:${j}`} label={`Row ${i + 1}, column ${j + 1}`} value={text}
-              onChange={(latex, run) => setCell(i, j, latex, run)} onMove={(to) => move(i, j, to)} onDeleteEmpty={() => deleteEmpty(i, j)}
+              onChange={(latex, run) => setCell(i, j, latex, run)} onMove={(to) => move(i, j, to)} onDeleteEmpty={() => deleteEmpty(i, j)} onPaste={(text) => paste(i, j, text)}
               className="matrix-cell rounded-[4px] bg-[color-mix(in_srgb,var(--text)_7%,transparent)] hover:bg-[color-mix(in_srgb,var(--text)_11%,transparent)] focus-within:bg-graph focus-within:shadow-[inset_0_0_0_1px_var(--rule)]" />
           )))}
         </div>
@@ -112,7 +129,7 @@ function MatrixCorner({ grid, matrix, onPreview, onResize }: {
       <button type="button" tabIndex={0}
         aria-label={`Resize matrix, ${matrix.rows} by ${matrix.cols}. Drag, or use the arrow keys`}
         title="Drag to resize"
-        className={cn("flex h-4 w-4 cursor-nwse-resize touch-none items-end justify-end rounded-sm text-muted outline-none hover:text-text focus-visible:text-text focus-visible:ring-1 focus-visible:ring-rule", dragging ? "text-text" : "opacity-60 hover:opacity-100 focus-visible:opacity-100")}
+        className={cn("flex h-4 w-4 pointer-coarse:h-9 pointer-coarse:w-9 pointer-coarse:p-1.5 cursor-nwse-resize touch-none items-end justify-end rounded-sm text-muted outline-none hover:text-text focus-visible:text-text focus-visible:ring-1 focus-visible:ring-rule", dragging ? "text-text" : "opacity-60 hover:opacity-100 focus-visible:opacity-100")}
         onPointerDown={(e) => {
           const box = grid.current?.getBoundingClientRect();
           if (e.button !== 0 || !box) return;
@@ -149,7 +166,7 @@ function MatrixCorner({ grid, matrix, onPreview, onResize }: {
         </svg>
       </button>
       {dragging && (
-        <span className="pointer-events-none absolute left-full top-full ml-1 whitespace-nowrap rounded bg-graph px-1 text-[12px] tabular-nums text-muted shadow-sm">
+        <span className="pointer-events-none absolute left-full top-full ml-1 whitespace-nowrap rounded bg-graph px-1 text-[0.75rem] tabular-nums text-muted shadow-sm">
           {matrix.rows}×{matrix.cols}
         </span>
       )}
@@ -158,17 +175,17 @@ function MatrixCorner({ grid, matrix, onPreview, onResize }: {
 }
 
 /** A matrix result set as a bracketed grid, columns aligned on the decimal point. */
-export function MatrixView({ rows }: { rows: number[][] }) {
-  const settings = useGraph((s) => s.settings);
+export function MatrixView({ rows, source }: { rows: number[][]; source: string }) {
+  const settings = resultFormat(source, useGraph((s) => s.settings), useGraph.getState().rows);
   const shown = rows.slice(0, 12).map((r) => r.slice(0, 12));
   const clipped = rows.length > 12 || (rows[0]?.length ?? 0) > 12;
   return (
-    <div className="-mt-0.5 mb-1 ml-0.5 flex items-center gap-1.5 text-[15px] text-muted">
+    <div className="-mt-0.5 mb-1 ml-0.5 flex items-center gap-1.5 text-[0.9375rem] text-muted">
       <span>=</span>
-      <div className="paper-scroll max-w-full overflow-x-auto">
-        <div className="relative px-1.5 py-0.5">
+      <div className="relative min-w-0 px-1.5 py-0.5">
           <span className="absolute inset-y-0 left-0 w-[5px] border-y border-l border-current" />
           <span className="absolute inset-y-0 right-0 w-[5px] border-y border-r border-current" />
+          <div className="paper-scroll overflow-x-auto">
           <table>
             <tbody>
               {shown.map((r, i) => (
@@ -178,7 +195,7 @@ export function MatrixView({ rows }: { rows: number[][] }) {
           </table>
         </div>
       </div>
-      {clipped && <span className="text-[13px] italic">{rows.length}×{rows[0]?.length}</span>}
+      {clipped && <span className="text-[0.8125rem] italic">{rows.length}×{rows[0]?.length}</span>}
     </div>
   );
 }

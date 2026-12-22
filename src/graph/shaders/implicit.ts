@@ -62,7 +62,7 @@ ${maskDeclarations}float stroke(vec2 pixel) {
  g/=magnitude;
  float g2=dot(g,g);
  float estimate=abs(s.v/magnitude)/sqrt(g2);
- float radius=u_width*0.5+0.75;
+ float radius=u_width*0.5+0.5;
  if(estimate>radius*4.0) return 0.0;
  // Local projection validates that a low |f|/|gradient| estimate really
  // approaches a root. Poles move away and fail the residual/step checks.
@@ -108,7 +108,7 @@ void main() {
  vec2 p=gl_FragCoord.xy-u_res*0.5;
  // Most pixels are far from every curve.
  float centre=estimateAt(p);
- if(centre>(u_width*0.5+0.75)*4.0+1.0) discard;
+ if(centre>(u_width*0.5+0.5)*4.0+1.0) discard;
  // Fixed 2x2 coverage sampling avoids a single center sample dropping thin
  // strokes. Subpixel topology of arbitrary functions is not certified.
  float a=(stroke(p+vec2(-0.25,-0.25))+stroke(p+vec2(0.25,-0.25))+

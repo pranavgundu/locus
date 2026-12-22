@@ -54,9 +54,9 @@ function items(rows: ExampleRow[]): Item[] {
 				const href = `${app}?example=${example.id}`;
 				return (
 					<article class="locus-example" id={`example-${example.id}`}>
-						<div class="shot">
+						<div class="shot" data-live={`${app}?embed&example=${example.id}`} data-title={`${example.title}, live in Locus`}>
 							{['light', 'dark'].map((theme) => (
-								<iframe class={theme} src={`${app}?embed&theme=${theme}&example=${example.id}`} title={`${example.title}, live in Locus`} loading="lazy" />
+								<img class={theme} src={`${appFiles}gallery/${example.id}-${theme}.webp`} alt="" loading="lazy" />
 							))}
 						</div>
 						<h4>
@@ -74,3 +74,65 @@ function items(rows: ExampleRow[]): Item[] {
 		</div>
 	</>
 ))}
+
+<script>
+	// Each card is a picture until it nears the screen, then the live graph over it. Browsers allow a page
+	// about 16 WebGL contexts and blank the oldest beyond that, so graphs that scroll away are taken out again.
+	const MAX_LIVE = 10;
+	const cards = [...document.querySelectorAll<HTMLElement>('.shot[data-live]')];
+	const near = new Set<HTMLElement>();
+	const frames = new Map<HTMLElement, HTMLIFrameElement>();
+	const theme = () => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+
+	function show(card: HTMLElement) {
+		const frame = document.createElement('iframe');
+		frame.title = card.dataset.title!;
+		frame.src = `${card.dataset.live}&theme=${theme()}`;
+		// The picture stays until the graph has had a moment to draw.
+		frame.addEventListener('load', () => setTimeout(() => frame.classList.add('ready'), 600));
+		frames.set(card, frame);
+		card.append(frame);
+	}
+	function hide(card: HTMLElement) {
+		const frame = frames.get(card);
+		if (!frame) return;
+		frames.delete(card);
+		// Give its contexts back now; otherwise they count until the browser clears the page away.
+		try {
+			for (const canvas of frame.contentDocument?.querySelectorAll('canvas') ?? [])
+				canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+		} catch {
+			// Another origin (`astro dev`).
+		}
+		frame.remove();
+	}
+	function update() {
+		const middle = innerHeight / 2;
+		const distance = (card: HTMLElement) => {
+			const box = card.getBoundingClientRect();
+			return Math.abs(box.top + box.height / 2 - middle);
+		};
+		const wanted = new Set([...near].sort((a, b) => distance(a) - distance(b)).slice(0, MAX_LIVE));
+		// A graph in use stays, wherever the page is.
+		for (const card of [...frames.keys()]) if (!wanted.has(card) && document.activeElement !== frames.get(card)) hide(card);
+		for (const card of wanted) if (!frames.has(card)) show(card);
+	}
+	// Cards passed on a quick scroll are not worth starting.
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const later = () => {
+		clearTimeout(timer);
+		timer = setTimeout(update, 150);
+	};
+	const observer = new IntersectionObserver((entries) => {
+		for (const { target, isIntersecting } of entries) near[isIntersecting ? 'add' : 'delete'](target as HTMLElement);
+		later();
+	}, { rootMargin: '40% 0px' });
+	for (const card of cards) observer.observe(card);
+	if (cards.length) {
+		addEventListener('scroll', later, { passive: true });
+		new MutationObserver(() => {
+			for (const card of [...frames.keys()]) hide(card);
+			update();
+		}).observe(document.documentElement, { attributeFilter: ['data-theme'] });
+	}
+</script>

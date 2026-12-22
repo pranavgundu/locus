@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useGraph } from "../state/store";
+import { DEFAULT_TITLE, useGraph } from "../state/store";
 import { exportBlob, exportPNG, exportSVG } from "../graph/exporter";
 import { toDesmos } from "../io/todesmos";
 import { GRAPH_FILE_EXTENSION, OLD_GRAPH_FILE_EXTENSION, openGraphFile, saveGraphFile } from "../io/files";
@@ -8,7 +8,7 @@ import { GUIDE } from "../lib/guide";
 import { copyLatex as writeLatexToClipboard } from "../io/clipboard";
 import { shareGraph } from "../io/share";
 import { EmbedDialog } from "./dialogs/Embed";
-import { subscribeNotice } from "../lib/notice";
+import { postNotice } from "../lib/notice";
 import { useMobileLayout } from "./mobile";
 import { isTauri } from "@tauri-apps/api/core";
 import { ariaKeys, keysFor, registerCommand, runCommand, withKeys } from "../lib/shortcuts";
@@ -28,46 +28,28 @@ export function Toolbar() {
   const [clearing, setClearing] = useState(false);
   const [embedding, setEmbedding] = useState(false);
   const [animating, setAnimating] = useState(false);
-  const [copyStatus, setCopyStatus] = useState<"copied" | "error" | null>(null);
-  const [exportStatus, setExportStatus] = useState<string | null>(null);
 
-  // One timer per status, so an older timeout never clears a newer message early.
-  const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const statusTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => { clearTimeout(copyTimer.current); clearTimeout(statusTimer.current); }, []);
-  const flash = (message: string | null, ms = 4000) => {
-    clearTimeout(statusTimer.current);
-    setExportStatus(message || null);
-    if (message) statusTimer.current = setTimeout(() => setExportStatus(null), ms);
-  };
+  const flash = (message: string | null) => { if (message) postNotice(message); };
   const copyLatex = async () => {
-    const copied = await writeLatexToClipboard(useGraph.getState().rows);
-    setCopyStatus(copied ? "copied" : "error");
-    clearTimeout(copyTimer.current);
-    copyTimer.current = setTimeout(() => setCopyStatus(null), 2500);
+    flash(await writeLatexToClipboard(useGraph.getState().rows) ? "LaTeX copied." : "Could not copy LaTeX.");
   };
   const fileInput = useRef<HTMLInputElement>(null);
   const openFile = async (file: File | undefined) => {
     if (!file) return;
-    const error = await openGraphFile(file);
-    if (error) flash(error);
+    flash(await openGraphFile(file));
   };
   const exportImage = async (format: "png" | "svg", scale?: number) => {
-    const result = await (format === "png" ? exportPNG(scale ? { scale } : {}) : exportSVG());
-    flash(result);
+    flash(await (format === "png" ? exportPNG(scale ? { scale } : {}) : exportSVG()));
   };
   const exportDesmos = async () => {
     const { rows, settings, view, mode, camera } = useGraph.getState();
     const { state, dropped } = toDesmos({ rows, settings, view, mode, camera });
     if (!await exportBlob(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }), "desmos.json")) return;
-    flash(dropped.length ? `Desmos JSON saved. Left out: ${dropped.join(", ")}.` : "Desmos JSON saved.", 8000);
+    flash(dropped.length ? `Desmos JSON saved. Left out: ${dropped.join(", ")}.` : "Desmos JSON saved.");
   };
-  const notify = (message: string) => flash(message);
-  const share = async () => notify(await shareGraph(mobile));
+  const share = async () => flash(await shareGraph(mobile));
   const exportRef = useRef(exportImage);
   exportRef.current = exportImage;
-  // Messages from elsewhere in the app (a share link that could not be opened).
-  useEffect(() => subscribeNotice(notify), []);
   useEffect(() => {
     const off = [
       registerCommand("open", () => fileInput.current?.click()),
@@ -79,17 +61,19 @@ export function Toolbar() {
   }, []);
 
   return (
-    <header className="graph-toolbar col-span-full flex min-h-[46px] flex-wrap items-center gap-1 border-b border-rule bg-chrome px-2 min-[680px]:pl-4">
-      <span className="graph-brand text-[17px]">Locus</span>
-      <input value={title} aria-label="Graph title" onChange={(e) => useGraph.getState().setTitle(e.target.value)}
-        className="graph-title mr-auto min-w-0 flex-1 max-w-[260px] truncate rounded bg-transparent px-1 py-0.5 text-[14px] italic text-muted outline-none hover:bg-hover focus:bg-paper focus:text-text" />
-      {copyStatus && <span role={copyStatus === "error" ? "alert" : "status"} className="copy-status mr-2 text-[13px] italic text-muted">{copyStatus === "copied" ? "LaTeX copied" : "Could not copy LaTeX"}</span>}
-      {exportStatus && <span role="alert" className="mr-2 text-[13px] italic text-muted">{exportStatus}</span>}
+    <header className="graph-toolbar col-span-full flex min-h-[2.875rem] flex-wrap items-center gap-1 border-b border-rule bg-chrome px-2 min-[680px]:pl-4">
+      <span className="graph-brand text-[1.0625rem] max-[380px]:hidden">Locus</span>
+      <input value={title} title={title} placeholder={DEFAULT_TITLE} aria-label="Graph title" spellCheck={false} onChange={(e) => useGraph.getState().setTitle(e.target.value)}
+        // The name a graph starts with is there to be replaced. After the click that focused the field has placed its caret.
+        onFocus={(e) => { const field = e.currentTarget; if (title === DEFAULT_TITLE) { field.select(); requestAnimationFrame(() => { if (document.activeElement === field && field.value === DEFAULT_TITLE) field.select(); }); } }}
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur(); }}
+        className="graph-title mr-auto min-w-0 flex-1 max-w-[260px] truncate rounded bg-transparent px-1 py-0.5 text-[0.875rem] italic text-muted outline-none placeholder:text-muted hover:bg-hover focus:bg-paper focus:text-text" />
       <Segmented className="graph-mode" value={mode} onChange={(m) => useGraph.getState().setMode(m)} options={[{ value: "2d", label: "2D" }, { value: "3d", label: "3D" }]} />
       {!mobile && <>
         <Sep />
-        <Tip label={withKeys("Undo", "undo")}><IconButton label="Undo" disabled={!canUndo} onClick={() => useGraph.getState().undo()}><Icon name="undo" /></IconButton></Tip>
-        <Tip label={withKeys("Redo", "redo")}><IconButton label="Redo" disabled={!canRedo} onClick={() => useGraph.getState().redo()}><Icon name="redo" /></IconButton></Tip>
+        {/* Not `disabled`: the last undo would take the keyboard away from the button being pressed. */}
+        <Tip label={withKeys("Undo", "undo")}><IconButton label="Undo" aria-disabled={!canUndo} onClick={() => useGraph.getState().undo()}><Icon name="undo" /></IconButton></Tip>
+        <Tip label={withKeys("Redo", "redo")}><IconButton label="Redo" aria-disabled={!canRedo} onClick={() => useGraph.getState().redo()}><Icon name="redo" /></IconButton></Tip>
         <Sep />
       </>}
       <SettingsPopover>

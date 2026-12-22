@@ -1,5 +1,5 @@
 import { gridValues } from "../ticks";
-import { SURF_VS, SURF_FS, LINE_VS, LINE_FS, PT_VS, PT_FS } from "../shaders/3d";
+import { SURF_VS, SURF_FS, LINE_VS, LINE_FS, PT_VS, PT_FS, PROBE_VS, PROBE_FS } from "../shaders/3d";
 import type { Pt3 } from "../../lib/types";
 import type { RGB } from "../colors";
 import { clipSegment3D } from "../clip";
@@ -76,7 +76,16 @@ const TRANSLUCENT_ALPHA = 0.45;
 export type Camera = {
   azimuth: number; elevation: number; half: number; width: number; height: number; dpr: number;
   fov?: number; lit?: boolean; rich?: boolean; translucent?: boolean;
+  /** Multiplies the width of graphs' lines and the size of points (projector mode). */
+  scale?: number;
 };
+/** A place whose visibility the owner wants to know (a number on an axis, a labelled point). */
+export type Probe = { key: string; p: Pt3 };
+/** More probes than this in one frame are not asked about and count as visible. */
+const MAX_PROBES = 256;
+/** Lines sit this far in front of the surfaces they lie on (in clip depth); where they meet, a graph's
+ *  line covers an axis, and an axis covers the grid. */
+const GRID_BIAS = 0.0004, AXIS_BIAS = 0.0006, CURVE_BIAS = 0.0008;
 const DEFAULT_FOV = fieldOfView(0.5);
 /** Below this field of view the camera is far enough away to treat as orthographic. */
 const MIN_FOV = 0.02;
@@ -178,6 +187,15 @@ const EDGES: [number[], number[]][] = (() => {
   return out;
 })();
 
+/** Whether an edge of the cube is drawn: all but those between two faces that both look at the viewer, which
+ *  would cross in front of the graph. With `eye` in half-widths, a face looks at a perspective viewer who is
+ *  beyond its plane; an orthographic viewer (`flat`) only has a direction. From straight above only the top
+ *  face does, so its whole outline stays. */
+export function edgeShown([p, q]: readonly [number[], number[]], eye: number[], flat: boolean): boolean {
+  const reach = flat ? 0.01 * Math.hypot(...eye) : 1;
+  return [0, 1, 2].filter((i) => p[i] === q[i] && p[i] * eye[i] > reach).length < 2;
+}
+
 export class Renderer3D {
   private gl: WebGL2RenderingContext;
   private surf;
@@ -188,6 +206,8 @@ export class Renderer3D {
   private points: Item[] = [];
   /** Guides: the grid on the cube faces or the complex plane, the box edges, and the axes. */
   private grids: [Item | null, Item | null] = [null, null];
+  /** The same grid through the origin, shown from straight above so it meets the numbers on the axes. */
+  private level: Item | null = null;
   private gridAtZero = false;
   private edges: Item[] = [];
   private axes: Item | null = null;
@@ -211,6 +231,13 @@ export class Renderer3D {
   /** An export draws at full quality even while the view is being driven. */
   forceRest = false;
   private holdTimer: ReturnType<typeof setTimeout> | undefined;
+  private probe: ReturnType<typeof program> | null = null;
+  private asked: { keys: string[]; queries: WebGLQuery[]; frame: number; stale: boolean } | null = null;
+  private covered = new Set<string>();
+  /** Changes whenever a probe appears from behind a surface or goes behind one. */
+  seenVersion = 0;
+  /** Called when `sees` has new answers; `stale` when the view moved on since they were asked for. */
+  onSeen: ((stale: boolean) => void) | null = null;
   /** Called when a held-over interaction ends, so the owner repaints at full quality. A lost
    * context is recovered by the owner, which builds a new renderer and replays the scene. */
   onSettle: (() => void) | null = null;
@@ -342,7 +369,7 @@ export class Renderer3D {
   }
 
   setGuides(half: number, step: number, showGrid = true, ticks: number[] = [], showAxes = true, gridAtZero = false) {
-    this.free([...this.grids, ...this.edges, this.axes]);
+    this.free([...this.grids, this.level, ...this.edges, this.axes]);
     this.tickValues = ticks;
     this.tickKey = "";
     this.gridAtZero = gridAtZero;
@@ -350,12 +377,13 @@ export class Renderer3D {
     const grid = (z: number) => {
       const lines: Pt3[][] = [];
       for (const v of gridValues(-h, h, step)) {
-        if (gridAtZero && showAxes && Math.abs(v) <= step * 1e-9) continue;
+        if (z === 0 && showAxes && Math.abs(v) <= step * 1e-9) continue;
         lines.push([{ x: v, y: -h, z }, { x: v, y: h, z }], [{ x: -h, y: v, z }, { x: h, y: v, z }]);
       }
       return lines.length ? this.segments(lines, this.grid, 1, 1) : null;
     };
     this.grids = showGrid ? (gridAtZero ? [grid(0), null] : [grid(-h), grid(h)]) : [null, null];
+    this.level = showGrid && !gridAtZero ? grid(0) : null;
     const c = ([x, y, z]: number[]) => ({ x: x * h, y: y * h, z: z * h });
     this.edges = EDGES.map(([p, q]) => this.segments([[c(p), c(q)]], this.rule, 1, 1.2));
     this.axes = showAxes ? this.segments([[c([-1, 0, 0]), c([1, 0, 0])], [c([0, -1, 0]), c([0, 1, 0])], [c([0, 0, -1]), c([0, 0, 1])]], this.axis, 1, 2) : null;
@@ -503,7 +531,58 @@ export class Renderer3D {
     return (this.ticks = marks.length ? this.segments(marks, this.axis, 1, 1.5) : null);
   }
 
-  draw(cam: Camera) {
+  /** False when a solid surface hid the probe `key` in a recent frame. */
+  sees(key: string) { return !this.covered.has(key); }
+
+  /** Ask the GPU which probes the solid surfaces drawn so far hide. The answers arrive a frame or two later. */
+  private ask(probes: readonly Probe[], half: number, mvp: M4, w: number, h: number) {
+    const gl = this.gl;
+    if (this.asked) { this.asked.stale = true; return; }
+    if (!probes.length) return;
+    this.probe ??= program(gl, PROBE_VS, PROBE_FS);
+    gl.useProgram(this.probe.p);
+    gl.bindVertexArray(null);
+    gl.uniformMatrix4fv(this.probe.u.u_mvp, false, mvp);
+    gl.uniform2f(this.probe.u.u_res, w, h);
+    gl.colorMask(false, false, false, false);
+    gl.depthMask(false);
+    const some = probes.slice(0, MAX_PROBES);
+    const queries = some.map(({ p }) => {
+      const query = gl.createQuery()!;
+      gl.uniform3f(this.probe!.u.u_p, p.x / half, p.y / half, p.z / half);
+      gl.beginQuery(gl.ANY_SAMPLES_PASSED, query);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.endQuery(gl.ANY_SAMPLES_PASSED);
+      return query;
+    });
+    gl.depthMask(true);
+    gl.colorMask(true, true, true, true);
+    const asked = { keys: some.map((p) => p.key), queries, frame: 0, stale: false };
+    const read = () => {
+      if (gl.isContextLost()) { this.asked = null; return; }
+      if (!queries.every((q) => gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE))) { asked.frame = requestAnimationFrame(read); return; }
+      this.asked = null;
+      const changed = this.cover(asked.keys.filter((_, i) => !gl.getQueryParameter(queries[i], gl.QUERY_RESULT)));
+      queries.forEach((q) => gl.deleteQuery(q));
+      if (changed || asked.stale) this.onSeen?.(asked.stale);
+    };
+    asked.frame = requestAnimationFrame(read);
+    this.asked = asked;
+  }
+  private cover(keys: string[]) {
+    if (keys.length === this.covered.size && keys.every((k) => this.covered.has(k))) return false;
+    this.covered = new Set(keys);
+    this.seenVersion++;
+    return true;
+  }
+  private forgetAsked() {
+    if (!this.asked) return;
+    cancelAnimationFrame(this.asked.frame);
+    this.asked.queries.forEach((q) => this.gl.deleteQuery(q));
+    this.asked = null;
+  }
+
+  draw(cam: Camera, probes: readonly Probe[] = []) {
     const gl = this.gl;
     if (gl.isContextLost()) return;
     const w = Math.max(1, Math.round(cam.width * cam.dpr)), h = Math.max(1, Math.round(cam.height * cam.dpr));
@@ -539,7 +618,7 @@ export class Renderer3D {
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const eyeInfo = eyePosition(cam), { eye } = eyeInfo;
     const mvp = this.compose(cam, this.mvp, eyeInfo);
-    this.scene(cam, mvp, eye, rw, rh, dpr);
+    this.scene(cam, mvp, eye, rw, rh, dpr, probes);
     gl.bindVertexArray(null);
     if (target) {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, target.fbo);
@@ -549,36 +628,34 @@ export class Renderer3D {
     }
   }
 
-  private scene(cam: Camera, mvp: M4, eye: number[], w: number, h: number, dpr: number) {
+  private scene(cam: Camera, mvp: M4, eye: number[], w: number, h: number, dpr: number, probes: readonly Probe[]) {
     const gl = this.gl;
-    const lineDraw = (items: (Item | null)[], clip: boolean) => {
+    const lineDraw = (items: (Item | null)[], bias: number, clip = false) => {
       gl.useProgram(this.line.p);
       gl.uniformMatrix4fv(this.line.u.u_mvp, false, mvp);
       gl.uniform2f(this.line.u.u_res, w, h);
       gl.uniform1f(this.line.u.u_half, cam.half);
       gl.uniform1f(this.line.u.u_clip, clip ? 1 : 0);
+      gl.uniform1f(this.line.u.u_bias, bias);
+      const thick = clip ? dpr * (cam.scale ?? 1) : dpr;
       for (const it of items) {
         if (!it?.count) continue;
         gl.bindVertexArray(it.vao);
         gl.uniform4f(this.line.u.u_color, it.color[0], it.color[1], it.color[2], it.alpha);
-        gl.uniform1f(this.line.u.u_width, (it.width ?? 1) * dpr);
+        gl.uniform1f(this.line.u.u_width, (it.width ?? 1) * thick);
         gl.uniform1f(this.line.u.u_vary, it.colored ? 1 : 0);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, it.count);
       }
     };
     // In a complex plot the grid lies at z = 0. The usual cube grid is on the face away from the camera.
-    const near = eye.map((v) => (v >= 0 ? 1 : -1));
-    const nearCorner = (p: number[]) => p.every((v, i) => v === near[i]);
-    const grid = this.grids[this.gridAtZero || eye[2] >= 0 ? 0 : 1];
-    lineDraw([grid, ...this.edges.filter((_, i) => !EDGES[i].some(nearCorner)), this.axes, this.tickMarks(cam, eye)], false);
-    // See-through surfaces go last and leave the depth buffer alone, so the curves,
-    // points and other surfaces behind them show through.
-    if (cam.translucent) { lineDraw(this.lines, true); this.drawPoints(mvp, cam.half, w, h, dpr); }
-    this.drawSurfaces(cam, mvp);
-    if (!cam.translucent) { lineDraw(this.lines, true); this.drawPoints(mvp, cam.half, w, h, dpr); }
+    const flat = (cam.fov ?? DEFAULT_FOV) < MIN_FOV, above = Math.cos(cam.elevation) < 2e-3;
+    const grid = above && this.level ? this.level : this.grids[this.gridAtZero || eye[2] >= 0 ? 0 : 1];
+    lineDraw([grid, ...this.edges.filter((_, i) => edgeShown(EDGES[i], eye, flat))], GRID_BIAS);
+    lineDraw([this.axes, this.tickMarks(cam, eye)], AXIS_BIAS);
+    this.drawSurfaces(cam, mvp, w, h, dpr, probes, () => { lineDraw(this.lines, CURVE_BIAS, true); this.drawPoints(mvp, cam, w, h, dpr); });
   }
 
-  private drawSurfaces(cam: Camera, mvp: M4) {
+  private drawSurfaces(cam: Camera, mvp: M4, w: number, h: number, dpr: number, probes: readonly Probe[], drawGraphs: () => void) {
     const gl = this.gl;
     gl.useProgram(this.surf.p);
     gl.uniformMatrix4fv(this.surf.u.u_mvp, false, mvp);
@@ -600,12 +677,31 @@ export class Renderer3D {
       if (it.indexType !== undefined) gl.drawElements(gl.TRIANGLES, it.count, it.indexType, 0);
       else gl.drawArrays(gl.TRIANGLES, 0, it.count);
     };
-    gl.uniform1f(this.surf.u.u_lit, cam.lit === false ? 0 : 1);
+    const lit = cam.lit === false ? 0 : 1;
+    gl.uniform1f(this.surf.u.u_lit, lit);
     // Surfaces that let something show through are drawn after the solid ones, far to near, so
     // each blends over what is behind it whatever order the rows are in.
     const see = (it: Item) => cam.translucent || it.alpha < 1 || it.transparentColors;
-    for (const it of this.surfaces) if (!it.flat && !see(it)) draw(it, it.alpha);
+    // Surfaces step back in depth by as much as they fall away across a line's width, so a line drawn on a
+    // steep slope is not half buried in it.
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(1 + dpr, 1);
+    const solid = this.surfaces.filter((it) => !it.flat && !see(it));
+    for (const it of solid) draw(it, it.alpha);
+    if (solid.length) this.ask(probes, cam.half, mvp, w, h);
+    else { this.forgetAsked(); this.cover([]); }
     const glass = this.surfaces.filter((it) => !it.flat && see(it));
+    // Flat fills are in plain color as in 2D and leave the depth buffer alone, so the solid surfaces in
+    // front hide them and the curves and points drawn next stay on top. See-through surfaces come last:
+    // everything behind them shows through.
+    gl.useProgram(this.surf.p);
+    gl.depthMask(false);
+    gl.uniform1f(this.surf.u.u_lit, -1);
+    for (const it of this.surfaces) if (it.flat) draw(it, it.alpha);
+    gl.depthMask(true);
+    drawGraphs();
+    gl.useProgram(this.surf.p);
+    gl.uniform1f(this.surf.u.u_lit, lit);
     const depth = (it: Item) => (it.center ? viewDepth(mvp, cam.half, it.center) : 0);
     glass.sort((a, b) => depth(b) - depth(a));
     gl.depthMask(false);
@@ -626,31 +722,28 @@ export class Renderer3D {
       draw(it, it.alpha);
       gl.depthFunc(gl.LESS);
     }
-    // Flat fills come last, in plain color as in 2D, and leave the depth buffer alone so
-    // the solid surfaces in front still hide them and the curves drawn next stay on top.
-    gl.depthMask(false);
-    gl.uniform1f(this.surf.u.u_lit, -1);
-    for (const it of this.surfaces) if (it.flat) draw(it, it.alpha);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.depthMask(true);
   }
 
-  private drawPoints(mvp: M4, half: number, w: number, h: number, dpr: number) {
+  private drawPoints(mvp: M4, cam: Camera, w: number, h: number, dpr: number) {
     const gl = this.gl;
+    const scale = dpr * (cam.scale ?? 1);
     gl.useProgram(this.pt.p);
     gl.uniformMatrix4fv(this.pt.u.u_mvp, false, mvp);
     gl.uniform2f(this.pt.u.u_res, w, h);
-    gl.uniform1f(this.pt.u.u_half, half);
+    gl.uniform1f(this.pt.u.u_half, cam.half);
     gl.uniform4f(this.pt.u.u_fill, this.paper[0], this.paper[1], this.paper[2], 1);
     for (const it of this.points) {
       gl.bindVertexArray(it.vao);
-      const shape = POINT_SHAPE_CODES[it.shape ?? "point"], size = (it.size ?? 5) * dpr, outline = it.outline ? 2 * dpr : 0;
+      const shape = POINT_SHAPE_CODES[it.shape ?? "point"], size = (it.size ?? 5) * scale, outline = it.outline ? 2 * scale : 0;
       gl.uniform4f(this.pt.u.u_color, it.color[0], it.color[1], it.color[2], it.alpha);
       gl.uniform1f(this.pt.u.u_size, size);
       // Stars and triangles reach past the radius; the outline adds a halo around them.
       gl.uniform1f(this.pt.u.u_extent, size * 1.4 + outline + 1);
       gl.uniform1i(this.pt.u.u_shape, shape);
       gl.uniform1f(this.pt.u.u_outline, outline);
-      gl.uniform1f(this.pt.u.u_ring, shape === 1 ? 2 * dpr : 0);
+      gl.uniform1f(this.pt.u.u_ring, shape === 1 ? 2 * scale : 0);
       gl.uniform1f(this.pt.u.u_vary, it.colored ? 1 : 0);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, it.count);
     }
@@ -658,6 +751,7 @@ export class Renderer3D {
 
   dispose() {
     clearTimeout(this.holdTimer);
+    this.forgetAsked();
     this.canvas.removeEventListener("webglcontextlost", this.onLost);
     this.free([...this.uploaded.values()]);
     this.uploaded.clear();
@@ -665,7 +759,7 @@ export class Renderer3D {
     this.free([...this.uploadedPoints.values()].map((v) => v.item));
     this.uploadedLines.clear();
     this.uploadedPoints.clear();
-    this.free([...this.grids, ...this.edges, this.axes, this.ticks]);
+    this.free([...this.grids, this.level, ...this.edges, this.axes, this.ticks]);
     for (const t of [this.msaa, this.plain]) if (t) this.freeTarget(t);
     this.msaa = this.plain = null;
     this.gl.getExtension("WEBGL_lose_context")?.loseContext();

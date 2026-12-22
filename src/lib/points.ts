@@ -156,7 +156,9 @@ export function importantPoints(graphs: Map<string, GraphOutput>, items: Item[],
           }
           const u = (qx * sy - qy * sx) / denominator, v = (qx * ry - qy * rx) / denominator;
           if (u >= -1e-9 && u <= 1 + 1e-9 && v >= -1e-9 && v <= 1 + 1e-9) {
-            add({ x: s.a.x + u * (s.b.x - s.a.x), y: s.a.y + u * (s.b.y - s.a.y) }, "intersection", [s.id, t.id].sort(), Math.max(Math.abs(s.b.x-s.a.x),Math.abs(t.b.x-t.a.x)),Math.max(Math.abs(s.b.y-s.a.y),Math.abs(t.b.y-t.a.y)));
+            // The crossing lies on both segments, so the shorter one bounds the search: a straight line is one
+            // segment as wide as the view, and searching all of it finds the same crossing twice.
+            add({ x: s.a.x + u * (s.b.x - s.a.x), y: s.a.y + u * (s.b.y - s.a.y) }, "intersection", [s.id, t.id].sort(), Math.min(Math.abs(s.b.x-s.a.x),Math.abs(t.b.x-t.a.x)),Math.min(Math.abs(s.b.y-s.a.y),Math.abs(t.b.y-t.a.y)));
           }
         }
       }

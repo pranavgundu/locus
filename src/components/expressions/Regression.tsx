@@ -6,10 +6,10 @@ import { FIT_MODELS, followsTemplate, isFitModel, regressionLatex, residualLatex
 import type { Regression } from "../../lib/types";
 import { expression, type ExpressionRow, type TableRow } from "../../state/model";
 
-const small = "rounded px-1 text-[13px] hover:bg-hover hover:text-text disabled:opacity-40 disabled:hover:bg-transparent";
+const small = "rounded px-1 text-[0.8125rem] hover:bg-hover hover:text-text disabled:opacity-40 disabled:hover:bg-transparent pointer-coarse:min-h-8";
 
 /** A variable name set like math: italic base with a real subscript, Greek upright. */
-function Var({ name }: { name: string }) {
+export function Var({ name }: { name: string }) {
   const { base, sub, greek } = variable(name);
   return <>{greek ? base : <i>{base}</i>}{sub && <sub>{sub}</sub>}</>;
 }
@@ -32,7 +32,7 @@ function Diagnostics({ fit }: { fit: Regression }) {
   if (!d) return null;
   const plain = { ...settings, fractions: false };
   return (
-    <details className="text-[13px]" data-testid="regression-diagnostics">
+    <details className="text-[0.8125rem]" data-testid="regression-diagnostics">
       <summary className="cursor-pointer select-none">Diagnostics</summary>
       <div>Adjusted R² = {num(d.adjusted_r_squared, plain)}, residual standard error = {num(d.residual_se, plain)} on {d.dof} degrees of freedom</div>
       <table className="mt-0.5 border-collapse">
@@ -85,7 +85,7 @@ export function RegressionPanel({ row, fit }: { row: ExpressionRow; fit?: Regres
 
   const plain = { ...settings, fractions: false };
   return (
-    <div className="mb-1 ml-0.5 space-y-1 text-[14px] text-muted" aria-label={fit ? "Regression results" : "Regression controls"}>
+    <div className="mb-1 ml-0.5 space-y-1 text-[0.875rem] text-muted" aria-label={fit ? "Regression results" : "Regression controls"}>
       {meta?.y !== undefined && (
         <div className="flex flex-wrap items-center gap-1.5">
           <Menu>
@@ -102,16 +102,16 @@ export function RegressionPanel({ row, fit }: { row: ExpressionRow; fit?: Regres
       )}
       {fit && <>
         <RegressionFit fit={formatRegression(fit, settings)} />
-        <div className="text-[13px]">RMSE = {num(fit.rmse, plain)}, {fit.sample_count} observations{fit.is_linear ? ", exact solution" : ""}</div>
+        <div className="text-[0.8125rem]">RMSE = {num(fit.rmse, plain)}, {fit.sample_count} observations</div>
         <Diagnostics fit={fit} />
-        {!fit.converged && <div className="text-[13px] italic text-accent">Fit did not converge. Try a different model, or restrict the parameters, e.g. {"{1<b<5}"}.</div>}
+        {!fit.converged && <div className="text-[0.8125rem] italic text-accent">Fit did not converge. Try a different model, or restrict the parameters, e.g. {"{1<b<5}"}.</div>}
       </>}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.8125rem]">
         {fit && residual && <span>Residuals <Var name={residual} /></span>}
         {fit && residual && input && <Check checked={plotted} onChange={togglePlot}>Plot</Check>}
         <Check checked={!!meta?.logMode} onChange={(logMode) => patch({ ...meta, logMode })}>Log mode</Check>
       </div>
-      {fit && <div className="flex flex-wrap gap-x-2">
+      {fit && <div className="-ml-1 flex flex-wrap gap-x-2">
         <button className={small} disabled={!fit.export_source} title="Insert the fitted model as y = …"
           onClick={() => { if (fit?.export_source) useGraph.getState().insertRow(expression(`y=${fit.export_source}`, row.color, { folder: row.folder }), row.id); }}>Export to expression list</button>
         {templated && meta && <button className={small} title="Detach from the template so the model can be edited freely"

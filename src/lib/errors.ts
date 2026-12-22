@@ -24,5 +24,7 @@ export function humanizeError(message: string): string {
   if (message === "subscripts must contain only letters and digits") return "Subscripts can only hold letters and digits.";
   // Anything else: no backslashes, and a capital to start the sentence.
   const plain = message.replace(/\\([A-Za-z]+)/g, "$1").replace(/\bLaTeX\b/g, "").replace(/\s{2,}/g, " ").trim();
+  // A name keeps its own case: `f` and `F` are different functions.
+  if (/^[A-Za-z]\w* (?:expects|is already defined)\b/.test(plain)) return plain;
   return plain.charAt(0).toUpperCase() + plain.slice(1);
 }

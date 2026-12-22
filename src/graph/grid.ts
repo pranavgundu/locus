@@ -109,6 +109,15 @@ export function planGrid(input: GridPlanInput): GridPlan {
 }
 
 const widths = new Map<string, number>();
+/** Text measured before its font arrived has the wrong width. */
+export const forgetWidths = () => widths.clear();
+let ruler: CanvasRenderingContext2D | null = null;
+/** The width of page text in the graph's own face, in CSS pixels. */
+export function labelWidth(text: string, size: number, italic = false): number {
+  ruler ??= document.createElement("canvas").getContext("2d")!;
+  ruler.font = `${italic ? "italic " : ""}${size}px 'Latin Modern', serif`;
+  return textWidth(ruler, text);
+}
 /** Text width memoised per (font, string); tick labels repeat on every paint. */
 export function textWidth(ctx: Pick<CanvasRenderingContext2D, "font" | "measureText">, text: string): number {
   const key = `${ctx.font}|${text}`;

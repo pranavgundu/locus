@@ -38,8 +38,8 @@ function enqueue(action: () => Promise<void>) {
   return job;
 }
 
-async function executeAction(source: string, undoable: boolean, current: () => boolean) {
-  if (!current()) return;
+/** What an action would write into each defining row, worked out without changing anything. */
+async function planAction(source: string) {
   const { rows, settings, mode, graphSize } = useGraph.getState();
   const doc = buildDocument(rows, { decimalComma: settings.decimalComma });
   const definitions: Record<string, { parameters: string[]; body: string }> = Object.create(null);
@@ -66,12 +66,24 @@ async function executeAction(source: string, undoable: boolean, current: () => b
       three_d: mode === "3d", angle_mode: settings.angleMode, complex_mode: settings.complex,
     },
   });
-  if (!current()) return;
   const serialized = new Map(Object.entries(updates).map(([name, value]) => {
     const target = targets.get(name);
-    if (!target) throw new Error(`No editable definition for ${name}`);
+    if (!target) throw new Error(`No row defines ${name}, so there is nothing to change`);
     return [target.row.id, { ...target, next: `${target.latex}=${actionValue(value)}` }];
   }));
+  return { rows, settings, serialized };
+}
+
+/** Why a click handler could not run, or null if it can. */
+export async function checkClick(handler: string): Promise<string | null> {
+  try { await planAction(await clickSource(handler)); return null; }
+  catch (error) { return error instanceof Error ? error.message : String(error); }
+}
+
+async function executeAction(source: string, undoable: boolean, current: () => boolean) {
+  if (!current()) return;
+  const { rows, settings, serialized } = await planAction(source);
+  if (!current()) return;
   const live = useGraph.getState();
   if (live.settings !== settings || [...serialized.values()].some(({ row }) => !live.rows.includes(row))) {
     throw new Error("An action definition changed while the action was running.");
@@ -94,8 +106,12 @@ export async function runAction(row: ExpressionRow) {
 
 /** A clickable point's handler is plain text: an action name (`I`) or an action (`a->a+2`). */
 export async function runClick(handler: string) {
+  await enqueue(async () => executeAction(await clickSource(handler), true, () => true));
+}
+
+async function clickSource(handler: string) {
   const source = handler.trim();
-  await enqueue(async () => executeAction(source.includes("\\") ? await toSource(source) : source, true, () => true));
+  return source.includes("\\") ? toSource(source) : source;
 }
 
 function actionValue(value: Value): string {

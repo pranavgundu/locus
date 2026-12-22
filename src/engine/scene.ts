@@ -276,6 +276,7 @@ async function run() {
       ...(Object.keys(doc.regressions).length ? { regressions: doc.regressions } : {}),
       ...(Object.keys(doc.colors).length ? { colors: doc.colors } : {}),
       ...(Object.keys(doc.labels).length ? { labels: doc.labels } : {}),
+      ...(doc.tables.length ? { tables: doc.tables } : {}),
       ...(paper ? { variables: paper } : {}),
       // In 3D, rho=… and r=… are spherical and cylindrical surfaces, as in Desmos 3D.
       ...(mode === "3d" ? { three_d: true } : {}) };
@@ -481,6 +482,12 @@ function requestScene(delay = 0, maximumDelay = 120) {
     settleTimer = setTimeout(schedule, delay);
     if (maximumDelay > 0) maximumTimer ??= setTimeout(schedule, maximumDelay);
   } else schedule();
+}
+
+/** Try again after a failure, such as an engine that could not be downloaded. */
+export function retryScene() {
+  useScene.setState({ failure: null });
+  requestScene();
 }
 
 /** `width` and `height` are the graph paper's size in pixels, as in Desmos. */

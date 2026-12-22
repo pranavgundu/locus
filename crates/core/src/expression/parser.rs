@@ -219,6 +219,7 @@ impl Parser {
             return Err("expression nesting is too deep".into());
         }
         let outer = std::mem::take(&mut self.height);
+        let at = self.ts[self.i].pos;
         let t = self.take();
         // Parentheses around one expression add no node to the tree.
         let mut grouped = false;
@@ -306,10 +307,7 @@ impl Parser {
             TokenKind::LBracket => self.list_or_comprehension(depth + 1)?,
             TokenKind::LBrace => self.piece(depth + 1)?,
             _ => {
-                return Err(format!(
-                    "expected a value at byte {}",
-                    self.ts[self.i.saturating_sub(1)].pos
-                ));
+                return Err(format!("expected a value at byte {at}"));
             }
         };
         // A left-associative chain (`1+1+1+…`) nests one level per operator in the
@@ -579,7 +577,7 @@ impl Parser {
         loop {
             let variable = match self.take() {
                 TokenKind::Ident(s) => s,
-                _ => return Err(self.expected("comprehension variable")),
+                _ => return Err(self.expected("a variable name after 'for'")),
             };
             if !self.eat(&TokenKind::In) && !self.eat(&TokenKind::Eq) {
                 return Err(self.expected("'in' or '='"));

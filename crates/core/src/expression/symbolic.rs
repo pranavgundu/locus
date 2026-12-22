@@ -313,10 +313,7 @@ fn from_expr(
                 .collect::<Result<Vec<_>, _>>()?;
             if let Some(function) = context.functions.get(name) {
                 if function.parameters.len() != args.len() {
-                    return Err(format!(
-                        "{name} expects {} arguments",
-                        function.parameters.len()
-                    ));
+                    return Err(super::wrong_count(name, function.parameters.len()));
                 }
                 if active.contains(name) {
                     return Err(format!(

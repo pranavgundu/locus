@@ -1033,17 +1033,14 @@ fn vector_graph(start: Value, end: Value) -> Option<GraphKind> {
                 closed: false,
             })
         }
-        (Value::Point3(ax, ay, az), Value::Point3(bx, by, bz)) => Some(GraphKind::Segment3d {
-            start: Vec3 {
-                x: ax,
-                y: ay,
-                z: az,
-            },
-            end: Vec3 {
-                x: bx,
-                y: by,
-                z: bz,
-            },
+        (Value::Point3(ax, ay, az), Value::Point3(bx, by, bz)) => Some(GraphKind::ConnectedPoints3d {
+            points: super::geometry::vector_3d(Vec3 { x: ax, y: ay, z: az }, Vec3 { x: bx, y: by, z: bz })
+                .into_iter()
+                .map(Some)
+                .collect(),
+            style: LineStyle::Solid,
+            show_points: false,
+            closed: false,
         }),
         _ => None,
     }

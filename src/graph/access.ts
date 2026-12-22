@@ -58,6 +58,14 @@ export function nearestIndex(path: Pt[], x: number): number {
   return best;
 }
 
+/** The index of the path point nearest `p` as seen in `view`, for taking up a trace again after the view changed. */
+export function nearestStep(path: Pt[], p: Pt, view: { xMin: number; xMax: number; yMin: number; yMax: number }): number {
+  const away = (q: Pt) => Math.hypot((q.x - p.x) / (view.xMax - view.xMin), (q.y - p.y) / (view.yMax - view.yMin));
+  // Out of view, the same x is the best guess at the same place on the curve.
+  return p.x >= view.xMin && p.x <= view.xMax && p.y >= view.yMin && p.y <= view.yMax
+    ? path.reduce((best, q, i) => (away(q) < away(path[best]) ? i : best), 0) : nearestIndex(path, p.x);
+}
+
 /** Move `delta` steps along the path, stopping at its ends. */
 export const stepIndex = (path: Pt[], index: number, delta: number) => Math.max(0, Math.min(path.length - 1, index + delta));
 

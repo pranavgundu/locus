@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { SLOW_AFTER_MS, nextTick, slowStatus } from "../../src/engine/slow";
+import { SLOW_AFTER_MS, failureText, nextTick, slowStatus } from "../../src/engine/slow";
 
 const work = (since: number) => ({ busy: true, since, stopped: false });
 
@@ -21,6 +21,16 @@ describe("slowStatus", () => {
   test("idle when nothing is running, whatever the old start time", () => {
     expect(slowStatus({ busy: false, since: 0, stopped: false }, 99999, "2d").phase).toBe("idle");
     expect(slowStatus({ busy: true, since: null, stopped: false }, 99999, "2d").phase).toBe("idle");
+  });
+  test("while the engine is still downloading it says that, not that the graph is heavy", () => {
+    const status = slowStatus({ ...work(0), loading: true }, 9000, "2d");
+    expect(status.phase).toBe("loading");
+    expect((status as { hint: string }).hint).not.toMatch(/window|hide|heavy/);
+    expect(slowStatus({ ...work(0), loading: true }, 100, "2d").phase).toBe("idle");
+  });
+  test("a failure before the engine ever ran is a failed download", () => {
+    expect(failureText("Failed to fetch", true)).toMatch(/could not be loaded/);
+    expect(failureText("out of memory.", false)).toBe("The calculation engine stopped: out of memory.");
   });
   test("after Stop it says the last picture is shown, until work starts again", () => {
     expect(slowStatus({ busy: false, since: null, stopped: true }, 0, "2d").phase).toBe("stopped");

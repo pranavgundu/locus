@@ -114,10 +114,10 @@ export function numberCell(raw: string, decimalComma: boolean): string | null {
   return Number.isFinite(exponent) ? `${mantissa}\\cdot 10^{${exponent}}` : null;
 }
 
-const looksNumeric = (cell: string) => { const n = numberCell(cell, false) ?? numberCell(cell, true); return n !== null && n !== ""; };
+export const looksNumeric = (cell: string) => { const n = numberCell(cell, false) ?? numberCell(cell, true); return n !== null && n !== ""; };
 
 /** The first row is a header when none of its cells is a number and the rows below are not all text. */
-function hasHeader(rows: string[][]): boolean {
+export function hasHeader(rows: string[][]): boolean {
   if (rows.length < 2) return false;
   const first = rows[0].filter((c) => c.trim() !== "");
   if (first.length === 0 || first.some(looksNumeric)) return false;

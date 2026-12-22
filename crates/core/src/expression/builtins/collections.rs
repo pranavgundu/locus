@@ -9,7 +9,7 @@ pub(super) fn call(name: &str, mut a: Vec<Value>) -> Result<Value, String> {
         if argument_count == n {
             Ok(())
         } else {
-            Err(format!("{name} expects {n} argument(s)"))
+            Err(crate::expression::wrong_count(name, n))
         }
     };
     match name {
@@ -115,19 +115,19 @@ pub(super) fn call(name: &str, mut a: Vec<Value>) -> Result<Value, String> {
                 }
                 let boxplot = crate::statistics::box_plot(&vals).map_err(|e| e.to_string())?;
                 return match q as usize {
-                    0 => finite(boxplot.min),
+                    // The least and greatest values, outliers included; the whiskers stop short of those.
+                    0 => finite(vals.iter().copied().fold(f64::INFINITY, f64::min)),
                     1 => finite(boxplot.q1),
                     2 => finite(boxplot.median),
                     3 => finite(boxplot.q3),
-                    _ => finite(boxplot.max),
+                    _ => finite(vals.iter().copied().fold(f64::NEG_INFINITY, f64::max)),
                 };
             }
-            let p = if name == "quartile" { q / 4.0 } else { q };
-            if vals.is_empty() || !(0.0..=1.0).contains(&p) {
+            if vals.is_empty() || !(0.0..=1.0).contains(&q) {
                 return Err("quantile requires a nonempty list and probability from 0 to 1".into());
             }
             vals.sort_by(f64::total_cmp);
-            let ix = p * (vals.len() - 1) as f64;
+            let ix = q * (vals.len() - 1) as f64;
             let lo = ix.floor() as usize;
             let hi = ix.ceil() as usize;
             finite(vals[lo] + (vals[hi] - vals[lo]) * (ix - lo as f64))

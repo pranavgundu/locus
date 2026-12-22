@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { captureSequence, exportPNG, exportSVG, registerPlot, sizeRatio, MAX_EXPORT_PIXELS, SVG_ORDER } from "../../src/graph/exporter";
+import { captureSequence, exportPNG, exportSVG, inRange, registerPlot, sizeRatio, MAX_EXPORT_PIXELS, SVG_ORDER } from "../../src/graph/exporter";
 import { pixelRatio } from "../../src/graph/scale";
 import { useGraph } from "../../src/state/store";
 import { DEFAULT_SETTINGS, newImage, PROJECTOR_SCALE } from "../../src/state/model";
@@ -22,7 +22,7 @@ beforeEach(() => {
   Object.defineProperty(globalThis, "getComputedStyle", { configurable: true, value: () => ({ getPropertyValue: (k: string) => k === "--graph" ? "#ffffff" : "#555555" }) });
   Object.defineProperty(globalThis, "document", { configurable: true, value: { documentElement: {}, createElement: (tag: string) => {
     if (tag === "a") return { download: "", click() { names.push(this.download); } };
-    if (tag === "canvas") return { width: 0, height: 0, getContext: () => ({ fillRect() {}, drawImage: (...args: unknown[]) => calls.push(args), save() {}, restore() {}, scale() {}, translate() {}, rotate() {}, set globalAlpha(_v: number) {} }), toBlob: (fn: (blob: Blob) => void) => fn(new Blob(["png"], { type: "image/png" })) };
+    if (tag === "canvas") return { width: 0, height: 0, getContext: () => ({ fillRect() {}, measureText: (text: string) => ({ width: text.length * 6 }), drawImage: (...args: unknown[]) => calls.push(args), save() {}, restore() {}, scale() {}, translate() {}, rotate() {}, set globalAlpha(_v: number) {} }), toBlob: (fn: (blob: Blob) => void) => fn(new Blob(["png"], { type: "image/png" })) };
     throw new Error(`Unexpected element: ${tag}`);
   } } });
 });
@@ -234,4 +234,9 @@ test("animation frames keep their first size when the pane is resized", async ()
     const second = (await capture())!; sizes.push([second.width, second.height]);
   });
   expect(sizes).toEqual([[1600, 1200], [1600, 1200]]);
+});
+test("a unicode-range tells which face draws a character", () => {
+  const range = "U+370-3FF, U+2032-2034, U+2212";
+  expect([0x3b8, 0x2033, 0x2212, 0x41, 0x2035].map(c => inRange(c, range))).toEqual([true, true, true, false, false]);
+  expect(inRange(0x41, "")).toBe(true);
 });

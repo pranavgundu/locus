@@ -79,6 +79,13 @@ try {
     await offer.waitFor({ state: 'detached' });
     await second.waitForFunction(() => document.querySelector('input[aria-label="Graph title"]')?.value === 'Offer me');
 
+    // A graph still open in another tab was not left, so it is not offered until that tab closes.
+    const beside = await open(context);
+    await beside.waitForTimeout(600);
+    assert.equal(await beside.locator('[data-restore-offer]').count(), 0);
+    await beside.close();
+    await second.close();
+
     // Dismissing sticks for the tab, even across a reload.
     const third = await open(context);
     await third.locator('[data-restore-offer]').waitFor();

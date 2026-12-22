@@ -134,6 +134,87 @@ try {
     assert.deepEqual(await ids(), ['b', 'a', 'c']);
   });
 
+  await check('Backspace deletes only rows chosen in the list', async () => {
+    const abc = [{ id: 'a', latex: 'a=1' }, { id: 'b', latex: 'b=2' }, { id: 'c', latex: 'y=x' }];
+    const kept = async why => assert.deepEqual(await ids(), ['a', 'b', 'c'], why);
+    await fixture(abc, { chosen: false });
+    await edit('c');
+    await page.keyboard.press(`${K.mod}+Slash`);
+    await page.getByRole('dialog', { name: 'Keyboard shortcuts' }).waitFor();
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('[role=dialog]'));
+    await page.keyboard.press('Backspace'); await kept('after the help');
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press('Backspace'); await kept('with the page focused');
+    await edit('b'); await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Backspace'); await kept('at the number of a row being edited');
+    await page.locator('[data-row="b"] .expression-gutter').click(); await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement?.matches('.expression-gutter'));
+    await page.keyboard.press(`${K.app}+p`);
+    await page.waitForSelector('[data-present]');
+    await page.keyboard.press('Backspace'); await kept('while presenting');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement?.matches('.expression-gutter'));
+    await page.keyboard.press('Backspace');
+    assert.deepEqual(await ids(), ['a', 'c']);
+    assert.equal(await focusedRow(), 'c');
+    await page.keyboard.press('Backspace');
+    assert.deepEqual(await ids(), ['a', 'c'], 'a second press deletes nothing more');
+  });
+
+  await check('duplicate, move and delete act on every selected row', async () => {
+    await fixture([{ id: 'a', latex: 'a=1' }, { id: 'b', latex: 'b=2' }, { id: 'c', latex: 'c=3' }, { id: 'd', latex: 'd=4' }]);
+    for (const id of ['a', 'b']) await page.locator(`[data-row="${id}"] .expression-gutter`).click({ modifiers: ['Shift'] });
+    await page.keyboard.press('Alt+ArrowDown');
+    assert.deepEqual(await ids(), ['c', 'a', 'b', 'd']);
+    await page.keyboard.press('Control+Shift+c');
+    assert.deepEqual((await graph()).rows.map(r => r.latex), ['c=3', 'a=1', 'b=2', 'a=1', 'b=2', 'd=4']);
+    await page.keyboard.press('Control+Shift+d');
+    assert.deepEqual(await ids(), ['c', 'a', 'b', 'd']);
+  });
+
+  await check('a row moves into the folder beside it and out again, caret and all', async () => {
+    await fixture([{ id: 'f', kind: 'folder', title: 'F', collapsed: true, hidden: false }, { id: 'x', latex: 'x_1=1', folder: 'f' }, { id: 'a', latex: 'a=1' }, { id: 'b', latex: 'b=2' }]);
+    await edit('a');
+    const [into, out] = mac ? ['Control+Meta+BracketRight', 'Control+Meta+BracketLeft'] : ['Alt+BracketRight', 'Alt+BracketLeft'];
+    await page.keyboard.press(into);
+    let { rows } = await graph();
+    assert.deepEqual(rows.map(r => [r.id, r.folder ?? null]), [['f', null], ['x', 'f'], ['a', 'f'], ['b', null]]);
+    assert.equal(rows[0].collapsed, false);
+    await page.keyboard.press(out);
+    await page.keyboard.type('0');
+    rows = (await graph()).rows;
+    assert.deepEqual(rows.map(r => [r.id, r.folder ?? null]), [['f', null], ['x', 'f'], ['a', null], ['b', null]]);
+    assert.equal(rows[2].latex, 'a=10');
+  });
+
+  await check('the arrows walk through notes and folders, and stay in sight', async () => {
+    await fixture([{ id: 'a', latex: 'a=1' }, { id: 'n', kind: 'note', text: 'note' }, { id: 'f', kind: 'folder', title: 'F', collapsed: false, hidden: false }, { id: 'e', latex: '', folder: 'f' }, { id: 'm', kind: 'note', text: '' }]);
+    await edit('a');
+    for (const id of ['n', 'f', 'e', 'm']) { await page.keyboard.press('ArrowDown'); assert.equal(await focusedRow(), id); }
+    await page.keyboard.press('Backspace');
+    assert.deepEqual(await ids(), ['a', 'n', 'f', 'e']);
+    assert.equal(await focusedRow(), 'e');
+    for (const id of ['f', 'n', 'a']) { await page.keyboard.press('ArrowUp'); assert.equal(await focusedRow(), id); }
+    await fixture(Array.from({ length: 40 }, (_, i) => ({ id: `r${i}`, latex: `y=x+${i}` })));
+    await edit('r8');
+    const visible = id => page.waitForFunction(id => {
+      const row = document.querySelector(`[data-row="${id}"]`).getBoundingClientRect(), list = document.querySelector('.expression-scroll').getBoundingClientRect();
+      return row.top >= list.top - 1 && row.bottom <= list.bottom + 1;
+    }, id);
+    for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowDown');
+    await visible('r20');
+    for (let i = 0; i < 6; i++) await page.keyboard.press('Alt+ArrowDown');
+    await visible('r20');
+  });
+
+  await check('the help opens where / is a shifted key', async () => {
+    await fixture([{ id: 'a', latex: 'a=1' }]);
+    await page.evaluate(mac => window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', code: 'Digit7', shiftKey: true, metaKey: mac, ctrlKey: !mac, bubbles: true, cancelable: true })), mac);
+    await page.getByRole('dialog', { name: 'Keyboard shortcuts' }).waitFor();
+    await page.keyboard.press('Escape');
+  });
+
   await check('folders collapse and expand all at once', async () => {
     await fixture([
       { id: 'f', kind: 'folder', title: 'F', collapsed: false, hidden: false }, { id: 'a', latex: 'a=1', folder: 'f' },

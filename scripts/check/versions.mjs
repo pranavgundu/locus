@@ -133,6 +133,24 @@ try {
     await other.close();
   });
 
+  await check('a tab closed straight after an edit is offered back, but not a graph that is still open', async () => {
+    const open = await openPage(context);
+    await write(open, 'Still open', ['y=5']);
+    await open.evaluate(() => window.__audit.versions.saveVersion());
+    const closing = await openPage(context);
+    await write(closing, 'Closed at once', ['y=6']);
+    await closing.close({ runBeforeUnload: true });
+    const next = await openPage(context);
+    await next.locator('[data-restore-offer]').getByText('Closed at once').waitFor();
+    // The newest version now belongs to an open tab.
+    await write(open, 'Still open and newer', ['y=7']);
+    await open.evaluate(() => window.__audit.versions.saveVersion());
+    const last = await next.evaluate(() => window.__audit.versions.lastSessionVersion());
+    assert.equal(last?.title, 'Closed at once');
+    await next.close();
+    await open.close();
+  });
+
   await check('no page errors', async () => assert.deepEqual(errors, []));
   await context.close();
 } finally {

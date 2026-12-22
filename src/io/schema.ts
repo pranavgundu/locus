@@ -1,4 +1,4 @@
-import { IMAGE_FIELDS, INKS, LABEL_ANCHORS, MAX_MATRIX_SIZE, PLAY_MODES, POINT_SHAPES, DEFAULT_SETTINGS, DEFAULT_VIEW, DEFAULT_CAMERA, MAX_SPIN, isAxisArrowMode, validView, type Camera3D, type GraphSettings, type Row, type View2D } from "../state/model";
+import { IMAGE_FIELDS, INKS, LABEL_ANCHORS, MAX_MATRIX_SIZE, PLAY_MODES, POINT_SHAPES, DEFAULT_SETTINGS, DEFAULT_VIEW, DEFAULT_CAMERA, MAX_SPIN, isAxisArrowMode, newId, validView, type Camera3D, type GraphSettings, type Row, type View2D } from "../state/model";
 import { MAX_CONTOURS } from "../graph/contours";
 
 export type SavedGraph = { title: string; rows: Row[]; settings?: Partial<GraphSettings>; view: View2D; mode?: "2d" | "3d"; camera?: Camera3D };
@@ -41,16 +41,14 @@ function sanitizeSettings(value: unknown): GraphSettings | null {
 }
 
 /**
- * A save whose rows and title are sound but whose viewport (or settings) are not:
- * recover the document with default bounds, so one bad field cannot take the graph away.
+ * A save whose title and at least one row are sound: recover the document, so one bad field or row
+ * cannot take the graph away. Bounds and settings fall back to their defaults, a row that cannot be
+ * read is left out, and a folder that is missing or inside itself only frees its rows.
  */
 export function recoverSavedGraph(value: unknown): SavedGraph | null {
-  if (!record(value) || !text(value.title) || !Array.isArray(value.rows) || !value.rows.length) return null;
-  const rows = value.rows;
-  if (!rows.every(validRow)) return null;
-  const ids = new Set(rows.map((r) => r.id));
-  const folders = new Set(rows.filter((r) => r.kind === "folder").map((r) => r.id));
-  if (ids.size !== rows.length || !soundFolders(rows, folders)) return null;
+  if (!record(value) || !text(value.title) || !Array.isArray(value.rows)) return null;
+  const rows = repairRows(value.rows.filter(validRow));
+  if (!rows.length) return null;
   const camera = value.camera;
   return {
     title: value.title,
@@ -61,6 +59,38 @@ export function recoverSavedGraph(value: unknown): SavedGraph | null {
     camera: camera && record(camera) && finite(camera.azimuth) && finite(camera.elevation) && finite(camera.zoom) && camera.zoom > 0
       ? { azimuth: camera.azimuth, elevation: camera.elevation, zoom: camera.zoom, ...(spinOf(camera.spin) ? { spin: camera.spin } : {}) } : DEFAULT_CAMERA,
   };
+}
+
+/** A sound document as it is, or what can be recovered of a damaged one and how many rows it lost. */
+export function readGraph(value: unknown): { graph: SavedGraph; skipped: number } | null {
+  if (validSavedGraph(value)) return { graph: value, skipped: 0 };
+  const graph = recoverSavedGraph(value);
+  return graph && { graph, skipped: (value as { rows: unknown[] }).rows.length - graph.rows.length };
+}
+
+/** Rows with ids of their own, in folders that exist and do not contain themselves. */
+function repairRows(rows: Row[]): Row[] {
+  const seen = new Set<string>();
+  const own = rows.map((r): Row => {
+    const row = seen.has(r.id) ? { ...r, id: newId() } : r;
+    seen.add(row.id);
+    return row;
+  });
+  const folders = new Map(own.filter((r) => r.kind === "folder").map((r) => [r.id, r]));
+  const free = (r: Row) => { const { folder: _, ...rest } = r; return rest as Row; };
+  // One at a time, against the folders as repaired so far: freeing one folder of a loop is enough.
+  return own.map((r) => {
+    const path = new Set([r.id]);
+    for (let id = r.folder; id !== undefined; id = folders.get(id)!.folder) {
+      if (folders.has(id) && !path.has(id)) { path.add(id); continue; }
+      // Only this row's own link is cut; a fault further up is cut at the row it belongs to.
+      if (folders.has(r.folder!) && id !== r.id) return r;
+      const row = free(r);
+      if (row.kind === "folder") folders.set(row.id, row);
+      return row;
+    }
+    return r;
+  });
 }
 
 /** Every row's folder exists, and folders nest without a loop (a folder inside itself). */
@@ -84,7 +114,8 @@ function validRow(v: unknown): v is Row {
     case "image": return text(v.src) && imageSource(v.src) && text(v.name) && IMAGE_FIELDS.every(k => text(v[k]))
       && boolean(v.hidden) && optional(v.foreground, boolean);
     case "folder": return text(v.title) && boolean(v.collapsed) && boolean(v.hidden);
-    case "table": return optional(v.hidden, boolean) && Array.isArray(v.columns) && v.columns.every(c => record(c) && text(c.id) && !!c.id && text(c.latex) && color(c.color) && boolean(c.hidden) && Array.isArray(c.values) && c.values.every(text))
+    case "table": return optional(v.hidden, boolean) && Array.isArray(v.columns) && v.columns.every(c => record(c) && text(c.id) && !!c.id && text(c.latex) && color(c.color) && boolean(c.hidden) && Array.isArray(c.values) && c.values.every(text)
+      && optional(c.pointStyle, p => (POINT_SHAPES as readonly unknown[]).includes(p)) && optional(c.pointSize, n => finite(n) && n > 0 && n <= MAX_SIZE))
       && new Set(v.columns.map(c => c.id)).size === v.columns.length && optional(v.drag, boolean);
     case "expression": {
       if (!text(v.latex) || !color(v.color) || !boolean(v.hidden) || !(typeof v.lineStyle === "string" && ["solid", "dashed", "dotted"].includes(v.lineStyle))

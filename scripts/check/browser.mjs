@@ -21,9 +21,9 @@ try {
   }
   // LOCUS_SKIP_CHECKS: comma-separated scripts to leave out (see .github/workflows/ci.yml).
   const skip = new Set((process.env.LOCUS_SKIP_CHECKS || '').split(',').filter(Boolean));
-  for (const script of ['autosave.mjs', 'interactions.mjs', 'mobile.mjs', 'features.mjs', 'matrix.mjs', 'graph.mjs', 'shaders.mjs', 'shortcuts.mjs', 'axes.mjs', 'versions.mjs']) {
+  for (const script of ['autosave.mjs', 'interactions.mjs', 'mobile.mjs', 'features.mjs', 'matrix.mjs', 'graph.mjs', 'shaders.mjs', 'shortcuts.mjs', 'axes.mjs', 'versions.mjs', 'files.mjs']) {
     if (skip.has(script)) console.log(`\nSkipping ${script}`);
     else await run(script);
   }
-  console.log('\nAll browser, mobile, interaction, matrix, GPU, shortcut, log-axis and version history checks passed.');
+  console.log('\nAll browser, mobile, interaction, matrix, GPU, shortcut, log-axis, version history and file checks passed.');
 } finally { server?.kill(); }

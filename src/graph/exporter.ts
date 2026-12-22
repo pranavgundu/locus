@@ -4,6 +4,8 @@ import type { Built2D } from "./layers";
 import { Renderer2D, periodicPattern } from "./renderers/2d";
 import type { ImplicitLayer, PointLayer, Transform } from "./types";
 import { axisTicks, logAxes } from "./axes";
+import { axisCaptions, NAME_SIZE, NUMBER_SIZE } from "./captions";
+import { labelWidth } from "./grid";
 import { useGraph } from "../state/store";
 import type { ImagePlacement } from "./images";
 import { setExportRatio } from "./scale";
@@ -184,8 +186,8 @@ function drawLabels(ctx: CanvasRenderingContext2D, labels: ExportPointLabel[], t
   ctx.shadowColor = css.getPropertyValue("--graph").trim();
   ctx.textBaseline = "middle";
   for (const label of labels) {
-    const { size, x, y, dx, dy, angle } = pointLabelLayout(label.row);
     const sx = t.width / 2 + (label.x - t.cx) * t.sx, sy = t.height / 2 - (label.y - t.cy) * t.sy;
+    const { size, x, y, dx, dy, angle } = pointLabelLayout(label.row, { x: sx, y: sy, width: t.width, height: t.height, text: labelWidth(label.text, 15 * (label.row.labelSize ?? 1)) });
     ctx.save();
     ctx.font = `${size}px 'Latin Modern', serif`;
     ctx.translate(sx, sy);
@@ -200,11 +202,16 @@ function drawLabels(ctx: CanvasRenderingContext2D, labels: ExportPointLabel[], t
 /** Embed the bytes of remote pictures so the SVG works offline. */
 async function embeddedImage(src: string): Promise<string | null> {
   if (src.startsWith("data:image/")) return src;
+  return dataUrl(src, "image/");
+}
+
+/** The bytes at an address as a `data:` URL, or null if they cannot be read or are not of `type`. */
+async function dataUrl(src: string, type = ""): Promise<string | null> {
   try {
     const response = await fetch(src);
     if (!response.ok) return null;
     const blob = await response.blob();
-    if (!blob.type.startsWith("image/")) return null;
+    if (!blob.type.startsWith(type)) return null;
     return await new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(reader.error);
@@ -227,6 +234,38 @@ function svgImage(im: ImagePlacement, t: Transform, src: string) {
 const hex = (c: readonly [number, number, number, number?]) => `#${[c[0], c[1], c[2]].map(v => Math.round(v * 255).toString(16).padStart(2, "0")).join("")}`;
 const xml = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]!);
 
+/** The app's own faces that `texts` are set in, as a `<style>` for an SVG: opened as a file, it has
+ *  no other way to the font. Read from the page's style sheets, so each keeps its metrics and range. */
+async function embeddedFonts(texts: { text: string; italic: boolean }[]): Promise<string> {
+  const faces: string[] = [];
+  for (const sheet of document.styleSheets ?? []) {
+    let rules: CSSRuleList;
+    try { rules = sheet.cssRules; } catch { continue; } // a style sheet from another site
+    for (const rule of rules) {
+      if (!(rule instanceof CSSFontFaceRule)) continue;
+      const css = rule.style, value = (name: string) => css.getPropertyValue(name);
+      if (!/latin modern/i.test(value("font-family")) || !/^(400|normal|)$/.test(value("font-weight"))) continue;
+      const range = value("unicode-range"), italic = value("font-style") === "italic";
+      if (!texts.some((t) => t.italic === italic && [...t.text].some((c) => inRange(c.codePointAt(0)!, range)))) continue;
+      const url = /url\(["']?([^"')]+)["']?\)/.exec(value("src"))?.[1];
+      const data = url && await dataUrl(new URL(url, sheet.href ?? document.baseURI).href);
+      if (!data) continue;
+      const kept = ["font-style", "font-weight", "ascent-override", "descent-override", "line-gap-override", "unicode-range"]
+        .map((name) => [name, value(name)]).filter(([, v]) => v).map(([name, v]) => `${name}:${v}`);
+      faces.push(`@font-face{font-family:"Latin Modern";${kept.join(";")};src:url(${data.replace(/^data:[^;,]*/, "data:font/woff2")}) format("woff2")}`);
+    }
+  }
+  return faces.length ? `<style>${faces.join("")}</style>` : "";
+}
+/** Whether a CSS `unicode-range` covers a character; the text cuts have none and take the rest. */
+export function inRange(code: number, range: string): boolean {
+  if (!range || /^U\+0-10FFFF$/i.test(range.trim())) return true;
+  return range.split(",").some((part) => {
+    const [lo, hi = lo] = part.trim().replace(/^U\+/i, "").split("-").map((v) => parseInt(v, 16));
+    return code >= lo && code <= hi;
+  });
+}
+
 /** The order the renderer's passes draw in: every shader layer lies under every line. */
 export const SVG_ORDER = { fill: 0, implicit: 1, line: 2, periodic: 3, point: 4 } as const;
 
@@ -243,7 +282,10 @@ export async function exportSVG(): Promise<string | null> {
   const out: string[] = [];
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Latin Modern, CMU Serif, serif">`);
   out.push(`<defs><clipPath id="v"><rect width="${W}" height="${H}"/></clipPath></defs><rect width="${W}" height="${H}" fill="${v("--graph")}"/>`);
-  out.push(`<g clip-path="url(#v)">`);
+  const fontsAt = out.length;
+  out.push("", `<g clip-path="url(#v)">`);
+  // Every string drawn, with its style, for the font to embed.
+  const texts: { text: string; italic: boolean }[] = [];
   const x0 = t.cx - W / 2 / t.sx, x1 = t.cx + W / 2 / t.sx, y0 = t.cy - H / 2 / t.sy, y1 = t.cy + H / 2 / t.sy;
   const log = logAxes(s);
   const gx = axisTicks(log.x, x0, x1, t.sx, s.gridSpacing, s.xTickStep), gy = axisTicks(log.y, y0, y1, t.sy, s.gridSpacing, s.yTickStep);
@@ -281,21 +323,15 @@ export async function exportSVG(): Promise<string | null> {
   for (const [x, y, dx, dy] of axisArrows(s, W, H, ax, ay, showX, showY)) {
     out.push(`<path d="M${x} ${y}L${x - dx * 9 - dy * 4} ${y - dy * 9 + dx * 4}L${x - dx * 9 + dy * 4} ${y - dy * 9 - dx * 4}Z" fill="${v("--axis")}"/>`);
   }
-  if (s.axisNumbers) {
-    const label = (str: string, x: string, y: string, anchor: string) =>
-      out.push(`<text x="${x}" y="${y}" font-size="${13 * scale}" fill="${v("--muted")}" text-anchor="${anchor}" stroke="${v("--graph")}" stroke-width="4" paint-order="stroke">${str}</text>`);
-    for (const x of gx.major) {
-      const text = gx.label(x);
-      if (text !== null && s.xAxisNumbers && s.xAxis && (!quadrant || x > 0) && Number(X(x)) >= 12 && Number(X(x)) <= W - 12) label(text, X(x), (ax + 16 * scale > H - 4 ? ax - 4 : ax + 4 + 13 * scale).toFixed(1), "middle");
-    }
-    for (const y of gy.major) {
-      const text = gy.label(y);
-      if (text !== null && s.yAxisNumbers && s.yAxis && (!quadrant || y > 0) && Number(Y(y)) >= 10 && Number(Y(y)) <= H - 10) label(text, (ay < 38 ? ay + 6 : ay - 6).toFixed(1), (Number(Y(y)) + 4 * scale).toFixed(1), ay < 38 ? "start" : "end");
-    }
-    if (s.xAxisNumbers && s.yAxisNumbers && showX && showY) label("0", (ay - 5).toFixed(1), (ax + 4 + 13 * scale).toFixed(1), "end");
+  const captions = axisCaptions({ settings: s, width: W, height: H, scale, log, x: gx, y: gy, origin, toX: (x) => Number(X(x)), toY: (y) => Number(Y(y)),
+    measure: (text, name) => labelWidth(text, (name ? NAME_SIZE : NUMBER_SIZE) * scale, name) });
+  for (const [list, name] of [[captions.numbers, false], [captions.names, true]] as const) for (const c of list) {
+    const size = (name ? NAME_SIZE : NUMBER_SIZE) * scale;
+    texts.push({ text: c.text, italic: name });
+    // SVG places text by its baseline; these are where a canvas puts it in this font (0.8 em ascent, fonts.css).
+    const y = c.y + size * (c.baseline === "top" ? 0.8 : c.baseline === "middle" ? 0.31 : -0.25);
+    out.push(`<text x="${c.x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${size}"${name ? ' font-style="italic"' : ""} fill="${v(name ? "--text" : "--muted")}" text-anchor="${c.align === "left" ? "start" : c.align === "right" ? "end" : "middle"}" stroke="${v("--graph")}" stroke-width="4" paint-order="stroke">${xml(c.text)}</text>`);
   }
-  if (s.xAxis && s.xLabel) out.push(`<text x="${W - 12}" y="${ax - 6}" font-size="${16 * scale}" font-style="italic" fill="${v("--text")}" text-anchor="end">${xml(s.xLabel)}</text>`);
-  if (s.yAxis && s.yLabel) out.push(`<text x="${ay + 8}" y="10" dominant-baseline="hanging" font-size="${16 * scale}" font-style="italic" fill="${v("--text")}">${xml(s.yLabel)}</text>`);
   const images = plot.images?.() ?? [];
   const embed = (foreground: boolean) => {
     const index = out.length;
@@ -371,14 +407,16 @@ export async function exportSVG(): Promise<string | null> {
   const foregroundImages = embed(true);
   const labels = plot.labels?.() ?? [];
   for (const label of labels) {
-    const { size, x, y, dx, dy, angle } = pointLabelLayout(label.row);
+    texts.push({ text: label.text, italic: false });
     const px = Number(X(label.x)), py = Number(Y(label.y));
+    const { size, x, y, dx, dy, angle } = pointLabelLayout(label.row, { x: px, y: py, width: W, height: H, text: labelWidth(label.text, 15 * (label.row.labelSize ?? 1)) });
     const anchor = x === -1 ? "end" : x === -0.5 ? "middle" : "start";
     const halo = label.row.labelNoOutline ? "" : ` stroke="${v("--graph")}" stroke-width="4" paint-order="stroke" stroke-linejoin="round"`;
     out.push(`<text x="${px + dx}" y="${py + (y + 0.5) * 1.2 * size + dy}" font-size="${size}" fill="${v("--text")}" text-anchor="${anchor}" dominant-baseline="central" transform="rotate(${(angle * 180 / Math.PI).toFixed(4)} ${px} ${py})"${halo}>${xml(label.text)}</text>`);
   }
   out.push(`</g></svg>`);
   const missing = (await backgroundImages) + (await foregroundImages);
+  out[fontsAt] = await embeddedFonts(texts);
   download(new Blob([out.join("\n")], { type: "image/svg+xml" }), name);
   return missing ? `${missing} image${missing === 1 ? "" : "s"} could not be included in the SVG export.` : null;
 }

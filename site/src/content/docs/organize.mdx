@@ -17,7 +17,11 @@ Click a row's number to open its style menu. There you can choose its color, a s
 
 At the bottom of the list, **Add expression** adds a row, and the chevron beside it opens a menu with Expression, Note, Folder, Table, Image and Ticker. A **note** is plain text, for explanations; a **folder** groups rows. Click a folder's arrow to collapse it.
 
-Folders can go inside folders, as deep as you like; each level is indented a step. Drag a row or a folder by its number column onto a folder to put it inside, or press the new-folder shortcut while you are in a folder to make one there. Collapsing, hiding, moving, duplicating or deleting a folder does the same to everything inside it, at every level. Graphs imported from Desmos keep their folders, which Desmos never nests.
+Folders can go inside folders, as deep as you like; each level is indented a step. Drag a row or a folder by its number column onto a folder to put it inside, or below the folder's last row to put it at the end; the folder it would join is outlined. The top edge of a folder's header is the place before the folder.
+
+From the keyboard, <kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>]</kbd> (<kbd>Alt</kbd> <kbd>]</kbd> on Windows and Linux) moves a row into the folder beside it, and <kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>[</kbd> (<kbd>Alt</kbd> <kbd>[</kbd>) moves it out. The new-folder shortcut, pressed while you are in a folder, makes one there.
+
+Collapsing, hiding, moving, duplicating or deleting a folder does the same to everything inside it, at every level. Graphs imported from Desmos keep their folders, which Desmos never nests.
 
 ## Showing rows when a condition holds
 
@@ -33,9 +37,9 @@ It also adds a **ticker**: an action such as `a->a+1` that runs over and over wh
 
 ## Selecting rows
 
-- Drag a row's number to move it, or several selected rows at once.
+- Drag a row's number to move it, or several selected rows at once. The list scrolls near its edges, and <kbd>Esc</kbd> puts the row back. On a touch screen, hold the number for a moment first; swiping it scrolls the list.
 - <kbd>Shift</kbd>-click row numbers to select a range; <kbd>⌘</kbd>-click (<kbd>Ctrl</kbd>-click on Windows and Linux) to add or remove one.
-- With rows selected, the style menu changes them all, and <kbd>Delete</kbd> removes them.
+- With rows selected, the style menu of any one of them changes them all, <kbd>Delete</kbd> removes them, and the [keys for duplicating, hiding and moving a row](../keys/#expressions) act on them all.
 - Drag the divider between the list and the graph to make the list wider.
 
 <Examples section="organize" />

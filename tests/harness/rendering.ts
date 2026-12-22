@@ -74,7 +74,7 @@ for (const c of cases) {
     const out = await engine<{ rows: SceneRow[] }>({ operation: "scene", document: { expressions: [{ id: "g", source: c.source }] }, viewport: c.bounds, options: { samples: c.samples ?? 2400, discontinuity_threshold: 8, contour_resolution: 100 } });
     if (out.rows[0].error) throw new Error(out.rows[0].error);
     const result: SceneResult = { rows: new Map(out.rows.map(row => [row.id, row])), bounds: c.bounds, mode: "2d", seq: 1,
-      doc: { expressions: [{ id: "g", source: c.source }], regressions: {}, shades: [], colors: {}, labels: {}, styles: new Map([["g", { owner: "g", color: "#833d25", hidden: false, lineStyle: "solid", lineWidth: 2.5, opacity: 1 }]]) },
+      doc: { expressions: [{ id: "g", source: c.source }], regressions: {}, shades: [], colors: {}, labels: {}, tables: [], styles: new Map([["g", { owner: "g", color: "#833d25", hidden: false, lineStyle: "solid", lineWidth: 2.5, opacity: 1 }]]) },
     };
     const layers = build2D(result, []).layers;
     const detail = document.createElement("p");

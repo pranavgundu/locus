@@ -63,6 +63,7 @@ test("a share link drops pictures that point at the web", async () => {
   const rows = [expression("y=x", "ink", { id: "a" }), img("r", "https://example.com/t.png"), img("d", gif)];
   const text = JSON.stringify({ title: "t", rows, view: { xMin: -1, xMax: 1, yMin: -1, yMax: 1 } });
   const fragment = `g=0.${btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+  setGraph("Nothing here yet", []);
   expect(await openSharedHash(`#${fragment}`)).toBe("Pictures from the web were left out.");
   expect(useGraph.getState().rows.map(r => r.id)).toEqual(["a", "d"]);
 

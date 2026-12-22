@@ -11,9 +11,9 @@ test("oversized documents warn before issuing an unreadable link or file", async
   const note = (size: number) => useGraph.setState({ rows: [{ id: "n", kind: "note", text: "a".repeat(size * 1024 * 1024) }] });
   note(9);
   expect(await shareFragment()).toHaveProperty("error");
-  note(33);
+  note(129);
   let message = "";
   const off = subscribeNotice(text => { message = text; });
   try { saveGraphFile(); } finally { off(); }
-  expect(message).toContain("32 MiB");
+  expect(message).toContain("128 MB");
 });

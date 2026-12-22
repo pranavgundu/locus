@@ -133,6 +133,7 @@ try {
 
   await fresh();
   await type("x^2");
+  await page.waitForTimeout(1000); // it is read out once typing pauses
   const spoken = (await page.locator(".math-input .sr-only").textContent())?.trim();
   check("mathspeak live region narrates", (spoken ?? "").length > 0, spoken);
 

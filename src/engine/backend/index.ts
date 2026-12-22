@@ -15,6 +15,9 @@ export function warmEngine() {
   pool.warm();
 }
 
+/** The browser engine has not started yet: it is still being downloaded, or that failed. */
+export const engineLoading = () => !isTauri() && typeof Worker !== "undefined" && pool.startupCost === null;
+
 let nativeSequence = 0;
 const nativeSession = Math.random().toString(36).slice(2);
 

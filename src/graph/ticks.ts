@@ -8,10 +8,12 @@ export function parseTickStep(text: string | undefined): TickStep | null {
   return step > 0 && Number.isFinite(step) ? { step, pi: !!m[3] } : null;
 }
 
+/** Whether a typed step leaves room between gridlines, rather than crowding the axis into a solid band of lines. */
+export const tickStepFits = (step: number, unitsPerPixel: number) => step / unitsPerPixel >= 8;
+
 /** Major step from {1, 2, 5}×10ⁿ giving roughly `target` pixels between gridlines; minors divide it. */
 export function gridStep(unitsPerPixel: number, target = 90, fixed?: TickStep | null): { major: number; minor: number; pi?: boolean } {
-  // A typed step wins unless it would crowd the axis into a solid band of lines.
-  if (fixed && fixed.step / unitsPerPixel >= 8) {
+  if (fixed && tickStepFits(fixed.step, unitsPerPixel)) {
     const pow = 10 ** Math.floor(Math.log10(fixed.step));
     return { major: fixed.step, minor: fixed.step / (Math.round(fixed.step / pow) === 2 ? 4 : 5), pi: fixed.pi };
   }
@@ -58,6 +60,21 @@ export function tickLabel(value: number, step: number, pi = false): string {
   let digits = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
   while (digits < 8 && Math.abs(step * 10 ** digits - Math.round(step * 10 ** digits)) > 1e-7 * step * 10 ** digits) digits++;
   return value.toFixed(digits).replace("-", "−");
+}
+
+/** A coordinate read off a curve: `decimals` places, or as many as it takes to tell neighbouring pixels
+ *  (`unitsPerPixel` apart) from each other; a very small or very large value in powers of ten. */
+export function traceNumber(value: number, unitsPerPixel: number, decimals: number): string {
+  if (!Number.isFinite(value)) return "undefined";
+  const places = unitsPerPixel > 0 ? Math.max(decimals, Math.ceil(-Math.log10(unitsPerPixel))) : decimals;
+  const abs = Math.abs(value);
+  if (abs < 0.5 * 10 ** -places) return "0";
+  if (abs < 1e-4 && places > 4 || abs >= 1e12) {
+    const exponent = Math.floor(Math.log10(abs));
+    const [m, e] = value.toExponential(Math.max(0, Math.min(12, abs < 1 ? places + exponent : Math.max(decimals, exponent - Math.ceil(Math.log10(unitsPerPixel)))))).split("e");
+    return `${m.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "").replace("-", "−")}×10${String(Number(e)).split("").map((c) => SUP[c]).join("")}`;
+  }
+  return String(Number(value.toFixed(Math.min(20, places)))).replace("-", "−");
 }
 
 /** A multiple of pi as a fraction: π, π/2, −3π/4. */

@@ -27,7 +27,8 @@ export function formatPiMultiple(n: number, tolerance: number): string | null {
   // Ascending q finds each value in lowest terms first.
   for (let q = 1; q <= 12; q++) {
     const p = Math.round((n * q) / Math.PI);
-    if (p === 0 || Math.abs(n - (p * Math.PI) / q) > tolerance) continue;
+    // Past this size neighbouring doubles are too far apart to tell a multiple of π from any other number.
+    if (p === 0 || Math.abs(p) > 10_000 || Math.abs(n - (p * Math.PI) / q) > tolerance) continue;
     const head = Math.abs(p) === 1 ? "π" : `${Math.abs(p)}π`;
     return `${p < 0 ? "−" : ""}${head}${q === 1 ? "" : `/${q}`}`;
   }
@@ -45,39 +46,43 @@ export function formatKeyCoordinate(n: number, decimals: number, radians: boolea
 export function formatSliderBound(n: number, s: FormatSettings, typed = false): string {
   const pi = n !== 0 ? formatPiMultiple(n, 4 * Number.EPSILON * Math.abs(n)) : null;
   if (pi) return typed ? pi.replace("−", "-").replace("π", "pi") : pi;
-  return typed ? String(n) : num(n, s);
+  return typed ? String(n) : num(n, { ...s, fractions: false });
 }
 
 /** Label coordinates support significant digits by default or explicit fixed decimals. */
-export function formatPointLabel(template: string, point: { x: number; y: number }, index: number, digits = 6): string {
-  return template.replace(/\{(x|y|n)(?::\.(\d{1,2})f)?\}/g, (token, key: "x" | "y" | "n", decimals?: string) => {
+export function formatPointLabel(template: string, point: { x: number; y: number; z?: number }, index: number, digits = 6): string {
+  return template.replace(/\{(x|y|z|n)(?::\.(\d{1,2})f)?\}/g, (token, key: "x" | "y" | "z" | "n", decimals?: string) => {
     if (key === "n") return String(index + 1);
+    if (key === "z" && point.z === undefined) return token;
     if (decimals !== undefined) {
       const precision = Number(decimals);
       if (precision > 12) return token;
-      return point[key].toFixed(precision).replace("-", "−");
+      return point[key]!.toFixed(precision).replace("-", "−");
     }
-    return formatNumber(point[key], digits);
+    return formatNumber(point[key]!, digits);
   });
 }
 
 /** p/q with small q when `n` is that fraction to within rounding noise. */
 function fraction(n: number): string | null {
   if (Number.isInteger(n)) return null;
+  const tolerance = Math.max(1e-12, 2e-15 * Math.abs(n));
   let h0 = 0, h1 = 1, k0 = 1, k1 = 0, x = Math.abs(n);
   for (let i = 0; i < 20; i++) {
     const a = Math.floor(x);
     [h0, h1] = [h1, a * h1 + h0];
     [k0, k1] = [k1, a * k1 + k0];
-    if (k1 > 1000) return null;
-    if (Math.abs(Math.abs(n) - h1 / k1) < 1e-12 * Math.max(1, Math.abs(n))) return k1 === 1 ? null : `${n < 0 ? "−" : ""}${h1}/${k1}`;
+    // Fractions with denominators up to k lie about 1/k² apart, so a match means something only while the
+    // tolerance is far smaller than that: 141421356.3461 is within rounding of many fractions and equal to none.
+    if (k1 > 1000 || k1 * k1 * tolerance > 1e-6) return null;
+    if (Math.abs(Math.abs(n) - h1 / k1) < tolerance) return k1 === 1 ? null : `${n < 0 ? "−" : ""}${h1}/${k1}`;
     x = 1 / (x - a);
     if (!Number.isFinite(x)) break;
   }
   return null;
 }
 
-type FormatSettings = Pick<GraphSettings, "decimals" | "fractions" | "sciAbove"> & Partial<Pick<GraphSettings, "decimalComma">>;
+export type FormatSettings = Pick<GraphSettings, "decimals" | "fractions" | "sciAbove"> & Partial<Pick<GraphSettings, "decimalComma">>;
 
 export function num(n: number, s: FormatSettings): string {
   const text = plainNum(n, s);
@@ -103,6 +108,7 @@ const separator = (s: FormatSettings) => (s.decimalComma ? "; " : ", ");
 
 export function value(v: Value | null | undefined, s: FormatSettings, depth = 0): string {
   if (!v) return "";
+  if (DESCRIBED.has(v.type)) s = { ...s, fractions: false };
   switch (v.type) {
     case "number": return num(extendedReal(v.value as ExtendedReal), s);
     case "bool": return String(v.value);
@@ -140,7 +146,7 @@ export function value(v: Value | null | undefined, s: FormatSettings, depth = 0)
       const name = r.test === "welch_t" || r.test === "t" ? "t" : r.test === "z" || r.test === "zprop" ? "z" : "χ²";
       const ci = r.confidence_interval;
       const df = r.degrees_freedom != null ? `, df ${num(r.degrees_freedom, s)}` : "";
-      return `${name} = ${num(r.score, s)}, p = ${num(r.p_value, { ...s, fractions: false })}${df}${ci ? `, ${Math.round(ci.level * 100)}% CI [${num(ci.lower, s)}, ${num(ci.upper, s)}]` : ""}`;
+      return `${name} = ${num(r.score, s)}, p = ${num(r.p_value, s)}${df}${ci ? `, ${Math.round(ci.level * 100)}% CI [${num(ci.lower, s)}, ${num(ci.upper, s)}]` : ""}`;
     }
     case "stats": {
       const r = v.value as Record<string, number>;
@@ -150,7 +156,7 @@ export function value(v: Value | null | undefined, s: FormatSettings, depth = 0)
   }
 }
 
-/** Value kinds that read as a description rather than `= value`. */
+/** Value kinds that read as a description rather than `= value`: summaries, tests and distributions, always in decimals. */
 export const DESCRIBED = new Set(["distribution", "plot", "inference", "stats"]);
 
 const GREEK: Record<string, string> = {
@@ -170,7 +176,7 @@ export function variable(name: string): { base: string; sub?: string; greek: boo
 export function regression(r: Regression, s: FormatSettings): { params: { name: string; value: string }[]; fit: { label: string; value: string } } {
   const plain = { ...s, fractions: false };
   return {
-    params: r.parameters.map((p) => ({ name: p.name, value: p.value === null ? "undefined" : num(p.value, s) })),
+    params: r.parameters.map((p) => ({ name: p.name, value: p.value === null ? "undefined" : num(p.value, plain) })),
     fit: typeof r.correlation_r === "number" ? { label: "r", value: num(r.correlation_r, plain) } : { label: "R²", value: num(r.r_squared, plain) },
   };
 }

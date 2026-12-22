@@ -40,10 +40,12 @@ function subscribe(onChange: () => void) {
 export function revealExpressionEditor(editor: HTMLElement) {
   const scroll = editor.closest(".expression-scroll");
   if (!scroll) return;
-  const field = editor.getBoundingClientRect();
+  let field = editor.getBoundingClientRect();
   const panel = scroll.getBoundingClientRect();
   const add = scroll.querySelector<HTMLElement>(".expression-add-area");
   const top = panel.top + (add && getComputedStyle(add).position === "sticky" ? add.offsetHeight : 0);
+  // Of a field taller than the panel, the part being typed in.
+  if (field.height > panel.bottom - top) field = editor.querySelector(".mf-caret")?.getBoundingClientRect() ?? field;
   if (field.bottom > panel.bottom) scroll.scrollTop += field.bottom - panel.bottom + 6;
   else if (field.top < top) scroll.scrollTop += field.top - top - 6;
 }

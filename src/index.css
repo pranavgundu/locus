@@ -34,15 +34,18 @@
     overflow: hidden;
   }
   input, textarea { user-select: text; -webkit-user-select: text; }
-  :focus-visible { outline: 1.5px solid var(--accent); outline-offset: 1px; }
+  /* Not the red of errors. */
+  :focus-visible { outline: 1.5px solid var(--highlight); outline-offset: 1px; }
+  /* Focus handed back after a click (src/lib/focus.ts): there, but not announced. */
+  [data-quiet]:focus-visible { outline: none; }
 }
 
 /* ---- Typography of the math editor -----------------------------------------
  * `src/mathfield/mathfield.css` lays the math out; these rules are Locus's sizes and
  * colors on top of it. */
 .math-input { color: var(--text); }
-.math-input .math-field { font-size: 21px; padding: 6px 2px; min-height: 0; border: 0; box-shadow: none; margin: 0; }
-.math-compact .math-input .math-field { font-size: 17px; padding: 1px 2px; }
+.math-input .math-field { font-size: 1.3125rem; padding: 6px 2px; min-height: 0; border: 0; box-shadow: none; margin: 0; }
+.math-compact .math-input .math-field { font-size: 1.0625rem; padding: 1px 2px; }
 /* Table and matrix cells (MathCell): the static view and the live editor share these
    boxes, so a cell keeps its size when it opens. */
 .math-cell { cursor: text; }
@@ -57,16 +60,34 @@
   *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
 }
 
+/* Windows' high-contrast colors drop backgrounds, which is all these controls are drawn with. */
+@media (forced-colors: active) {
+  .locus-range > :first-child { height: 2px; forced-color-adjust: none; background: CanvasText; }
+  .locus-range [role="slider"] { forced-color-adjust: none; background: ButtonFace !important; border: 2px solid ButtonText; }
+  .locus-range [role="slider"]:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+  /* The color strip beside a row. */
+  .expression-gutter > span { forced-color-adjust: none; }
+  [role="radio"][aria-checked="true"], .keypad-toolbar [aria-pressed="true"], [role="option"][aria-selected="true"], [data-highlighted] {
+    forced-color-adjust: none; background: Highlight; color: HighlightText;
+  }
+}
+
+/* The message over the graph (src/components/Toast.tsx), clear of the zoom buttons and of Exit presentation. */
+.locus-toast { position: absolute; z-index: 20; top: 14px; left: 50%; translate: -50%; width: max-content; max-width: min(520px, calc(100% - 116px)); }
+[data-present] .locus-toast { max-width: min(520px, calc(100% - 300px)); }
+[data-mobile] .locus-toast { top: calc(60px + env(safe-area-inset-top) * var(--presenting, 0)); max-width: calc(100% - 16px); }
+[data-mobile][data-present] { --presenting: 1; }
+
 @keyframes pop-in { from { opacity: 0; transform: translateY(-2px) scale(0.985); } to { opacity: 1; transform: none; } }
 
 @media (width >= 680px) {
   .locus-layout:not([data-mobile]) {
     grid-template-columns: clamp(280px, var(--list-width), 60vw) minmax(0, 1fr);
-    grid-template-rows: 46px minmax(0, 1fr);
+    grid-template-rows: minmax(2.875rem, auto) minmax(0, 1fr);
     grid-template-areas: "toolbar toolbar" "expressions plot";
   }
   .locus-layout:not([data-mobile])[data-keypad="true"] {
-    grid-template-rows: 46px minmax(0, 1fr) 214px;
+    grid-template-rows: minmax(2.875rem, auto) minmax(0, 1fr) 214px;
     grid-template-areas: "toolbar toolbar" "expressions plot" "keypad keypad";
   }
 }

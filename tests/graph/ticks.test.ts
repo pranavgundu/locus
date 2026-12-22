@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { gridStep, gridValues, tickLabel } from "../../src/graph/ticks";
+import { gridStep, gridValues, tickLabel, tickStepFits } from "../../src/graph/ticks";
 
 for (let exponent = -12; exponent <= 18; exponent++) {
   test(`grid spacing and labels remain finite at scale 10^${exponent}`, () => {
@@ -53,4 +53,9 @@ test("typed tick steps are honored, labeled exactly, and fall back when they wou
   expect(tickLabel(0.75, 0.25)).toBe("0.75");
   expect(tickLabel(1.5 * Math.PI, Math.PI / 2, true)).toBe("3π/2");
   expect(tickLabel(-Math.PI, Math.PI / 2, true)).toBe("−π");
+});
+
+test("a typed step fits only while its gridlines keep apart", () => {
+  expect(tickStepFits(1, 0.02)).toBe(true);
+  expect(tickStepFits(0.0001, 0.02)).toBe(false);
 });

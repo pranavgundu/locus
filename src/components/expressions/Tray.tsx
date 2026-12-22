@@ -40,7 +40,7 @@ export function ExpressionTray({ size, onSizeChange }: { size: TraySize; onSizeC
           onSizeChange(size === "collapsed" ? "split" : "collapsed");
         }}>
         <Icon name="chevron" className={size === "collapsed" ? "rotate-180" : undefined} />
-        <span>Expressions</span>
+        <span className="truncate">Expressions</span>
       </button>
       <div className="flex items-center">
         <IconButton label={size === "expanded" ? "Reduce expression tray" : "Expand expression tray"}

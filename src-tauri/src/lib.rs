@@ -234,7 +234,7 @@ fn run(
 struct OpenedGraphs(Mutex<Vec<PathBuf>>);
 
 /// Largest graph file read; matches MAX_BYTES in src/io/files.ts.
-const MAX_GRAPH_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_GRAPH_BYTES: u64 = 128 * 1024 * 1024;
 
 /// The graph files (`.locus`, or the older `.locus.json`) among `args` (the command line on Windows and Linux, where the OS
 /// starts the app with the path as an argument).

@@ -88,7 +88,7 @@ try {
   });
   await check('step label is fixed; only the numeric step is edited and can be undone', async () => {
     await fixture([a()]);
-    await page.getByRole('button', { name: 'Slider step', exact: true }).click();
+    await page.getByRole('button', { name: /^Slider step:/ }).click();
     const input = page.getByRole('textbox', { name: 'Slider step', exact: true });
     assert.equal(await input.inputValue(), '1');
     await input.fill('2'); await input.press('Enter');
@@ -102,7 +102,7 @@ try {
   for (const [label, invalid] of [['Slider minimum', '20'], ['Slider maximum', '-1'], ['Slider step', '-1'], ['Slider step', 'Infinity']]) {
     await check(`${label} rejects ${invalid} without breaking the slider`, async () => {
       await fixture([a()]);
-      await page.getByRole('button', { name: label, exact: true }).click();
+      await page.getByRole('button', { name: new RegExp(`^${label}:`) }).click();
       const input = page.getByRole('textbox', { name: label, exact: true });
       await input.fill(invalid); await input.press('Enter');
       assert.deepEqual((await state()).rows[0].slider, { min: 1, max: 10, step: 1 });
@@ -111,20 +111,20 @@ try {
   }
   await check('bound editing preserves full precision on focus/blur and Escape cancels', async () => {
     await fixture([a({ slider: { min: 0.123456789, max: 10, step: 0.000001 } })]);
-    await page.getByRole('button', { name: 'Slider minimum', exact: true }).click();
+    await page.getByRole('button', { name: /^Slider minimum:/ }).click();
     const input = page.getByRole('textbox', { name: 'Slider minimum', exact: true });
     assert.equal(await input.inputValue(), '0.123456789');
     await input.press('Enter');
     assert.equal((await state()).rows[0].slider.min, 0.123456789);
     assert.equal((await state()).past, 0);
-    await page.getByRole('button', { name: 'Slider minimum', exact: true }).click();
+    await page.getByRole('button', { name: /^Slider minimum:/ }).click();
     await input.fill('-5'); await input.press('Escape');
     assert.equal((await state()).rows[0].slider.min, 0.123456789);
   });
 
   for (const step of [1, 0]) await check(`Play publishes changing sum geometry while running, step=${step}`, async () => {
     await fixture([a({ slider: { min: 1, max: 10, step } }), sum]);
-    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.getByRole('button', { name: /^Play/ }).click();
     await page.waitForFunction(() => {
       const result = window.__audit.useScene.getState().result;
       const source = result?.doc.expressions.find(e => e.id === 'a')?.source;
@@ -141,19 +141,19 @@ try {
     let expected = 0;
     for (let n = 1; n <= Math.floor(sample.a); n++) expected += sample.p.x ** n / n * (-1) ** (n + 1);
     assert.ok(Math.abs(sample.p.y - expected) < 1e-8);
-    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    await page.getByRole('button', { name: /^Pause/ }).click();
     assert.equal((await state()).rows[0].playing, false);
   });
   await check('expensive animated sums keep publishing while newer slider frames arrive', async () => {
     await fixture([a({ latex: 'a=100', slider: { min: 100, max: 110, step: 0 } }), sum]);
-    await page.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.getByRole('button', { name: /^Play/ }).click();
     try {
       await page.waitForFunction(() => {
         const result = window.__audit.useScene.getState().result;
         const a = Number(result?.doc.expressions.find(e => e.id === 'a')?.source.split('=')[1]);
         return a >= 101 && window.__audit.useGraph.getState().rows[0].playing;
       }, null, { timeout: 12_000 });
-    } finally { await page.getByRole('button', { name: 'Pause', exact: true }).click(); }
+    } finally { await page.getByRole('button', { name: /^Pause/ }).click(); }
   });
 
   await check('keyboard input, Enter insertion, empty Backspace deletion and toolbar history', async () => {
@@ -238,7 +238,7 @@ try {
       { id: 'f', kind: 'folder', title: 'Parameters', collapsed: false, hidden: false },
       a({ folder: 'f' }), { id: 'g', latex: 'y=x' },
     ]);
-    await page.locator('[data-row="f"]').getByRole('button', { name: 'Delete row', exact: true }).click();
+    await page.locator('[data-row="f"]').getByRole('button', { name: /^Delete/ }).click();
     assert.deepEqual((await state()).rows.map(r => r.id), ['g']);
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     assert.deepEqual((await state()).rows.map(r => r.id), ['f', 'a', 'g']);
@@ -276,6 +276,41 @@ try {
     rows = (await state()).rows;
     assert.equal(rows.find(r => r.id === 'outer').folder, undefined);
     assert.equal(rows.find(r => r.id === 'inner').folder, 'outer');
+  });
+  await check('a drag can end a folder, go before it, scroll the list and be called off with Escape', async () => {
+    const f = { id: 'f', kind: 'folder', title: 'F', collapsed: false, hidden: false };
+    const box = id => page.locator(`[data-row="${id}"]`).boundingBox();
+    const drag = async (id, to, part, up = true) => {
+      const from = await page.locator(`[data-row="${id}"] .expression-gutter`).boundingBox(), over = await box(to);
+      await page.mouse.move(from.x + 12, from.y + 12); await page.mouse.down();
+      await page.mouse.move(from.x + 12, over.y + over.height * part, { steps: 8 });
+      if (up) await page.mouse.up();
+    };
+    const order = async () => (await state()).rows.map(r => r.id + (r.folder ? `<${r.folder}` : '')).join(' ');
+    const rows = [f, { id: 'p', latex: 'y=x', folder: 'f' }, { id: 'q', latex: 'y=2x' }];
+    await fixture(rows); await drag('q', 'p', .8); assert.equal(await order(), 'f p<f q<f');
+    await fixture(rows); await drag('q', 'f', .1); assert.equal(await order(), 'q f p<f');
+    await fixture([{ ...f, collapsed: true }, ...rows.slice(1)]);
+    await drag('q', 'f', .5, false);
+    assert.equal(await page.locator('[data-row="f"][data-drop-folder]').count(), 1);
+    await page.keyboard.press('Escape'); await page.mouse.up();
+    assert.equal(await order(), 'f p<f q');
+    assert.equal(await page.locator('.locus-popover').count(), 0);
+    await fixture(Array.from({ length: 40 }, (_, i) => ({ id: `r${i}`, latex: `y=x+${i}` })));
+    const list = await page.locator('.expression-scroll').boundingBox(), from = await box('r1');
+    await page.mouse.move(from.x + 12, from.y + 12); await page.mouse.down();
+    await page.mouse.move(from.x + 12, list.y + list.height - 6, { steps: 5 });
+    await page.waitForFunction(() => document.querySelector('.expression-scroll').scrollTop > 300);
+    await page.mouse.up();
+    assert.ok((await state()).rows.findIndex(r => r.id === 'r1') > 12);
+  });
+  await check('one slider drag is one undo step however long it rests', async () => {
+    await fixture([a()]);
+    const thumb = await page.getByRole('slider', { name: 'Slider a' }).boundingBox(), y = thumb.y + thumb.height / 2;
+    await page.mouse.move(thumb.x + 5, y); await page.mouse.down();
+    await page.mouse.move(thumb.x + 60, y, { steps: 3 }); await page.waitForTimeout(750);
+    await page.mouse.move(thumb.x + 120, y, { steps: 3 }); await page.mouse.up();
+    assert.equal((await state()).past, 1);
   });
   await check('lists of lists show their values, reduce column by column and draw every item', async () => {
     await fixture([
@@ -563,14 +598,14 @@ try {
   await check('numeric fields accept tabs and use the calculator’s real arithmetic', async () => {
     await fixture([a()]);
     for (const [text, want] of [['round(-2.5)', -3], ['(-8)^(1/3)', -2]]) {
-      await page.getByRole('button', { name: 'Slider minimum', exact: true }).click();
+      await page.getByRole('button', { name: /^Slider minimum:/ }).click();
       const input = page.getByRole('textbox', { name: 'Slider minimum', exact: true });
       await input.fill(text);
       await input.press('Enter');
       await page.waitForFunction(value => window.__audit.useGraph.getState().rows[0].slider.min === value, want);
     }
     // Single-line text inputs accept tab characters through clipboard paste.
-    await page.getByRole('button', { name: 'Slider step', exact: true }).click();
+    await page.getByRole('button', { name: /^Slider step:/ }).click();
     const input = page.getByRole('textbox', { name: 'Slider step', exact: true });
     await input.fill('2\t+3');
     await input.press('Enter');
@@ -601,11 +636,17 @@ try {
     assert.equal(await page.getByRole('button', { name: 'dashed', exact: true }).count(), 0);
     assert.equal(await page.getByRole('slider', { name: 'Opacity', exact: true }).count(), 1);
   });
-  await check('3D surface style does not offer opacity that its opaque renderer ignores', async () => {
+  await check('3D surface style offers opacity, which changes the picture, and no thickness', async () => {
     await fixture([{ id: 'surface', latex: 'z=x*x+y*y' }], { mode: '3d' });
     await page.locator('[data-row="surface"]').getByRole('button', { name: /style/i }).click();
-    assert.equal(await page.getByRole('slider', { name: 'Opacity', exact: true }).count(), 0);
     assert.equal(await page.getByRole('slider', { name: 'Thickness', exact: true }).count(), 0);
+    const plot = () => page.locator('[data-plot]').screenshot({ animations: 'disabled' });
+    const solid = await plot();
+    const opacity = page.getByRole('slider', { name: 'Opacity', exact: true });
+    await opacity.focus(); await page.keyboard.press('Home');
+    await page.waitForFunction(() => window.__audit.useGraph.getState().rows[0].opacity < 0.2);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.ok(!solid.equals(await plot()), 'the surface is see-through');
   });
   for (const mode of ['2d', '3d']) await check(`${mode} redraws the current graph after WebGL context restoration`, async () => {
     await fixture([{ id: 'g', latex: mode === '2d' ? 'y=x*x' : 'z=x*x+y*y' }], { mode });
@@ -635,9 +676,9 @@ try {
   });
   await check('undefined-variable suggestions create a working slider', async () => {
     await fixture([{ id: 'g', latex: 'y=b*x' }]);
-    await page.locator('[data-row="g"]').getByRole('button', { name: 'b', exact: true }).click();
+    await page.locator('[data-row="g"]').getByRole('button', { name: 'Add slider b', exact: true }).click();
     await page.waitForFunction(() => window.__audit.useGraph.getState().rows.some(r => r.latex === 'b=1') && !window.__audit.useScene.getState().result.rows.get('g').missing.length);
-    assert.equal(await page.getByRole('button', { name: 'Play', exact: true }).count(), 1);
+    assert.equal(await page.getByRole('button', { name: /^Play/ }).count(), 1);
   });
   await check('dragging a slider-driven point updates the parameter, leaves the camera still and supports Undo', async () => {
     await fixture([a({ latex: 'a=0', slider: { min: -1, max: 1, step: 0 } }), { id: 'point', latex: String.raw`\left(a,1\right)` }]);
@@ -717,7 +758,7 @@ try {
   });
   await check('autosave restores rows, settings and paused playback after a real reload', async () => {
     await fixture([a({ playing: true })], { title: 'Persisted graph', settings: { ...(await state()).settings, grid: false } });
-    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    await page.getByRole('button', { name: /^Pause/ }).click();
     await page.waitForFunction(() => {
       const saved = JSON.parse(sessionStorage.getItem('locus:autosave:v1') || 'null');
       return saved?.title === 'Persisted graph' && saved.rows[0]?.playing === false;
@@ -809,6 +850,32 @@ try {
     await page.locator('[data-cell="0:0"] [data-math-editor]').waitFor();
     await press('Backspace'); await type('x');
     assert.equal((await row()).latex, '1+x+2');
+  });
+  await check('several pasted lines make rows and pasted cells a table, each undone in one step', async () => {
+    const list = () => page.evaluate(() => window.__audit.useGraph.getState().rows.map(r => r.kind === 'table' ? r.columns.map(c => c.values) : r.latex));
+    await empty('y='); await pasteText('x\r\n\r\ny=x^2/3\ny=2x\n');
+    assert.deepEqual(await list(), ['y=x', 'y=\\frac{x^{2}}{3}', 'y=2x']);
+    await press('ControlOrMeta+z'); assert.deepEqual(await list(), ['y=']);
+    await empty(); await pasteText('1\t2\n3\t4');
+    assert.deepEqual(await list(), [[['1', '3'], ['2', '4']]]);
+    await press('ControlOrMeta+z'); assert.deepEqual(await list(), ['']);
+  });
+  await check('Hide keypad is clear of the keys at every width', async () => {
+    await page.evaluate(() => window.__audit.useGraph.setState({ keypad: true }));
+    for (const width of [680, 800, 1024, 1100, 1160, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const gap = await page.evaluate(() => Math.min(...[...document.querySelectorAll('.keypad-keys button')].map(b => b.getBoundingClientRect().left))
+        - document.querySelector('[aria-label="Hide keypad"]').getBoundingClientRect().right);
+      assert.ok(gap > 0, `${width}px: ${gap}`);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.evaluate(() => window.__audit.useGraph.setState({ keypad: false }));
+  });
+  await check('the editor points a screen reader at the chosen suggestion', async () => {
+    await empty(); await type('hist'); await page.waitForSelector('[data-hint=complete]');
+    const chosen = () => page.evaluate(() => document.getElementById(document.activeElement.getAttribute('aria-activedescendant'))?.dataset.suggestion);
+    assert.equal(await chosen(), 'histogram');
+    await press('Escape'); assert.equal(await page.evaluate(() => document.activeElement.hasAttribute('aria-activedescendant')), false);
   });
   await check('keypad functions stay whole after a letter, and its square needs an operand', async () => {
     await empty('c'); await page.evaluate(() => window.__audit.useGraph.setState({ keypad: true }));

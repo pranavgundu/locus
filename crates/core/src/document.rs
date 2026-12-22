@@ -27,6 +27,10 @@ pub struct Document {
     /// Per-row options for `~` regression rows, keyed by row id.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub regressions: HashMap<String, RegressionOptions>,
+    /// Ids of the rows that hold a table column, `y_1=[(1),(2),…]`. An item with an error there counts as an
+    /// empty cell instead of failing the column (see `SceneRow::cells`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tables: Vec<String>,
     #[serde(default)]
     pub variables: HashMap<String, Value>,
 
@@ -132,6 +136,29 @@ pub(crate) fn is_regression(source: &str) -> bool {
     false
 }
 
+/// The first name a fit reads whose definition failed. One that only waited for the result of an earlier fit is
+/// worked out here instead.
+fn unusable_name(source: &str, failed: &HashMap<&str, &str>, running: &mut Context) -> Option<String> {
+    if failed.is_empty() {
+        return None;
+    }
+    let mut names: Vec<String> = split_top_level(source, b'~')
+        .into_iter()
+        .filter_map(|side| crate::expression::compile(side).ok())
+        .flat_map(|ast| transitive_dependencies(&ast, running))
+        .filter(|name| failed.contains_key(name.as_str()) && !running.variables.contains_key(name))
+        .collect();
+    names.sort();
+    names.dedup();
+    names.into_iter().find(|name| match evaluate(failed[name.as_str()], running) {
+        Ok(value) => {
+            running.variables.insert(name.clone(), value);
+            false
+        }
+        Err(_) => true,
+    })
+}
+
 fn mentions_imaginary_unit(source: &str) -> bool {
     let bytes = source.as_bytes();
     let standalone = (0..bytes.len()).any(|k| {
@@ -194,6 +221,60 @@ fn identifier(s: &str) -> bool {
         .next()
         .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Why a row cannot define what it tries to: `area=5` names a function and `e=2` a constant. A constant may
+/// still stand on the left of an equation in a plot variable, `e=x`.
+fn reserved_definition(source: &str) -> Option<String> {
+    let at = top_level_equals(source)?;
+    let (lhs, rhs) = (source[..at].trim(), source[at + 1..].trim());
+    let name = lhs.split_once('(').map_or(lhs, |(name, _)| name.trim());
+    if crate::expression::is_builtin_function(name) {
+        // `sin(x)=y` is an equation; `area(x)=x^2` gives `area` one number, which it cannot take.
+        return (name == lhs).then(|| format!("'{name}' is a built-in function; choose another name"));
+    }
+    (matches!(lhs, "e" | "pi" | "tau")
+        && crate::expression::compile(rhs).is_ok_and(|ast| ast.dependencies().is_empty()))
+    .then(|| format!("'{lhs}' is a built-in constant; choose another name"))
+}
+
+/// Says which definitions wait for themselves or each other, by name. `waiting` maps each definition that
+/// could not be worked out to those of its dependencies that could not either.
+fn cycle_errors(waiting: &HashMap<&str, Vec<&str>>) -> HashMap<String, String> {
+    let reached = |from: &str| {
+        let mut seen: HashSet<&str> = HashSet::new();
+        let mut pending: Vec<&str> = waiting[from].clone();
+        while let Some(name) = pending.pop() {
+            if seen.insert(name) {
+                pending.extend(&waiting[name]);
+            }
+        }
+        seen
+    };
+    // Following every definition from every other is quadratic, so a very long chain gets the short answer.
+    if waiting.len() > 200 {
+        return waiting.keys()
+            .map(|name| (name.to_string(), format!("'{name}' depends on itself or on a name that does")))
+            .collect();
+    }
+    let reach: HashMap<&str, HashSet<&str>> = waiting.keys().map(|&name| (name, reached(name))).collect();
+    waiting.keys().map(|&name| {
+        let mut others: Vec<&str> = reach[name].iter().copied()
+            .filter(|&other| other != name && reach[other].contains(name))
+            .collect();
+        others.sort_unstable();
+        let error = if !reach[name].contains(name) {
+            let mut cyclic: Vec<&str> = reach[name].iter().copied().filter(|&n| reach[n].contains(n)).collect();
+            cyclic.sort_unstable();
+            format!("'{name}' depends on '{}', which is defined in terms of itself", cyclic[0])
+        } else if others.is_empty() {
+            format!("'{name}' is defined in terms of itself")
+        } else {
+            let others: Vec<String> = others.iter().map(|n| format!("'{n}'")).collect();
+            format!("'{name}' and {} are defined in terms of each other", others.join(" and "))
+        };
+        (name.to_string(), error)
+    }).collect()
 }
 
 /// `polar(R(theta))=body` declares `R` a polar function: it defines `R(theta)=body` like any function, and
@@ -813,7 +894,23 @@ impl Document {
         let mut summaries = Vec::new();
         // Each fit sees the parameters and residuals of the ones before it.
         let mut running = result.context.clone();
+        // Names whose own row has an error: a fit that reads one has no data, and must not fit it as a parameter.
+        let failed: HashMap<&str, &str> = self
+            .expressions
+            .iter()
+            .zip(&result.rows)
+            .filter(|(_, row)| row.error.is_some())
+            .filter_map(|(row, _)| {
+                let name = self.defined_name(row)?;
+                let (lhs, rhs) = assignment(&row.source)?;
+                (name == lhs && !result.context.variables.contains_key(name)).then_some((name, rhs))
+            })
+            .collect();
         for &i in &regressions {
+            if let Some(name) = unusable_name(&self.expressions[i].source, &failed, &mut running) {
+                summaries.push((i, Err(format!("'{name}' has an error, so there is nothing to fit it with"))));
+                continue;
+            }
             let options = self
                 .regressions
                 .get(&self.expressions[i].id)
@@ -992,12 +1089,12 @@ impl Document {
                         }
                         continue;
                     }
-                    if !identifier(name)
-                        || parameters.iter().any(|p| !identifier(p))
-                        || unique.len() != parameters.len()
-                        || !names.insert(name.to_string())
-                    {
-                        rows[i].error = Some("Invalid or duplicate function definition".into());
+                    if unique.len() != parameters.len() {
+                        rows[i].error = Some(format!("'{name}' uses the same input name twice"));
+                        continue;
+                    }
+                    if !names.insert(name.to_string()) {
+                        rows[i].error = Some(format!("'{name}' is already defined in another row"));
                         continue;
                     }
                     let (rhs, base_cases) = with_base_cases(name, rhs);
@@ -1016,8 +1113,8 @@ impl Document {
                         },
                     );
                     context.function_ids.insert(name.into(), row.id.clone());
-                } else if !identifier(lhs) || !names.insert(lhs.to_string()) {
-                    rows[i].error = Some("Invalid or duplicate variable definition".into());
+                } else if !names.insert(lhs.to_string()) {
+                    rows[i].error = Some(format!("'{lhs}' is already defined in another row"));
                 } else {
                     if let Some(value) = self.overrides.get(lhs) {
                         context.variables.insert(lhs.to_string(), value.clone());
@@ -1159,11 +1256,24 @@ impl Document {
                 }
             }
         }
-        for (name, (i, _)) in &compiled {
-            if !processed.contains(name) {
-                rows[*i].error = Some(format!(
-                    "Cyclic or unresolved variable dependency for '{name}'"
-                ));
+        if processed.len() < compiled.len() {
+            let mut waiting: HashMap<&str, Vec<&str>> = compiled
+                .keys()
+                .filter(|name| !processed.contains(*name))
+                .map(|name| (name.as_str(), vec![]))
+                .collect();
+            for (dependency, users) in &dependents {
+                if processed.contains(dependency) {
+                    continue;
+                }
+                for user in users {
+                    if let Some(on) = waiting.get_mut(user.as_str()) {
+                        on.push(dependency);
+                    }
+                }
+            }
+            for (name, error) in cycle_errors(&waiting) {
+                rows[compiled[&name].0].error = Some(error);
             }
         }
         for (i, row) in self.expressions.iter().enumerate() {
@@ -1174,6 +1284,10 @@ impl Document {
                 let earlier = &reuse.memo.stage[previous];
                 rows[i].value.clone_from(&earlier.value);
                 rows[i].error.clone_from(&earlier.error);
+                continue;
+            }
+            if let Some(error) = reserved_definition(&row.source) {
+                rows[i].error = Some(error);
                 continue;
             }
             context.expression_id.clone_from(&row.id);

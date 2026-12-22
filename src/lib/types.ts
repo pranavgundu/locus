@@ -143,7 +143,9 @@ export type SceneRow = {
   /** Free parameter of a parametric curve row (`t` in `(cos t, sin t)`). */
   parameter?: string;
   /** Text for each point of a row whose label interpolates `${expr}`. */
-  labels?: { x: number; y: number; text: string }[];
+  labels?: { x: number; y: number; z?: number; text: string }[];
+  /** Cells of a table column that have an error and count as empty. Read through `tableProblems` (engine/document.ts). */
+  cells?: { index: number; error: string }[];
 };
 
 export type Slider = { min: number; max: number; step: number; playing: boolean; mode: "loop" | "bounce"; speed: number; direction: 1 | -1 };

@@ -12,6 +12,41 @@ function splitBounds(b: Bounds): Bounds[] {
   ];
 }
 
+/** A function of x is sampled along x alone, so its tiles are four side-by-side strips of full height. */
+function splitStrips(b: Bounds): Bounds[] {
+  const at = (k: number) => k === 4 ? b.x_max : b.x_min + (b.x_max - b.x_min) * k / 4;
+  return [0, 1, 2, 3].map(k => ({ ...b, x_min: at(k), x_max: at(k + 1) }));
+}
+
+/** A function strip this narrow (device px) is not split again: one sample already spends hundreds of
+ * evaluations on every pixel column, so what is still unresolved cannot be seen. */
+const STRIP_MIN_PX = 16;
+/** Most tiles one parametric or polar row may ask for. Each samples the whole parameter range, and a
+ * curve that is unresolved everywhere would otherwise be divided down to single pixels. */
+const CURVE_TILE_LIMIT = 512;
+
+/** Whether the strokes already cover a strip: in every pixel column the curve travels its own local height
+ * more than once, so its turns are closer than the width of a line and more samples cannot change the picture.
+ * Returns one path up and down every column that paints the same area, or null where the strip is not full. */
+export function filledStrip(paths: Pt[][], b: Bounds, width: number, height: number): Pt[] | null {
+  const n = Math.max(1, Math.ceil(width)), sx = n / (b.x_max - b.x_min), sy = height / (b.y_max - b.y_min);
+  const ink = new Float64Array(n), low = new Float64Array(n).fill(Infinity), high = new Float64Array(n).fill(-Infinity);
+  for (const path of paths) for (let i = 1; i < path.length; i++) {
+    const swap = path[i].x < path[i - 1].x, a = path[swap ? i : i - 1], c = path[swap ? i - 1 : i];
+    const x0 = (a.x - b.x_min) * sx, x1 = (c.x - b.x_min) * sx, y0 = a.y * sy, y1 = c.y * sy;
+    if (!Number.isFinite(x0 + x1 + y0 + y1)) continue;
+    const first = Math.max(0, Math.min(n - 1, Math.floor(x0))), last = Math.max(first, Math.min(n - 1, Math.ceil(x1) - 1));
+    for (let k = first; k <= last; k++) {
+      const at = (x: number) => x1 > x0 ? y0 + (y1 - y0) * Math.max(0, Math.min(1, (x - x0) / (x1 - x0))) : x === k ? y0 : y1;
+      const from = at(k), to = at(k + 1);
+      ink[k] += Math.abs(to - from);
+      low[k] = Math.min(low[k], from, to); high[k] = Math.max(high[k], from, to);
+    }
+  }
+  if (!ink.every((v, k) => high[k] > low[k] && v >= 2 * (high[k] - low[k]))) return null;
+  return Array.from(ink).flatMap((_, k) => [{ x: b.x_min + (k + 0.25) / sx, y: low[k] / sy }, { x: b.x_min + (k + 0.75) / sx, y: high[k] / sy }]);
+}
+
 /** Clip strokes at tile edges so replacing a tile cannot leave coarse strokes behind. */
 export function clipPaths(paths: Pt[][], b: Bounds): Pt[][] {
   const out: Pt[][] = [];
@@ -244,7 +279,19 @@ export async function refineScene(args: {
   const prefix = `${args.cacheKey}|${args.width}x${args.height}|`;
   const rows = new Map(args.rows);
 
-  type Graph = { row: SceneRow; base: GraphOutput; root: Node; ids: string[] };
+  /** `strips`: every member is a function of x. `allowance`: tiles the row may still request. */
+  type Graph = { row: SceneRow; base: GraphOutput; root: Node; ids: string[]; strips: boolean; allowance: number };
+  const split = (graph: Graph, b: Bounds) => graph.strips ? splitStrips(b) : splitBounds(b);
+  /** Whether a partial tile should be divided again. A function's strip that its strokes fill is finished, and
+   *  keeps only the outline of what it fills: thousands of strokes on one pixel column cost memory and frames. */
+  const worthSplitting = (graph: Graph, kid: Node) => {
+    if (graph.allowance <= 0) return false;
+    if (!graph.strips) return pixelsOf(kid.bounds) > 1;
+    const b = kid.bounds, g = kid.graph!, width = (b.x_max - b.x_min) / (visible.x_max - visible.x_min) * args.width;
+    const filled = filledStrip(g.segments, b, width, (b.y_max - b.y_min) / (visible.y_max - visible.y_min) * args.height);
+    if (filled && !g.segments.some(path => path.some(p => p.c))) kid.graph = { ...g, segments: [filled] };
+    return !filled && width > STRIP_MIN_PX;
+  };
   type Group = { graph: Graph; node: Node; slots: (GraphOutput | null)[]; waiting: number; failed: boolean };
   type Job = { group: Group; index: number; bounds: Bounds; resolution: number; key: string | null };
   const queue: Job[] = [];
@@ -263,13 +310,14 @@ export async function refineScene(args: {
   };
 
   const enqueue = (graph: Graph, node: Node) => {
-    const children = splitBounds(node.bounds);
+    const children = split(graph, node.bounds);
     const group: Group = { graph, node, slots: [null, null, null, null], waiting: 0, failed: false };
     const jobs: Job[] = [];
     children.forEach((b, index) => {
       if (!intersects(b)) { group.slots[index] = clipGraph(node.graph!, b); return; }
       const resolution = Math.max(8, Math.min(100, Math.ceil(pixelsOf(b))));
       group.waiting++;
+      graph.allowance--;
       const tag = rowTag(graph.row.id);
       jobs.push({ group, index, bounds: b, resolution, key: tag === undefined ? null : `${tag}|${prefix}${graph.row.id}|${boundsKey(b)}|${resolution}` });
     });
@@ -282,14 +330,14 @@ export async function refineScene(args: {
     if (tile) group.slots[job.index] = tile; else group.failed = true;
     if (--group.waiting > 0 || group.failed || cancelled()) return;
     const { graph, node } = group;
-    node.kids = splitBounds(node.bounds).map((b, i) => ({ bounds: b, parent: node, graph: group.slots[i]! }));
+    node.kids = split(graph, node.bounds).map((b, i) => ({ bounds: b, parent: node, graph: group.slots[i]! }));
     node.graph = undefined;
     invalidate(node);
     node.merged = undefined;
     dirty.add(graph);
     for (const kid of node.kids) {
       const g = kid.graph!;
-      if (g.quality === "partial" && pixelsOf(kid.bounds) > 1 && intersects(kid.bounds)) enqueue(graph, kid);
+      if (g.quality === "partial" && intersects(kid.bounds) && worthSplitting(graph, kid)) enqueue(graph, kid);
     }
   };
 
@@ -302,8 +350,9 @@ export async function refineScene(args: {
     if (!row || !base || !needsRefinement(base) || (!kinds.every(k => CONTOURED.test(k)) && base.quality !== "partial")) continue;
     if (!kinds.length || !kinds.every(tileable)) continue;
     const root: Node = { bounds, parent: null };
-    const graph: Graph = { row, base, root, ids: [plan.id] };
-    root.kids = splitBounds(bounds).map(b => ({ bounds: b, parent: root, graph: clipGraph(base, b) }));
+    const graph: Graph = { row, base, root, ids: [plan.id], strips: kinds.every(k => k === "function"),
+      allowance: kinds.every(k => CONTOURED.test(k)) ? Infinity : CURVE_TILE_LIMIT };
+    root.kids = split(graph, bounds).map(b => ({ bounds: b, parent: root, graph: clipGraph(base, b) }));
     graphs.push(graph);
     root.kids.forEach((kid, q) => { if (intersects(kid.bounds)) initial[q].push(graph); });
   }

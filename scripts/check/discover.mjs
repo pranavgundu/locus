@@ -146,6 +146,73 @@ try {
     assert.match(await page.locator('[data-problem]').innerText(), /bracket[\s\S]*See the guide/);
     assert.match(await page.locator('[data-position]').innerText(), /▸/);
   });
+
+  const typeRow = async text => {
+    await setRows(['']);
+    await page.locator('[data-math-editor]').first().click();
+    await page.keyboard.type(text);
+    await page.waitForFunction(() => { const g = window.__locus.useGraph.getState(), s = window.__locus.useScene.getState(); return g.rows[0].latex && s.result?.rows.has(g.rows[0].id) && !s.busy; });
+  };
+  const says = (selector, pattern) => page.waitForFunction(([q, p]) => new RegExp(p).test(document.querySelector(q)?.innerText ?? ''), [selector, pattern.source])
+    .catch(async () => assert.match(await page.locator(selector).first().innerText({ timeout: 100 }).catch(() => ''), pattern));
+
+  await check('mistakes are said plainly, and the message is tied to the field', async () => {
+    await typeRow('y=sin'); await says('[data-problem]', /“sin” needs something to work on/);
+    await typeRow('area=5'); await says('[data-problem]', /“area” is a built-in function/);
+    await typeRow('y=x+'); await says('[data-problem]', /Something is missing/);
+    const field = page.locator('[data-math-editor] textarea').first();
+    assert.equal(await field.getAttribute('aria-invalid'), 'true');
+    assert.match(await page.locator(`[id="${await field.getAttribute('aria-describedby')}"]`).innerText(), /Something is missing/);
+  });
+
+  await check('the mark stands where the engine stopped', async () => {
+    await typeRow('y=x+'); await says('[data-position]', /^y=x\+▸$/);
+    await typeRow('y=x+1)'); await says('[data-position]', /^y=x\+1▸\)$/);
+  });
+
+  await check('a built-in constant and a second definition are refused by name', async () => {
+    await typeRow('e=2'); await says('[data-problem]', /“e” is a built-in constant/);
+    assert.equal(await page.getByRole('slider', { name: 'Slider e' }).count(), 0);
+    await setRows(['y=x', 'a=1', 'a=2']); await says('[data-problem]', /already defined in row 2/);
+  });
+
+  await check('undefined values say so, and a 3D row in 2D offers 3D', async () => {
+    await typeRow('1/0'); await says('.expression-inline-value', /= undefined/);
+    await typeRow('y=1/0'); await says('[data-undefined]', /undefined/);
+    await typeRow('z=x^2+y^2'); await page.getByRole('button', { name: 'View in 3D' }).waitFor();
+  });
+
+  await check('sliders are added in the order offered, one by one or all in one undo step', async () => {
+    const offered = 'y=a\\sin\\left(bx+c\\right)+\\alpha';
+    await setRows([offered]); await settled();
+    for (const name of ['a', 'b', 'c']) await page.getByRole('button', { name: `Add slider ${name}`, exact: true }).click();
+    assert.deepEqual(await latexOf(), [offered, 'a=1', 'b=1', 'c=1']);
+    await setRows([offered]); await settled();
+    await page.getByRole('button', { name: 'Add all sliders' }).click();
+    assert.deepEqual((await latexOf()).sort(), ['\\alpha=1', 'a=1', 'b=1', 'c=1', offered].sort());
+    await page.evaluate(() => window.__locus.useGraph.getState().undo());
+    assert.deepEqual(await latexOf(), [offered]);
+  });
+
+  await check('a bad bound is explained beside its input, which stays', async () => {
+    await setRows(['\\left(\\cos\\left(t\\right),\\sin\\left(t\\right)\\right)']); await settled();
+    await page.getByRole('button', { name: /^t maximum/ }).click();
+    await page.keyboard.type('abc'); await page.keyboard.press('Enter');
+    await says('[data-bound-problem]', /“abc” is not a number/);
+    assert.equal(await page.locator('[data-problem]').count(), 0);
+    await page.getByRole('button', { name: /^t maximum/ }).click();
+    await page.keyboard.type('2pi'); await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !document.querySelector('[data-bound-problem]'));
+  });
+
+  await check('a bad Color field is explained under the field and named in the row', async () => {
+    await setRows(['y=x^{2}']); await settled();
+    await page.getByRole('button', { name: 'Style expression 1' }).click();
+    await page.getByLabel(/^Color field/).fill('blue(');
+    await says('.locus-popover [role=alert]', /missing/);
+    await says('[data-problem]', /^Color field: /);
+    await page.keyboard.press('Escape');
+  });
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

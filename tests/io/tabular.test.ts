@@ -140,3 +140,10 @@ test("one column of decimal commas stays one column", () => {
   expect(either.messages.join()).toContain("column break");
   expect(importDelimited("1,2\n2,4\n").messages).toEqual([]);
 });
+
+test("math in a cell is exported as its value", () => {
+  const table = newTable([]);
+  table.columns[0].values = ["1", "2", "3"];
+  table.columns[1].values = ["\\frac{1}{2}", "2\\pi", "\\frac{1}{0}"];
+  expect(tableToCsv(table, [undefined, [0.5, 2 * Math.PI, NaN]])).toBe("x_1,y_1\r\n1,0.5\r\n2,6.283185307179586\r\n3,\r\n");
+});

@@ -1,5 +1,6 @@
 import { isIdentifier } from "../engine/document";
-import type { Imported } from "./csv";
+import { hasHeader, numberCell, usesDecimalComma, type Imported } from "./csv";
+import { evaluateExpression } from "./expr";
 import { expression, newId, nextInk, type ExpressionRow, type NoteRow, type Row, type TableRow } from "../state/model";
 import type { Value } from "./types";
 
@@ -40,7 +41,8 @@ export function numberLatex(v: number): string {
 
 /** The sample abscissas: `count` evenly spaced values from `from` to `to`, ends included. */
 export function sampleXs(from: number, to: number, count: number): number[] {
-  if (![from, to, count].every(Number.isFinite) || count < 1 || count > MAX_TABLE_SAMPLES) throw new Error(`Sample between 1 and ${MAX_TABLE_SAMPLES} points.`);
+  if (![from, to].every(Number.isFinite)) throw new Error("“From” and “to” need to be numbers, such as 0 and 2pi.");
+  if (!Number.isFinite(count) || count < 1 || count > MAX_TABLE_SAMPLES) throw new Error(`Sample between 1 and ${MAX_TABLE_SAMPLES} points.`);
   const n = Math.floor(count);
   return Array.from({ length: n }, (_, i) => n === 1 ? from : Number((from + (to - from) * i / (n - 1)).toPrecision(12)));
 }
@@ -104,9 +106,46 @@ export function tableFromImport(imported: Imported, rows: Row[], file: string): 
 /** The `table` macro: a row holding only the typed word, so `stable` and `2table` stay ordinary text. */
 export const isTableMacro = (latex: string) => latex.replace(/\\operatorname\{table\}/, "table").trim() === "table";
 
-/** One rectangular paste = one undo step. Preserve empty cells and row alignment. */
-export function pasteTable(table: TableRow, ci: number, ri: number, text: string, rows: Row[]): TableRow["columns"] {
+/** Spreadsheet cells as table cells: numbers lose their thousands separators and decimal commas, markers for
+ *  a missing value (`NA`, `-`) become blank, and anything else stays as typed. A first row of names above
+ *  numbers comes back as `names`, not as a cell. */
+export function readPaste(text: string, decimalComma = false): { names: string[] | null; cells: string[][] } {
   const grid = text.replace(/\r\n?/g, "\n").replace(/\n$/, "").split("\n").map(line => line.split("\t"));
+  // Math such as `1/2` is not a number to the importer, but it is a value and not a name.
+  const header = hasHeader(grid) && grid[0].every(c => !c.includes("\\") && (/^[A-Za-z]$/.test(c.trim()) || evaluateExpression(c) === null));
+  const body = header ? grid.slice(1) : grid;
+  const commas = usesDecimalComma(body.flat(), "\t");
+  const cells = body.map(line => line.map(raw => {
+    // Copied from Locus, numbers have a dot even while the setting reads commas.
+    const comma = commas || (decimalComma && raw.includes(",") && !raw.includes("."));
+    return numberCell(raw, comma) ?? raw.trim().replace(/−/g, "-");
+  }));
+  return { names: header ? grid[0].map(c => c.trim()) : null, cells };
+}
+
+/** A number with thousands separators, which one cell would otherwise read as several values. */
+export const isGroupedNumber = (text: string) => /^\s*[-+−]?\d{1,3}(,\d{3})+(\.\d+)?\s*$/.test(text);
+
+/** Column names a pasted header row gives, when every one can be used; null when they need a note instead. */
+function pastedNames(names: string[], table: TableRow, rows: Row[]): string[] | null {
+  if (!names.every(n => n.includes("_") && isIdentifier(n)) || new Set(names).size !== names.length) return null;
+  if (table.columns.some(c => c.values.some(v => v.trim()))) return null;
+  const taken = new Set(rows.flatMap(r => r.id === table.id ? [] : r.kind === "table" ? r.columns.map(c => c.latex.replace(/[{}]/g, ""))
+    : r.kind === "expression" ? r.latex.replace(/[{}]/g, "").match(/[A-Za-z]_\w+/g) ?? [] : []));
+  return names.some(n => taken.has(n.replace(/[{}]/g, ""))) ? null : names;
+}
+
+/** What a pasted header row said, for a note above the table; null when the columns already say it. */
+export function pasteNote(columns: TableRow["columns"], ci: number, text: string): NoteRow | null {
+  const { names } = readPaste(text);
+  if (!names) return null;
+  const list = names.flatMap((n, i) => n && columns[ci + i] && !isIdentifier(n.includes("_") ? n : "") ? [`${columns[ci + i].latex} = ${n}`] : []);
+  return list.length ? { id: newId(), kind: "note", text: list.join("; ") } : null;
+}
+
+/** One rectangular paste = one undo step. Preserve empty cells and row alignment. */
+export function pasteTable(table: TableRow, ci: number, ri: number, text: string, rows: Row[], decimalComma = false): TableRow["columns"] {
+  const { names, cells: grid } = readPaste(text, decimalComma);
   // Bound accidental huge clipboard pastes before creating thousands of inputs.
   if (grid.length > 2000 || Math.max(...grid.map(r => r.length)) + ci > 32) throw new Error("Paste up to 2,000 rows and 32 columns at a time.");
   const columns = table.columns.map(c => ({ ...c, values: [...c.values] }));
@@ -115,14 +154,19 @@ export function pasteTable(table: TableRow, ci: number, ri: number, text: string
   grid.forEach((line, r) => line.forEach((value, c) => {
     const values = columns[ci + c].values;
     while (values.length <= ri + r) values.push("");
-    values[ri + r] = value.trim().replace(/−/g, "-");
+    values[ri + r] = value;
   }));
+  const own = names && ri === 0 ? pastedNames(names, table, rows) : null;
+  own?.forEach((latex, i) => { columns[ci + i].latex = latex; });
   return columns;
 }
 
 export const FIT_MODELS = ["Linear", "Quadratic", "Cubic", "Quartic", "Exponential", "Logarithmic", "Power", "Logistic", "Sinusoidal"] as const;
 export type FitModel = typeof FIT_MODELS[number];
 export const isFitModel = (name: string | undefined): name is FitModel => FIT_MODELS.includes(name as FitModel);
+
+/** `y_1 ~` with nothing after it yet: a model being written, not a mistake. */
+export const unfinishedFit = (latex: string) => /^[^~]*(?:\\sim|~)\s*$/.test(latex) && !/^\s*(?:\\sim|~)/.test(latex);
 
 /** Never `e`: `e_k` names a regression's residuals. */
 const PARAMETERS = ["a", "b", "c", "d", "f"] as const;

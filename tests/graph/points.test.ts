@@ -99,3 +99,10 @@ test("crowded critical points select the closest dot at every zoom level", () =>
   }
   expect(nearestImportantPoint(points, { x: 10, y: 10 }, 100, 100)).toBeNull();
 });
+
+test("a crossing is searched for within the shorter of its two segments", () => {
+  const graphs = new Map([["a", graph("a", [[{ x: -5, y: -4 }, { x: 5, y: 6 }]])], ["b", graph("b", [curve(x => x * x)])]]);
+  const crossings = importantPoints(graphs, [item("a"), item("b")], box).points.filter(p => p.kind === "intersection");
+  expect(crossings).toHaveLength(2);
+  for (const p of crossings) expect(p.windowX!).toBeLessThan(0.2);
+});
