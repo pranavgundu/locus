@@ -16,7 +16,8 @@
         "width": 1280,
         "height": 800,
         "minWidth": 720,
-        "minHeight": 480
+        "minHeight": 480,
+        "dragDropEnabled": false
       }
     ],
     "security": {
@@ -29,7 +30,7 @@
     "targets": "all",
     "fileAssociations": [
       {
-        "ext": ["locus.json"],
+        "ext": ["locus", "locus.json"],
         "name": "Locus graph",
         "description": "Locus graph",
         "mimeType": "application/json",

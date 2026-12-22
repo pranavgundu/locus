@@ -1,6 +1,9 @@
 //! Desktop host: runs engine requests on native threads with cancellation and
 //! keeps the most recently prepared scene so camera moves only resample it.
 
+mod close;
+mod save;
+
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -181,7 +184,7 @@ fn run(
         } => {
             if scene::requires_viewport_preparation(&document, latex) {
                 let output = scene::scene_with_cancel(&document, viewport, options, latex, check)?;
-                return api::packed::pack(output).map(api::packed::Packed::into_frame);
+                return api::packed::pack_contained(output).map(api::packed::Packed::into_frame);
             }
             let key = serde_json::to_value((&document, latex))
                 .map_err(lock_error)?
@@ -204,7 +207,7 @@ fn run(
                 }
             };
             let output = scene::sample_cached_with_cancel(&prepared, viewport, options, check, rows)?;
-            api::packed::pack(output).map(api::packed::Packed::into_frame)
+            api::packed::pack_contained(output).map(api::packed::Packed::into_frame)
         }
         Request::SampleScene {
             prepared,
@@ -214,7 +217,7 @@ fn run(
         } => {
             let output =
                 scene::sample_selected_with_cancel(&prepared, ids.as_deref(), viewport, options, check)?;
-            api::packed::pack(output).map(api::packed::Packed::into_frame)
+            api::packed::pack_contained(output).map(api::packed::Packed::into_frame)
         }
         request => {
             // Straight to JSON text: no intermediate `serde_json::Value` tree.
@@ -233,11 +236,14 @@ struct OpenedGraphs(Mutex<Vec<PathBuf>>);
 /// Largest graph file read; matches MAX_BYTES in src/io/files.ts.
 const MAX_GRAPH_BYTES: u64 = 32 * 1024 * 1024;
 
-/// The `.locus.json` files among `args` (the command line on Windows and Linux, where the OS
+/// The graph files (`.locus`, or the older `.locus.json`) among `args` (the command line on Windows and Linux, where the OS
 /// starts the app with the path as an argument).
 fn graph_paths(args: impl IntoIterator<Item = String>) -> Vec<PathBuf> {
     args.into_iter()
-        .filter(|arg| arg.to_ascii_lowercase().ends_with(".locus.json"))
+        .filter(|arg| {
+            let arg = arg.to_ascii_lowercase();
+            arg.ends_with(".locus") || arg.ends_with(".locus.json")
+        })
         .map(PathBuf::from)
         .collect()
 }
@@ -261,10 +267,24 @@ fn read_graph(path: &Path) -> Result<String, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run_app() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default()
+        // Used from Rust only (`save_file`), so the page is granted none of its commands.
+        .plugin(tauri_plugin_dialog::init())
+        .manage(close::Closing::default())
+        .on_window_event(close::on_window_event)
         .manage(EngineState::default())
         .manage(OpenedGraphs(Mutex::new(graph_paths(std::env::args().skip(1)))))
-        .invoke_handler(tauri::generate_handler![engine, cancel_engine, take_opened_graphs])
+        .invoke_handler(tauri::generate_handler![
+            engine,
+            cancel_engine,
+            take_opened_graphs,
+            save::save_file,
+            close::finish_close
+        ]);
+    // macOS quits from its menu without asking the windows, so Quit there has to be our own.
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(close::menu).on_menu_event(close::on_menu_event);
+    let app = builder
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
     app.run(|handle, event| {
@@ -294,6 +314,12 @@ mod tests {
         let args = ["a.locus.json", "B.LOCUS.JSON", "notes.json", "--flag", "c.txt"].map(String::from);
         let paths = graph_paths(args);
         assert_eq!(paths, vec![PathBuf::from("a.locus.json"), PathBuf::from("B.LOCUS.JSON")]);
+    }
+
+    #[test]
+    fn both_graph_extensions_are_opened() {
+        let paths = graph_paths(["new.locus", "old.locus.json", "locus.txt"].map(String::from));
+        assert_eq!(paths, vec![PathBuf::from("new.locus"), PathBuf::from("old.locus.json")]);
     }
 
     #[test]
