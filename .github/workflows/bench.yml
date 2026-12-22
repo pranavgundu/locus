@@ -56,6 +56,8 @@ jobs:
       - name: Install Playwright Chromium
         run: bunx playwright install --with-deps chromium
       - name: Run benchmarks
+        # `shell: bash` adds pipefail, so a failing script is not hidden by `tee`.
+        shell: bash
         run: |
           mkdir -p bench-results
           node scripts/bench/backend.mjs | tee bench-results/backend.txt

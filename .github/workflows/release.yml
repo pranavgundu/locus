@@ -106,5 +106,5 @@ jobs:
           releaseBody: See the assets below to download and install this version.
           releaseDraft: true
           prerelease: false
-          includeUpdaterJson: ${{ vars.LOCUS_UPDATER == 'true' }}
+          uploadUpdaterJson: ${{ vars.LOCUS_UPDATER == 'true' }}
           args: ${{ matrix.target && format('--target {0}', matrix.target) || '' }} ${{ steps.updater.outputs.args }}
