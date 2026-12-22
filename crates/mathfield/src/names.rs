@@ -55,3 +55,21 @@ pub fn is_function(name: &str) -> bool {
 pub fn latex_defines(name: &str) -> bool {
     FUNCTIONS.iter().any(|(n, builtin)| *n == name && *builtin)
 }
+
+/// The plain character a look-alike stands for: smart quotes and primes, dashes, dots and
+/// asterisks used for a product, full-width forms and odd spaces. None for invisible ones.
+pub fn plain(c: char) -> Option<char> {
+    Some(match c {
+        '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}' | '\u{ad}' => return None,
+        '\u{a0}' | '\u{2000}'..='\u{200a}' | '\u{202f}' | '\u{205f}' | '\u{3000}' => ' ',
+        '’' | '‘' | '′' => '\'',
+        '‐' | '‑' | '‒' | '–' | '—' | '−' => '-',
+        '∙' | '•' | '∗' | '⋅' => '*',
+        '✕' | '✖' => '×',
+        '∕' | '⁄' => '/',
+        'µ' => 'μ',
+        '∆' => 'Δ',
+        '\u{ff01}'..='\u{ff5e}' => char::from_u32(c as u32 - 0xfee0).unwrap_or(c),
+        c => c,
+    })
+}

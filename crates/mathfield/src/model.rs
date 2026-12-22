@@ -3,6 +3,10 @@
 /// A sequence of nodes read left to right.
 pub type Row = Vec<Node>;
 
+/// How deep structures may nest. Reading, writing and drawing recurse, and WebAssembly's
+/// stack is small, so past this an opening bracket stays a plain character.
+pub const MAX_DEPTH: usize = 200;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Node {
     /// A letter, digit or punctuation mark typed as itself.
@@ -102,7 +106,9 @@ impl Node {
             Node::Char(c) => c.is_alphanumeric() || *c == '.',
             Node::Symbol(name) => !matches!(
                 name.as_str(),
-                "cdot" | "times" | "pm" | "mp" | "div" | "le" | "ge" | "ne" | "approx" | "to"
+                "cdot" | "times" | "pm" | "mp" | "div" | "le" | "ge" | "ne" | "approx" | "to" | "sim" | "in" | "notin"
+                    | "subset" | "supset" | "subseteq" | "supseteq" | "cup" | "cap" | "equiv" | "cong" | "propto"
+                    | "perp" | "parallel" | "therefore" | "ldots" | "circ" | "forall" | "exists"
             ),
             Node::Func(_) | Node::Space(_) | Node::BigOp { .. } => false,
             Node::Frac { .. } | Node::Sqrt { .. } | Node::Delim { .. } | Node::Script { .. } => true,

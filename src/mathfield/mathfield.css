@@ -62,6 +62,9 @@ math.mf-math {
 .mf-wide-fences .mf-fence[stretchy="true"].mf-f-bracket { margin-inline: -0.113em; }
 .mf-wide-fences .mf-fence[stretchy="true"].mf-f-brace { margin-inline: -0.14em; }
 
+/* The same surplus after a radical; only the smallest one's is wide enough to see. */
+.mf-wide-fences .mf-sqrt.mf-low { margin-inline-end: -0.22em; }
+
 /* A radical's bar clears its content by TeX's display-style gap (the browser leaves the
  * smaller text-style one). */
 msqrt > .mf-radicand, mroot > .mf-radicand { padding-top: 0.1em; }
@@ -74,6 +77,7 @@ msqrt > .mf-radicand, mroot > .mf-radicand { padding-top: 0.1em; }
 .mf-empty {
   --mf-hole: linear-gradient(var(--selection, rgb(31 119 180 / 0.22)), var(--selection, rgb(31 119 180 / 0.22)));
   background: var(--mf-hole), var(--mf-hole); /* twice, to double the tint's strength */
+  background-clip: content-box; /* not over the gap under a radical's bar */
 }
 .mf-root.mf-empty { background: none; }
 /* Every slot that is not filled in is a box, in a closed cell as well as an open one, so what is
@@ -93,6 +97,9 @@ msqrt > .mf-radicand, mroot > .mf-radicand { padding-top: 0.1em; }
 /* The renderer marks selected nodes (`mf-sel`); the view paints one band behind them
  * (`mf-selection`, see paintSelection in index.ts), so it is the same height throughout. */
 .mf-selection { position: absolute; z-index: -1; pointer-events: none; background: var(--selection, rgb(120 150 255 / 0.35)); }
+
+/* The selection is kept while the field is not being edited (the keypad acts on it), unseen. */
+.mf-field:not(.mf-focused) .mf-selection { display: none; }
 
 /* A word that just fired as a structure in the middle of a longer word (`xint`): marked until
  * the next key, while Backspace would still turn it back into letters. */

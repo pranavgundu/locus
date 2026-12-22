@@ -1,16 +1,17 @@
 import { beforeAll, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import init, { Field, latexFromTyping } from "../../src/mathfield/pkg/mathfield_wasm.js";
-import { AUTO_COMMANDS, AUTO_OPERATOR_NAMES } from "../../src/lib/words";
+import { AUTO_COMMANDS, AUTO_OPERATOR_NAMES, SCRIPT_BREAKS } from "../../src/lib/words";
 
 beforeAll(async () => {
   await init({ module_or_path: readFileSync(new URL("../../src/mathfield/pkg/mathfield_wasm_bg.wasm", import.meta.url)) });
 });
 
 /** LaTeX typed key by key with the app's vocabulary and behaviours. */
-const typed = (text: string) => latexFromTyping(text, AUTO_COMMANDS, AUTO_OPERATOR_NAMES, "+-=<>~,*", true);
-/** The letters a LaTeX string reads as: `\sin` and `\operatorname{sin}` are both "sin". */
-const letters = (latex: string) => latex.replace(/\\operatorname\{([a-z]+)\}/gi, "$1").replace(/\\([a-z]+)/gi, "$1");
+const typed = (text: string) => latexFromTyping(text, AUTO_COMMANDS, AUTO_OPERATOR_NAMES, SCRIPT_BREAKS, true);
+/** The letters a LaTeX string reads as: `\sin` and `\operatorname{sin}` are both "sin". A structure (`\sum`, `\int`)
+ *  keeps its backslash, since `cum\sum` is not the name `cumsum`. */
+const letters = (latex: string) => latex.replace(/\\operatorname\{([a-z0-9]+)\}/gi, "$1").replace(/\\(?!(?:sum|prod|int|sqrt)(?![a-z]))([a-z]+)/gi, "$1");
 
 const builtins = () => {
   const source = readFileSync(new URL("../../crates/core/src/expression/catalog.rs", import.meta.url), "utf8");
@@ -29,7 +30,7 @@ test("the engine catalog is read", () => {
 /** Engine names that contain a typing shortcut (`int`, `prod`) and so convert as they are typed, as in
  *  Desmos. The keypad inserts these whole; typed, the editor marks the conversion and Backspace takes it
  *  back (see below). Keep this list exact: a new entry is a new hazard, a removed one is a fix. */
-const HAZARDS = ["integral", "integrate", "intersection", "intersections", "point3", "product"];
+const HAZARDS = ["cumsum", "integral", "integrate", "intersection", "intersections", "midpoint", "point3", "product"];
 
 const eligible = () => builtins().filter((name) => !name.includes("_") && !SHORTCUTS.has(name));
 
@@ -43,20 +44,17 @@ test("typing a hazard name marks the conversion, and one Backspace restores the 
   for (const name of HAZARDS) {
     const field = new Field();
     field.setWords(AUTO_COMMANDS, AUTO_OPERATOR_NAMES);
-    field.setBehavior(true, true, "+-=<>~,*", true);
-    const shortcut = /(prod|int)/.exec(name)![1];
+    field.setBehavior(true, true, SCRIPT_BREAKS, true);
+    const shortcut = /(prod|int|sum)/.exec(name)![1];
     const head = name.slice(0, name.indexOf(shortcut) + shortcut.length);
     field.typeText(head);
     expect(field.html(true), name).toContain("mf-conv");
     expect(field.key("Backspace", false, false), name).toBe(1); // Outcome.Edited
     expect(field.latex(), name).toBe(head);
     expect(field.html(true), name).not.toContain("mf-conv");
-    // The rest of the word, typed on, comes out as the name (point3 needs its digit as a subscript).
-    const rest = name.slice(head.length);
-    if (!/\d/.test(rest)) {
-      field.typeText(rest);
-      expect(letters(field.latex()), name).toBe(name);
-    }
+    // The rest of the word, typed on, comes out as the name, digits (`point3`) included.
+    field.typeText(name.slice(head.length));
+    expect(letters(field.latex()), name).toBe(name);
     field.free();
   }
 });
@@ -119,8 +117,17 @@ test("a shortcut firing inside a longer word is the known hazard, not a regressi
 test("the spoken form of pasted ASCII is exact", () => {
   const field = new Field();
   field.setWords(AUTO_COMMANDS, AUTO_OPERATOR_NAMES);
-  field.setBehavior(true, true, "+-=<>~,*", true);
+  field.setBehavior(true, true, SCRIPT_BREAKS, true);
   field.paste("sqrt(x)/2+sin(x)^2");
   expect(field.speech()).toBe("start fraction start root x end root over 2 end fraction plus sin left parenthesis x right parenthesis to the power 2 end power");
   field.free();
+});
+
+test("operators, relations and separators leave a script, typed as ASCII or as symbols", () => {
+  expect(typed("{x<y^2:1")).toBe("\\left\\{x<y^{2}:1\\right\\}");
+  for (const c of "+-=<>~,;:≤≥≠≈−×·÷±→") expect(typed(`x^2${c}`), c).toStartWith("x^{2}");
+});
+
+test("words the engine cannot read are not turned into symbols", () => {
+  expect(AUTO_COMMANDS.split(" ")).not.toContain("approx");
 });

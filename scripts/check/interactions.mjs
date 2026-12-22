@@ -730,6 +730,99 @@ try {
     assert.equal((await state()).past, 0);
   });
 
+  // The math field and the app around it: undo steps, focus, suggestions, grids and the keypad.
+  const field = (id = 'e') => page.locator(`[data-row="${id}"] .math-field`).first();
+  const row = async (id = 'e') => (await state()).rows.find(r => r.id === id);
+  const empty = async (latex = '', ...more) => { await fixture([{ id: 'e', latex }, ...more]); await field().click(); };
+  const type = text => page.keyboard.type(text, { delay: 10 });
+  const press = async (...keys) => { for (const key of keys) await page.keyboard.press(key); };
+  const undo = async () => { await press('Control+z'); };
+  const pasteText = text => page.evaluate(text => {
+    const data = new DataTransfer(); data.setData('text/plain', text);
+    document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, text);
+
+  await check('deleting a selection right after typing it undoes on its own', async () => {
+    await empty(); await type('x+1'); await press('ControlOrMeta+a', 'Backspace');
+    assert.equal((await row()).latex, '');
+    await undo(); assert.equal((await row()).latex, 'x+1');
+    // The selection came back with it, so typing replaces it again.
+    await type('y'); assert.equal((await row()).latex, 'y');
+    await undo(); assert.equal((await row()).latex, 'x+1');
+  });
+  await check('a paste is its own undo step, before and after', async () => {
+    await empty(); await type('a+'); await pasteText('b+c'); await type('+d');
+    assert.equal((await row()).latex, 'a+b+c+d');
+    await undo(); assert.equal((await row()).latex, 'a+b+c');
+    await undo(); assert.equal((await row()).latex, 'a+');
+  });
+  await check('undo and redo put the caret back where the edit was', async () => {
+    await empty('1+2+3'); await press('Home', 'ArrowRight'); await type('x');
+    assert.equal((await row()).latex, '1x+2+3');
+    await undo(); await type('7'); assert.equal((await row()).latex, '17+2+3');
+    await undo(); await type('x'); await undo(); await press('Control+Shift+z');
+    await type('y'); assert.equal((await row()).latex, '1xy+2+3');
+  });
+  await check('undo while an underscored name is buffered drops the buffer', async () => {
+    await empty(); await type('1+'); await page.waitForTimeout(700);
+    await type('speed_a'); await undo(); await type('t');
+    assert.ok(!(await row()).latex.includes('_'), (await row()).latex);
+  });
+  await check('a suggestion taken after the underscore replaces the letters and undoes in one step', async () => {
+    await empty('1+'); await type('speed_'); await page.locator('[data-completing]').waitFor(); await press('Tab');
+    const { latex } = await row();
+    assert.equal(latex.match(/speed/g).length, 1, latex);
+    assert.match(latex, /at/);
+    await undo(); assert.ok(!(await row()).latex.includes('left('), (await row()).latex);
+  });
+  await check('Shift+Tab leaves the suggestion alone, and Tab takes it inside a table cell', async () => {
+    await empty(); await type('nor'); await page.locator('[data-completing]').waitFor(); await press('Shift+Tab');
+    assert.equal((await row()).latex, 'nor');
+    await empty(); await type('table'); await page.waitForFunction(() => window.__audit.useGraph.getState().rows[0].kind === 'table');
+    await type('nor'); await page.locator('[data-completing]').waitFor(); await press('Tab');
+    assert.match((await state()).rows[0].columns[0].values[0], /normaldist/);
+  });
+  await check('typing goes on after Backspace in the only row, after `table`, and after undoing a new row', async () => {
+    await empty(); await press('Backspace'); await type('x');
+    assert.deepEqual((await state()).rows.map(r => r.latex), ['x']);
+    await empty(); await type('table5');
+    assert.equal((await state()).rows[0].columns[0].values[0], '5');
+    await undo(); await undo(); assert.equal((await state()).rows[0].kind, 'expression');
+    await type('y'); assert.match((await state()).rows[0].latex, /y/);
+    await empty('x'); await press('Enter'); await undo(); await type('y');
+    assert.deepEqual((await state()).rows.map(r => r.latex), ['xy']);
+  });
+  await check('`matrix` opens a grid only where the row can be split', async () => {
+    for (const text of ['1/matrix', 'x^matrix', '1/#24']) {
+      await empty(); await type(text);
+      const { matrix, latex } = await row();
+      assert.equal(matrix, undefined, latex);
+    }
+    await empty(); await type('matrx'); await press('Backspace'); await type('ix');
+    assert.ok((await row()).matrix);
+  });
+  await check('taking an empty grid away pairs the brackets and keeps the caret at the join', async () => {
+    await empty(); await type('tan(matrix'); await page.locator('[data-cell="0:0"] [data-math-editor]').waitFor();
+    await press('Backspace'); await type('x');
+    assert.equal((await row()).latex, String.raw`\tan\left(x\right)`);
+    await empty('1++2'); await press('Home', 'ArrowRight', 'ArrowRight'); await type('matrix');
+    await page.locator('[data-cell="0:0"] [data-math-editor]').waitFor();
+    await press('Backspace'); await type('x');
+    assert.equal((await row()).latex, '1+x+2');
+  });
+  await check('keypad functions stay whole after a letter, and its square needs an operand', async () => {
+    await empty('c'); await page.evaluate(() => window.__audit.useGraph.setState({ keypad: true }));
+    const keypad = page.getByRole('region', { name: 'Math keypad' });
+    await keypad.getByRole('button', { name: 'functions', exact: true }).click();
+    await keypad.getByRole('button', { name: 'dot', exact: true }).click();
+    assert.equal((await row()).latex, String.raw`c\operatorname{dot}\left(\right)`);
+    await undo(); assert.equal((await row()).latex, 'c');
+    await press('ControlOrMeta+a', 'Backspace'); await keypad.getByTitle('Square', { exact: true }).click();
+    assert.equal((await row()).latex, '');
+    await type('x'); await keypad.getByTitle('Square', { exact: true }).click(); await type('+1');
+    assert.equal((await row()).latex, 'x^{2}+1');
+  });
+
   assert.deepEqual(errors, [], 'unhandled browser exceptions');
   assert.deepEqual(failures, [], 'interaction failures (screenshots in /tmp/locus-interaction-failures)');
   console.log(`All ${checks} application interaction checks passed.`);

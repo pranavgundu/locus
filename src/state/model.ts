@@ -59,6 +59,26 @@ export function matrixHalves(before: string, after: string): [string, string] {
   return [unpaired(before, "left"), unpaired(after, "right")];
 }
 
+/**
+ * The inverse of `matrixHalves`, for a grid that is taken away again: brackets left plain
+ * because their partners were across the grid are pairs again (`\tan(` | `)` → `\tan\left(` | `\right)`).
+ */
+export function joinHalves(before: string, after: string): [string, string] {
+  const loose = (latex: string, opener: boolean) => {
+    const open: number[] = [], closers: number[] = [];
+    for (const m of latex.matchAll(/(\\(?:left|right)(?![A-Za-z])\s*)?(\\[{}]|\\[A-Za-z]+|[()[\]])/g)) {
+      if (m[1]) continue;
+      if (/^(?:\(|\[|\\\{)$/.test(m[2])) open.push(m.index);
+      else if (/^(?:\)|\]|\\\})$/.test(m[2])) { if (open.length) open.pop(); else closers.push(m.index); }
+    }
+    return opener ? open : closers;
+  };
+  const opens = loose(before, true), closes = loose(after, false);
+  const pairs = Math.min(opens.length, closes.length);
+  const size = (latex: string, at: number[], word: string) => at.reduceRight((s, i) => s.slice(0, i) + word + s.slice(i), latex);
+  return [size(before, opens.slice(opens.length - pairs), "\\left"), size(after, closes.slice(0, pairs), "\\right")];
+}
+
 /** What a `~` row remembers about how it was made, so the panel can switch models and keep names stable. */
 type RegressionMeta = {
   /** Template the latex was generated from; absent once the row is a custom regression. */

@@ -1,4 +1,5 @@
 /** What each app-wide shortcut in src/lib/shortcuts.ts does. */
+import { flushSync } from "react-dom";
 import { useGraph, visibleRows } from "../state/store";
 import { blockEnd, expression, fieldRowId, newId, nextInk, subtreeIds, type Row } from "../state/model";
 import { newTable } from "./table";
@@ -130,12 +131,27 @@ function toggleTheme() {
   setTheme(dark ? "light" : "dark");
 }
 
+/** Undo or redo, keeping the caret in the list: a step that takes away the editor being typed in (a new
+ *  row, a grid) would otherwise leave the keyboard with the page. */
+function travel(step: () => void) {
+  const editor = document.activeElement?.closest("[data-math-editor]");
+  const id = editor?.closest<HTMLElement>("[data-row]")?.dataset.row;
+  const before = useGraph.getState().rows.map((r) => r.id);
+  flushSync(step);
+  if (!id || editor!.isConnected) return;
+  const rows = useGraph.getState().rows, at = before.indexOf(id);
+  const editable = (row: string | undefined) => rows.some((r) => r.id === row && r.kind === "expression");
+  const replacement = rows[at] && !before.includes(rows[at].id) ? rows[at].id : undefined;
+  const next = [id, replacement, ...before.slice(0, at).reverse(), ...before.slice(at + 1)].find(editable);
+  if (next) useGraph.getState().focusRow(next);
+}
+
 /** Run a shortcut's action; false when it does not apply here (so the key does its usual thing). */
 export function runShortcut(id: string): boolean {
   const s = useGraph.getState();
   switch (id) {
-    case "undo": s.undo(); return true;
-    case "redo": s.redo(); return true;
+    case "undo": travel(s.undo); return true;
+    case "redo": travel(s.redo); return true;
     case "save": saveGraphFile(); return true;
     case "keypad": s.toggleKeypad(); return true;
     case "mode": s.setMode(s.mode === "2d" ? "3d" : "2d"); return true;

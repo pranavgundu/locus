@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import { MathInput } from "../Input";
 import { focusMathCell } from "../Cell";
@@ -72,7 +73,7 @@ export function ExpressionBody({ row, error }: { row: ExpressionRow; error: stri
     ...shared,
     onFocus: () => { const s = useGraph.getState(); s.setActive(afterField(row.id)); if (!s.selection.includes(row.id) || s.selection.length > 1) s.select(row.id, "replace"); },
     onBlur: () => useGraph.getState().active === afterField(row.id) && useGraph.getState().setActive(null),
-    onChange: (latex: string) => useGraph.getState().updateRow(row.id, { matrixAfter: latex || undefined }, `type-after:${row.id}`),
+    onChange: (latex: string, run: number) => useGraph.getState().updateRow(row.id, { matrixAfter: latex || undefined }, `type-after:${row.id}:${run}`),
   };
 
   return (
@@ -83,8 +84,13 @@ export function ExpressionBody({ row, error }: { row: ExpressionRow; error: stri
             {...shared}
             value={row.latex}
             handle={registerField(row.id)}
-            onChange={(latex) => useGraph.getState().updateRow(row.id, { latex }, `type:${row.id}`)}
-            onTable={() => { const s = useGraph.getState(); s.replaceRow(row.id, newTable(s.rows.filter((r) => r.id !== row.id))); }}
+            onChange={(latex, run) => useGraph.getState().updateRow(row.id, { latex }, `type:${row.id}:${run}`)}
+            onTable={() => {
+              const s = useGraph.getState(), table = newTable(s.rows.filter((r) => r.id !== row.id));
+              flushSync(() => s.replaceRow(row.id, table));
+              // Typing goes on in the first cell.
+              focusMathCell(document.querySelector<HTMLElement>(`[data-row="${table.id}"] [data-cell="0:0"]`));
+            }}
             // The typed word becomes a grid where it stands: `tan(matrix` puts the grid inside the brackets.
             onMatrix={row.matrix ? undefined : (before, after, rows, cols) => {
               const [latex, rest] = matrixHalves(before, after);
@@ -95,8 +101,10 @@ export function ExpressionBody({ row, error }: { row: ExpressionRow; error: stri
             onDeleteEmpty={() => {
               if (row.matrix) return;
               const prev = neighbour(row.id, -1) ?? neighbour(row.id, 1);
+              // The only expression stays, with the caret in it.
+              if (!prev) return;
               useGraph.getState().removeRows([row.id]);
-              if (prev) useGraph.getState().focusRow(prev);
+              useGraph.getState().focusRow(prev);
             }}
           />
         </div>

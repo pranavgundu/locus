@@ -35,7 +35,7 @@ export function ImageBody({ row }: { row: ImageRow }) {
           <label key={f} className="contents">
             <span className="italic">{IMAGE_LABELS[f]}</span>
             <div className="min-w-0 rounded border border-rule bg-graph px-1.5">
-              <MathInput value={row[f]} onChange={(latex) => update({ [f]: latex }, `image:${row.id}:${f}`)} />
+              <MathInput value={row[f]} onChange={(latex, run) => update({ [f]: latex }, `image:${row.id}:${f}:${run}`)} />
             </div>
           </label>
         ))}

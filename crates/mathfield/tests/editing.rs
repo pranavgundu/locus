@@ -129,12 +129,10 @@ fn backspace_removes_characters_and_empty_structures_but_enters_full_ones() {
     assert_eq!(editor.latex(), "\\frac{1}{2}");
     editor.backspace();
     assert_eq!(editor.latex(), "\\frac{1}{}");
+    // An empty denominator goes and leaves the numerator, so a mistaken `/` costs nothing.
     editor.backspace();
+    assert_eq!(editor.latex(), "1");
     editor.backspace();
-    assert_eq!(editor.latex(), "\\frac{}{}");
-    for _ in 0..3 {
-        editor.backspace();
-    }
     assert!(editor.is_empty());
     assert!(!editor.backspace());
 

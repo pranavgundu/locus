@@ -1,13 +1,13 @@
 {
   "note": "Baselines from production builds; margins cover toolchain drift and ordinary growth. Raise a baseline deliberately in the same change that grows it: node scripts/check/size.mjs dist --print.",
   "files": [
-    { "name": "main script", "match": "^index-.*\\.js$", "count": 1, "bytes": 400701, "gzip": 135505, "margin": 0.04 },
+    { "name": "main script", "match": "^index-.*\\.js$", "count": 1, "bytes": 418809, "gzip": 141760, "margin": 0.04 },
     { "name": "vendor script", "match": "^vendor-.*\\.js$", "count": 1, "bytes": 385903, "gzip": 117944, "margin": 0.04 },
     { "name": "3D renderer chunk", "match": "^Space-.*\\.js$", "count": 1, "bytes": 34670, "gzip": 13106, "margin": 0.1 },
     { "name": "example catalogue chunk", "match": "^examples-.*\\.js$", "count": 1, "bytes": 51232, "gzip": 15668, "margin": 0.15 },
     { "name": "styles", "match": "^index-.*\\.css$", "count": 1, "bytes": 44926, "gzip": 9930, "margin": 0.1 },
     { "name": "engine wasm (plain and SIMD, each)", "match": "^locus_wasm_bg-.*\\.wasm$", "count": 2, "bytes": 5518377, "gzip": 1736413, "margin": 0.08 },
-    { "name": "editor wasm", "match": "^mathfield_wasm_bg-.*\\.wasm$", "count": 1, "bytes": 160419, "gzip": 65690, "margin": 0.1 }
+    { "name": "editor wasm", "match": "^mathfield_wasm_bg-.*\\.wasm$", "count": 1, "bytes": 225001, "gzip": 94753, "margin": 0.1 }
   ],
   "totals": [
     { "name": "all scripts", "match": "\\.js$", "bytes": 900523, "margin": 0.05 },

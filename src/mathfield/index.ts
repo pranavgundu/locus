@@ -70,11 +70,32 @@ const KEYS: Record<string, string> = {
 const WORD_KEYS: Record<string, string> = {
   ArrowLeft: "WordLeft", ArrowRight: "WordRight", Backspace: "WordBackspace", Delete: "WordDelete",
 };
+/** Emacs-style moves every Mac text field has. Ctrl+K and Ctrl+D are the app's own shortcuts. */
+const MAC_CONTROL: Record<string, string> = { a: "Home", e: "End", b: "Left", f: "Right", h: "Backspace" };
+/** What an on-screen keyboard's deletions are, as key presses. */
+const DELETIONS: Record<string, KeyboardEventInit> = {
+  deleteContentBackward: { key: "Backspace" },
+  deleteContentForward: { key: "Delete" },
+  deleteWordBackward: { key: "Backspace", altKey: true, ctrlKey: true },
+  deleteWordForward: { key: "Delete", altKey: true, ctrlKey: true },
+};
 const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
 let nextId = 1;
 /** A touch that moves less than this many pixels is a tap, not a scroll. */
 const TAP_SLOP = 8;
+/** A mouse press that moves less than this is a click, not a drag. */
+const DRAG_SLOP = 3;
+/** A second tap this soon (ms) and this near (px) selects a word. */
+const DOUBLE_TAP = { time: 350, distance: 24 };
+/** How far (em) the line a caret or a selection fills reaches above and below the baseline. */
+const LINE = { above: 0.8, below: 0.2 };
+
+type Point = { x: number; y: number };
+
+/** How far a point is from a box; 0 inside it. */
+const distance = (box: DOMRect, { x, y }: Point) =>
+  Math.hypot(Math.max(box.left - x, 0, x - box.right), Math.max(box.top - y, 0, y - box.bottom));
 
 export class MathField {
   readonly id = nextId++;
@@ -83,9 +104,19 @@ export class MathField {
   private readonly input: HTMLTextAreaElement;
   private config: Config;
   private focused = false;
+  private destroyed = false;
   private dragging = false;
+  /** Where the mouse went down, until it has moved far enough to be a drag. */
+  private press: Point | null = null;
+  /** Keeps a drag held beyond the field's edge scrolling. */
+  private dragTimer: ReturnType<typeof setInterval> | undefined;
+  /** The caret is being placed by the pointer: what is under it must not scroll away. */
+  private pointing = false;
+  /** The last pointer was a finger, whose taps are placed on `pointerup`. */
+  private touching = false;
+  private lastTap: (Point & { at: number }) | null = null;
   /** A touch that has not yet moved far enough to be a scroll. */
-  private tap: { id: number; x: number; y: number; target: EventTarget | null } | null = null;
+  private tap: { id: number; x: number; y: number } | null = null;
   private composing = false;
   private preview = "";
   private readonly cleanup: (() => void)[] = [];
@@ -152,6 +183,20 @@ export class MathField {
   /** Type text as a keyboard would, with every typing rule. */
   typedText(text: string) {
     this.field.typeText(text);
+    this.changed();
+    return this;
+  }
+
+  /** Paste text as the clipboard would: LaTeX as it is, anything else by the pasting rules. */
+  paste(text: string) {
+    this.field.paste(text);
+    this.changed();
+    return this;
+  }
+
+  /** Square the selection or the operand before the caret; nothing without one. */
+  square() {
+    this.field.square();
     this.changed();
     return this;
   }
@@ -227,6 +272,7 @@ export class MathField {
       case Outcome.DeleteLeftEdge: handlers?.deleteOutOf?.("left", this); break;
       case Outcome.DeleteRightEdge: handlers?.deleteOutOf?.("right", this); break;
     }
+    if (this.destroyed) return; // a handler replaced this field
     this.render();
     if (this.field.latex() !== before) handlers?.edit?.(this);
     else handlers?.moved?.(this);
@@ -247,6 +293,7 @@ export class MathField {
   selectAll() {
     this.field.selectAll();
     this.render();
+    this.config.handlers?.moved?.(this);
     return this;
   }
 
@@ -278,6 +325,8 @@ export class MathField {
 
   /** Remove the editor from the page and return the host to a bare element. */
   destroy() {
+    if (this.destroyed) return;
+    this.destroyed = true;
     this.cleanup.forEach((fn) => fn());
     this.cleanup.length = 0;
     this.host.classList.remove("mf-field", "mf-focused");
@@ -289,24 +338,56 @@ export class MathField {
 
   private render() {
     this.content.innerHTML = this.field.html(this.focused);
+    // The text box is always empty; what the field holds is told through its description.
+    this.input.setAttribute("aria-description", this.field.speech() || "empty");
+    this.paint();
+  }
+
+  /** Draw what is placed from measured boxes; again when the field or its text changes size. */
+  private paint() {
     this.paintSelection();
     this.paintCaret();
+    this.painted = this.size();
+  }
+
+  private painted = "";
+  private size = () => [this.host.clientWidth, this.content.offsetWidth, this.content.offsetHeight].join();
+
+  /** The line a row's text stands on, from its baseline mark: a caret or a selection is never
+   *  shorter, whatever it is beside (a space, a minus sign, a full stop). */
+  private line(row: Element | null | undefined): { top: number; bottom: number } | null {
+    const base = row?.querySelector(":scope > .mf-base")?.getBoundingClientRect();
+    if (!row || !base) return null;
+    const size = parseFloat(getComputedStyle(row).fontSize);
+    return { top: base.bottom - LINE.above * size, bottom: base.bottom + LINE.below * size };
   }
 
   /** One band behind the whole selected run. Per-node backgrounds come out ragged, because a
    *  letter's box, a bracket's and a fraction's are different heights; the renderer only marks
    *  the nodes (`mf-sel`), and the band is measured from them here. */
   private paintSelection() {
+    this.content.querySelector(".mf-selection")?.remove();
     const nodes = Array.from(this.content.querySelectorAll(".mf-sel"));
     if (!nodes.length) return;
     const origin = this.content.getBoundingClientRect();
     let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
     for (const node of nodes) {
       const box = node.getBoundingClientRect();
-      left = Math.min(left, box.left);
-      right = Math.max(right, box.right);
+      // Several primes are one glyph; only the selected share of it counts.
+      const total = Number(node.getAttribute("data-primes") ?? 1);
+      const [from, to] = (node.getAttribute("data-marked") ?? `0 ${total}`).split(" ").map(Number);
+      left = Math.min(left, box.left + (box.width * from) / total);
+      right = Math.max(right, box.left + (box.width * to) / total);
       top = Math.min(top, box.top);
       bottom = Math.max(bottom, box.bottom);
+    }
+    // The row that holds the selection is the first with a baseline mark around a marked node.
+    let row = nodes[0].parentElement?.closest(".mf-row");
+    while (row && !row.querySelector(":scope > .mf-base")) row = row.parentElement?.closest(".mf-row");
+    const line = this.line(row);
+    if (line) {
+      top = Math.min(top, line.top);
+      bottom = Math.max(bottom, line.bottom);
     }
     const band = document.createElement("span");
     band.className = "mf-selection";
@@ -324,6 +405,7 @@ export class MathField {
 
   /** The caret: one element, as tall as what it stands beside, placed from measured boxes. */
   private paintCaret() {
+    this.content.querySelector(".mf-caret")?.remove();
     const row = this.content.querySelector("[data-caret]");
     if (!row) return;
     const at = Number(row.getAttribute("data-caret"));
@@ -331,9 +413,20 @@ export class MathField {
     let before: Element | null = null;
     let after: Element | null = null;
     let offset = 0;
+    /** Inside a run of primes, which is one glyph. */
+    let within: number | null = null;
     for (const { el, n } of this.units(row)) {
       if (offset === at) { after = el; break; }
-      if (offset + n > at) { before = el.firstElementChild ?? el; break; } // between a base and its script
+      if (offset + n > at) { // between a base and its script or primes
+        const { letter, primes } = this.group(el);
+        before = letter;
+        if (primes) {
+          const box = primes.getBoundingClientRect();
+          const total = Number(primes.getAttribute("data-primes"));
+          within = box.left + (box.width * Math.min(at - offset - 1, total)) / total;
+        }
+        break;
+      }
       offset += n;
       before = el;
     }
@@ -341,18 +434,19 @@ export class MathField {
     const hole = row.querySelector(":scope > .mf-hole")?.getBoundingClientRect();
     if (!boxes.length && hole) boxes.push(hole);
     if (!boxes.length) boxes.push(row.getBoundingClientRect());
-    const top = Math.min(...boxes.map((b) => b.top));
-    const bottom = Math.max(...boxes.map((b) => b.bottom));
+    const line = this.line(row);
+    const top = Math.min(...boxes.map((b) => b.top), line?.top ?? Infinity);
+    const bottom = Math.max(...boxes.map((b) => b.bottom), line?.bottom ?? -Infinity);
     const own = row.getBoundingClientRect();
     // Past the room the renderer leaves after an italic letter, so the caret clears its ink.
     const room = before?.nextElementSibling?.classList.contains("mf-ic") ? before.nextElementSibling : null;
-    const x = room ? room.getBoundingClientRect().right : before ? before.getBoundingClientRect().right : after ? after.getBoundingClientRect().left : hole ? hole.left : own.left;
+    const x = within !== null ? within : room ? room.getBoundingClientRect().right : before ? before.getBoundingClientRect().right : after ? after.getBoundingClientRect().left : hole ? hole.left : own.left;
     const caret = document.createElement("span");
     caret.className = "mf-caret";
     caret.style.cssText = `left:${x - origin.left}px;top:${top - origin.top}px;height:${bottom - top}px`;
     this.content.append(caret);
     this.caretAt = { x: x - origin.left, top: top - origin.top, height: bottom - top };
-    this.scrollToCaret(x);
+    this.scrollToCaret(x, this.pointing ? 0 : 24);
     this.paintComposition();
   }
 
@@ -373,15 +467,26 @@ export class MathField {
     span.textContent = this.preview;
     span.style.cssText = `left:${at.x}px;top:${at.top}px;min-height:${at.height}px`;
     this.content.append(span);
+    this.scrollToCaret(span.getBoundingClientRect().right, 0);
+  }
+
+  /** A group's letter (or structure), apart from the scripts and primes that attach to it. */
+  private group(el: Element): { letter: Element; primes: Element | null } {
+    const base = el.firstElementChild ?? el;
+    return {
+      // Drawn with room after it or with primes, the base is a bare row of its own.
+      letter: base.tagName.toLowerCase() === "mrow" && !base.className ? base.firstElementChild ?? base : base,
+      primes: el.querySelector(":scope > .mf-prime, :scope > mrow:not([class]) > .mf-prime"),
+    };
   }
 
   /** A long expression scrolls inside its field (the field never wraps); keep the caret in view
    *  after typing at the end of a row, a keypad insert or an arrow key. The page is not scrolled. */
-  private scrollToCaret(x: number) {
+  private scrollToCaret(x: number, room: number) {
     const host = this.host;
     if (host.scrollWidth <= host.clientWidth) return;
     const box = host.getBoundingClientRect();
-    const margin = Math.min(24, box.width / 4);
+    const margin = Math.min(room, box.width / 4);
     if (x > box.right - margin) host.scrollLeft += x - (box.right - margin);
     else if (x < box.left + margin) host.scrollLeft -= box.left + margin - x;
   }
@@ -407,7 +512,7 @@ export class MathField {
     });
     this.on(input, "blur", () => {
       this.focused = false;
-      this.dragging = false;
+      this.endDrag();
       host.classList.remove("mf-focused");
       this.render();
     });
@@ -422,6 +527,14 @@ export class MathField {
       this.preview = "";
       this.paintComposition();
       this.flushInput();
+    });
+    // Some on-screen keyboards delete and break lines without a key press that says so.
+    this.on(input, "beforeinput", (e) => {
+      const init = /^insert(LineBreak|Paragraph)$/.test(e.inputType) ? { key: "Enter" } : DELETIONS[e.inputType];
+      if (!init || e.isComposing || this.composing) return;
+      e.preventDefault();
+      const { altKey, ctrlKey, ...rest } = init;
+      this.keyDown(new KeyboardEvent("keydown", { ...rest, altKey: altKey && MAC, ctrlKey: ctrlKey && !MAC, cancelable: true }));
     });
     this.on(input, "input", () => {
       if (!this.composing) this.flushInput();
@@ -448,12 +561,18 @@ export class MathField {
     };
     this.on(input, "copy", (e) => copy(e, false));
     this.on(input, "cut", (e) => copy(e, true));
-    // Pointer events cover mouse, pen and touch.
-    this.on(host, "pointerdown", (e) => this.pointerDown(e));
-    this.on(host, "mousedown", (e) => { if (e.button === 0) e.preventDefault(); });
+    // A finger is followed by its pointer events, since a touch may be a scroll. A mouse or pen
+    // places the caret on `mousedown`: placing it redraws the math, and WebKit sends no
+    // `mousedown` for an element that `pointerdown` removed, so it could not be stopped from
+    // taking the focus away.
+    this.on(host, "pointerdown", (e) => {
+      this.touching = e.pointerType === "touch";
+      if (this.touching) this.tap = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    });
+    this.on(host, "mousedown", (e) => this.mouseDown(e));
     const move = (e: PointerEvent) => this.pointerMove(e);
     const up = (e: PointerEvent) => this.pointerUp(e);
-    const cancel = () => { this.dragging = false; this.tap = null; };
+    const cancel = () => { this.endDrag(); this.tap = null; };
     document.addEventListener("pointermove", move);
     document.addEventListener("pointerup", up);
     document.addEventListener("pointercancel", cancel);
@@ -461,7 +580,14 @@ export class MathField {
       document.removeEventListener("pointermove", move);
       document.removeEventListener("pointerup", up);
       document.removeEventListener("pointercancel", cancel);
+      this.endDrag();
     });
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(() => { if (this.size() !== this.painted) this.paint(); });
+      observer.observe(host);
+      observer.observe(this.content);
+      this.cleanup.push(() => observer.disconnect());
+    }
   }
 
   private flushInput() {
@@ -470,7 +596,9 @@ export class MathField {
     if (!text) return;
     // One character at a time, so a host's per-key logic sees what a keyboard would send.
     for (const character of text) {
-      if (this.config.onTypedText) this.config.onTypedText(character, this);
+      if (this.destroyed) return;
+      if (character === "\n" || character === "\r") this.config.handlers?.enter?.(this);
+      else if (this.config.onTypedText) this.config.onTypedText(character, this);
       else this.typedText(character);
     }
   }
@@ -496,6 +624,16 @@ export class MathField {
       }
       return;
     }
+    if (MAC && e.ctrlKey && !e.metaKey && !e.altKey && e.key in MAC_CONTROL) {
+      e.preventDefault();
+      this.keystroke(MAC_CONTROL[e.key]);
+      return;
+    }
+    if (MAC && e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "Backspace" || e.key === "Delete")) {
+      e.preventDefault();
+      this.keystroke(e.key === "Backspace" ? "LineBackspace" : "LineDelete");
+      return;
+    }
     // By word: ⌥ on a Mac, Ctrl elsewhere, as in every text field on each platform.
     const byWord = MAC ? e.altKey && !e.ctrlKey && !e.metaKey : e.ctrlKey && !e.altKey && !e.metaKey;
     if (byWord && e.key in WORD_KEYS) {
@@ -511,62 +649,156 @@ export class MathField {
     }
     if (command && !(e.key in KEYS)) return; // copy, cut, paste and the host's shortcuts
     const name = KEYS[e.key];
-    if (!name || e.altKey) return;
+    if (!name || (e.altKey && name !== "Home" && name !== "End")) return;
     e.preventDefault();
     this.keystroke(name, e);
   }
 
-  /** The caret position under a point: the row it falls in and the offset among that row's nodes. */
-  private position(x: number, y: number, target: EventTarget | null): { path: string; offset: number } | null {
-    let el = target instanceof Element ? target : null;
-    if (!el || !this.content.contains(el)) el = document.elementFromPoint(x, y);
-    let row = el?.closest(".mf-row");
-    // Above, below or beside the math, the point's x still picks a place in the top row.
-    if (!row || !this.content.contains(row)) row = this.content.querySelector(".mf-root");
-    if (!row) return null;
-    let offset = 0;
-    for (const { el: child, n } of this.units(row)) {
-      const box = child.getBoundingClientRect();
-      if (x < box.left + box.width / 2) break;
-      offset += n;
-    }
-    return { path: row.getAttribute("data-path") ?? "", offset };
+  /** The caret position nearest a point. From the top row down: the node the point's x falls
+   *  in, then whichever of that node's slots is nearest, so a click just off a slot is in it.
+   *  `whole` gives the start of the node under the point rather than its nearer side. */
+  private position(at: Point, whole = false): { path: string; offset: number } | null {
+    const root = this.content.querySelector(".mf-root");
+    return root && this.within(root, at, whole);
   }
 
-  private placeCaret(e: { clientX: number; clientY: number; target: EventTarget | null; shiftKey: boolean }) {
-    const at = this.position(e.clientX, e.clientY, e.target);
-    if (at) this.field.setCursor(at.path, at.offset, e.shiftKey);
-    else if (!e.shiftKey) this.field.moveToEnd();
+  private within(row: Element, at: Point, whole: boolean): { path: string; offset: number } {
+    const here = (offset: number) => ({ path: row.getAttribute("data-path") ?? "", offset });
+    const side = (box: DOMRect, offset: number) => here(!whole && at.x > box.left + box.width / 2 ? offset + 1 : offset);
+    let offset = 0;
+    for (const { el, n } of this.units(row)) {
+      const box = el.getBoundingClientRect();
+      if (at.x < box.left) return here(offset);
+      if (at.x > box.right) { offset += n; continue; }
+      if (!el.classList.contains("mf-group")) return this.inside(row, el, at, whole) ?? side(box, offset);
+      // A base with scripts or primes: the nearest of them.
+      const { letter, primes } = this.group(el);
+      const scripts = Array.from(el.children).filter((c) => c.classList.contains("mf-row"));
+      const parts = [letter, ...(primes ? [primes] : []), ...scripts].filter((p) => p.className);
+      const part = parts.reduce((best, p) => (distance(p.getBoundingClientRect(), at) < distance(best.getBoundingClientRect(), at) ? p : best));
+      if (scripts.includes(part)) return this.within(part, at, whole);
+      const own = part.getBoundingClientRect();
+      if (part === primes) {
+        const total = Number(primes.getAttribute("data-primes"));
+        const passed = ((at.x - own.left) / own.width) * total;
+        return here(offset + 1 + Math.max(0, Math.min(total, whole ? Math.floor(passed) : Math.round(passed))));
+      }
+      return this.inside(row, part, at, whole) ?? side(own, offset);
+    }
+    return here(offset);
+  }
+
+  /** The place inside a structure of `row` nearest a point; null for a plain node, and at the
+   *  structure's outer edges (the outer half of a bracket or a root sign). */
+  private inside(row: Element, el: Element, at: Point, whole: boolean): { path: string; offset: number } | null {
+    const slots = Array.from(el.querySelectorAll(".mf-row")).filter((r) => r.parentElement?.closest(".mf-row") === row);
+    if (!slots.length) return null;
+    const boxes = slots.map((s) => s.getBoundingClientRect());
+    const outer = el.getBoundingClientRect();
+    const glyph = el.querySelector(":scope > .mf-bigop")?.getBoundingClientRect();
+    if (el.classList.contains("mf-frac")) {
+      const padding = parseFloat(getComputedStyle(el).paddingLeft) || 0;
+      if (at.x < outer.left + padding || at.x > outer.right - padding) return null;
+    } else if (!glyph) {
+      const left = Math.min(...boxes.map((b) => b.left)), right = Math.max(...boxes.map((b) => b.right));
+      if (at.x < (outer.left + left) / 2 || (at.x > right && at.x > (outer.right + right) / 2)) return null;
+    }
+    // A fraction's slots lie above and below its bar, however short one of them is.
+    const level = el.classList.contains("mf-frac");
+    const near = boxes.map((b) => distance(b, level ? { x: b.left, y: at.y } : at));
+    const least = Math.min(...near);
+    if (glyph && distance(glyph, at) <= least) return null;
+    return this.within(slots[near.indexOf(least)], at, whole);
+  }
+
+  private placeCaret(at: Point, extend: boolean) {
+    const place = this.position(at);
+    if (place) this.field.setCursor(place.path, place.offset, extend);
+    else if (!extend) this.field.moveToEnd();
+    this.pointed();
+  }
+
+  private selectWord(at: Point) {
+    const place = this.position(at, true);
+    if (place) this.field.setCursor(place.path, place.offset, false);
+    this.field.selectWord();
+    this.pointed();
+  }
+
+  /** Show what the pointer did, without scrolling what is under it away. */
+  private pointed() {
+    this.pointing = true;
     this.focus();
     this.render();
+    this.pointing = false;
     this.config.handlers?.moved?.(this);
   }
 
-  private pointerDown(e: PointerEvent) {
-    if (e.pointerType === "touch") {
-      this.tap = { id: e.pointerId, x: e.clientX, y: e.clientY, target: e.target };
+  private mouseDown(e: MouseEvent) {
+    if (e.button === 1) return;
+    // The text box keeps the focus. A tap's own mouse events come after it was placed.
+    e.preventDefault();
+    if (this.touching) return;
+    const at = { x: e.clientX, y: e.clientY };
+    if (e.button === 2 || (MAC && e.ctrlKey)) {
+      // A menu is for the selection it is opened on.
+      const band = this.field.hasSelection() ? this.content.querySelector(".mf-selection")?.getBoundingClientRect() : null;
+      if (band && this.focused && distance(band, at) === 0) return;
+      this.placeCaret(at, false);
       return;
     }
-    if (e.button !== 0) return;
+    if (e.detail === 2) return this.selectWord(at);
+    if (e.detail >= 3) {
+      this.focus();
+      this.pointing = true;
+      this.selectAll();
+      this.pointing = false;
+      return;
+    }
     this.dragging = true;
-    this.placeCaret(e);
+    this.press = at;
+    this.placeCaret(at, e.shiftKey);
+  }
+
+  private endDrag() {
+    this.dragging = false;
+    this.press = null;
+    clearInterval(this.dragTimer);
+    this.dragTimer = undefined;
   }
 
   private pointerMove(e: PointerEvent) {
     if (this.tap && e.pointerId === this.tap.id && Math.hypot(e.clientX - this.tap.x, e.clientY - this.tap.y) > TAP_SLOP) this.tap = null;
     if (!this.dragging || e.pointerType === "touch") return;
-    const at = this.position(e.clientX, e.clientY, e.target);
-    if (at && this.field.setCursor(at.path, at.offset, true)) {
-      this.render();
-      this.config.handlers?.moved?.(this);
-    }
+    // The button came up where the page could not see it.
+    if (!(e.buttons & 1)) return this.endDrag();
+    const at = { x: e.clientX, y: e.clientY };
+    if (this.press && Math.hypot(at.x - this.press.x, at.y - this.press.y) <= DRAG_SLOP) return;
+    this.press = null;
+    this.drag(at);
+    clearInterval(this.dragTimer);
+    const box = this.host.getBoundingClientRect();
+    this.dragTimer = at.x < box.left || at.x > box.right ? setInterval(() => this.drag(at), 60) : undefined;
+  }
+
+  private drag(at: Point) {
+    const place = this.position(at);
+    const before = this.field.caretState();
+    if (!place || !this.field.setCursor(place.path, place.offset, true) || this.field.caretState() === before) return;
+    this.pointed();
   }
 
   private pointerUp(e: PointerEvent) {
-    this.dragging = false;
+    this.endDrag();
     const tap = this.tap;
     this.tap = null;
-    if (tap && e.pointerId === tap.id) this.placeCaret({ clientX: e.clientX, clientY: e.clientY, target: tap.target, shiftKey: false });
+    if (!tap || e.pointerId !== tap.id) return;
+    const at = { x: e.clientX, y: e.clientY };
+    const last = this.lastTap;
+    const again = last && e.timeStamp - last.at < DOUBLE_TAP.time && Math.hypot(at.x - last.x, at.y - last.y) < DOUBLE_TAP.distance;
+    this.lastTap = again ? null : { ...at, at: e.timeStamp };
+    if (again) this.selectWord(at);
+    else this.placeCaret(at, false);
   }
 }
 

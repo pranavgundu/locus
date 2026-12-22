@@ -72,6 +72,8 @@ describe("callAtCaret", () => {
   test("finds the name and the argument", () => {
     expect(callAtCaret("\\operatorname{atan2}\\left(1,")).toEqual({ name: "atan2", arg: 1 });
     expect(callAtCaret("\\sin\\left(")).toEqual({ name: "sin", arg: 0 });
+    // A half-open interval closes its square bracket with a round one, and the call goes on.
+    expect(callAtCaret("\\operatorname{join}\\left(\\left[1,2\\right),")).toEqual({ name: "join", arg: 1 });
     expect(callAtCaret("y=mean\\left(")).toEqual({ name: "mean", arg: 0 });
     expect(callAtCaret("\\operatorname{derivative_{at}}\\left(x^{2},x,")).toEqual({ name: "derivative_at", arg: 2 });
   });

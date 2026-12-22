@@ -101,12 +101,13 @@ export function insertionSteps(info: FunctionInfo): ({ latex: string } | { text:
 /** The engine function whose argument list the caret is in, from the LaTeX before the caret, and
  *  the index of the argument: `\operatorname{atan2}\left(1,` is `{ name: "atan2", arg: 1 }`. */
 export function callAtCaret(before: string): { name: string; arg: number } | null {
-  const open: number[] = [];
-  for (const m of before.matchAll(/\\left\(|\\right\)/g)) {
-    if (m[0] === "\\left(") open.push(m.index);
+  // Every pair counts, since `[1,2)` closes a square bracket with a round one.
+  const open: { at: number; round: boolean }[] = [];
+  for (const m of before.matchAll(/\\(left|right)(?![A-Za-z])\s*(.)/g)) {
+    if (m[1] === "left") open.push({ at: m.index, round: m[2] === "(" });
     else open.pop();
   }
-  const start = open.pop();
+  const start = open.findLast((pair) => pair.round)?.at;
   if (start === undefined) return null;
   const head = /(?:\\operatorname\{([A-Za-z0-9_{}]+)\}|\\([A-Za-z]+)|([A-Za-z][A-Za-z0-9]*))\s*$/.exec(before.slice(0, start));
   const name = (head?.[1] ?? head?.[2] ?? head?.[3])?.replace(/[{}]/g, "").toLowerCase();

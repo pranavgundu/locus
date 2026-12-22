@@ -22,6 +22,7 @@
     "test:backend:wasm": "node scripts/check/backend.mjs",
     "test:runtime:wasm": "node scripts/check/runtime.mjs",
     "test:editor:wasm": "node scripts/check/editor.mjs",
+    "test:mathfield": "node scripts/check/mathfield.mjs",
     "test:typesetting": "node scripts/check/katex.mjs all",
     "test:integrals": "node scripts/check/integrals.mjs",
     "test:contours": "node scripts/check/contours.mjs",

@@ -181,6 +181,11 @@ impl Renderer<'_> {
             out.push_str(&format!(" data-caret=\"{at}\""));
         }
         out.push('>');
+        if self.caret_in(path).is_some() || self.selection.as_ref().is_some_and(|s| s.path == *path) {
+            // Nothing wide or high, on the baseline: where the view measures the line from, so a
+            // caret or a selection beside a space or a minus sign still stands a line high.
+            out.push_str("<mspace class=\"mf-sp mf-base\" width=\"0\"></mspace>");
+        }
         out.push_str(&room(self.lead.replace(0.0)));
         if row.is_empty() {
             // Desmos' empty slot: a hidden letter c (0.444em wide) and a line high, filled grey.
@@ -208,6 +213,8 @@ impl Renderer<'_> {
             let left = if matches!(node, Node::Delim { .. }) && previous == Some(Class::Op) { Class::Open } else { class };
             let spaced = match node {
                 Node::Script { .. } | Node::Space(_) => 0,
+                // A property's name follows its dot directly (`L.mean`).
+                Node::Func(_) if i > 0 && matches!(row[i - 1], Node::Char('.')) => 0,
                 // Two bracket groups side by side, one of them stretched, get a thin space (TeX's inner atoms).
                 Node::Delim { body, .. }
                     if i > 0 && matches!(&row[i - 1], Node::Delim { body: before, .. } if height_class(body) > 1 || height_class(before) > 1) => 1,
@@ -299,8 +306,13 @@ impl Renderer<'_> {
                 // Two, three and four primes are single glyphs in the font.
                 let glyphs = ["\u{2032}", "\u{2033}", "\u{2034}", "\u{2057}"];
                 let text = if primes <= 4 { glyphs[primes - 1].to_string() } else { "\u{2032}".repeat(primes) };
-                let mark = if marks.iter().any(|&m| m) { " mf-sel" } else { "" };
-                out.push_str(&format!("<mo class=\"mf-prime{mark}\" {MO}>{text}</mo>"));
+                // One glyph for several nodes: the view divides its width among them, and the
+                // selection says which of them it covers.
+                let mark = match (marks.iter().position(|&m| m), marks.iter().rposition(|&m| m)) {
+                    (Some(from), Some(to)) => format!(" mf-sel\" data-marked=\"{from} {}", to + 1),
+                    _ => String::new(),
+                };
+                out.push_str(&format!("<mo class=\"mf-prime{mark}\" data-primes=\"{primes}\" {MO}>{text}</mo>"));
             }
         };
         let Some((at, _, _)) = script else {
@@ -425,15 +437,16 @@ impl Renderer<'_> {
                 self.slot(node, Step { node: index, slot: 1 }, path, "mf-denom", false, out);
                 out.push_str("</mfrac>");
             }
-            Node::Sqrt { index: has_index, .. } => {
+            Node::Sqrt { index: has_index, body } => {
+                let low = if height_class(body) == 0 { " mf-low" } else { "" };
                 let radicand = usize::from(has_index.is_some());
                 if has_index.is_some() {
-                    out.push_str(&format!("<mroot class=\"mf-sqrt{mark}\">"));
+                    out.push_str(&format!("<mroot class=\"mf-sqrt{low}{mark}\">"));
                     self.slot(node, Step { node: index, slot: radicand }, path, "mf-radicand", false, out);
                     self.slot(node, Step { node: index, slot: 0 }, path, "mf-rindex", true, out);
                     out.push_str("</mroot>");
                 } else {
-                    out.push_str(&format!("<msqrt class=\"mf-sqrt{mark}\">"));
+                    out.push_str(&format!("<msqrt class=\"mf-sqrt{low}{mark}\">"));
                     self.slot(node, Step { node: index, slot: 0 }, path, "mf-radicand", false, out);
                     out.push_str("</msqrt>");
                 }
@@ -443,6 +456,10 @@ impl Renderer<'_> {
                 // The fences stretch to the one row between them, and only to it, and only when it is tall.
                 let class = height_class(body);
                 let fence = |c: char, form: &str| {
+                    if c == '.' {
+                        // `\left.`: nothing drawn, TeX's null delimiter space.
+                        return "<mspace class=\"mf-fence mf-f-none\" width=\"0.12em\"></mspace>".to_string();
+                    }
                     let stretchy = if class == 0 { "false" } else { "true" };
                     let family = match c {
                         '(' | ')' => "paren",
@@ -464,16 +481,16 @@ impl Renderer<'_> {
             }
             Node::BigOp { kind, .. } => {
                 let glyph = kind.glyph();
-                let op = format!("<mo class=\"mf-bigop{mark}\" largeop=\"true\" movablelimits=\"true\" lspace=\"0\" rspace=\"0\" stretchy=\"false\">{glyph}</mo>");
+                let op = format!("<mo class=\"mf-bigop\" largeop=\"true\" movablelimits=\"true\" lspace=\"0\" rspace=\"0\" stretchy=\"false\">{glyph}</mo>");
                 if *kind == BigKind::Int {
                     // An integral keeps its limits beside it. Both are always there, so an empty
                     // one is a box to click; the stylesheet hides empty ones in a field not being edited.
-                    out.push_str(&format!("<msubsup class=\"mf-int\">{}", op.replace("movablelimits=\"true\"", "movablelimits=\"false\"")));
+                    out.push_str(&format!("<msubsup class=\"mf-int{mark}\">{}", op.replace("movablelimits=\"true\"", "movablelimits=\"false\"")));
                     self.slot(node, Step { node: index, slot: 0 }, path, "mf-lower", true, out);
                     self.slot(node, Step { node: index, slot: 1 }, path, "mf-upper", true, out);
                     out.push_str("</msubsup>");
                 } else {
-                    out.push_str(&format!("<munderover class=\"mf-limits\">{op}"));
+                    out.push_str(&format!("<munderover class=\"mf-limits{mark}\">{op}"));
                     self.slot(node, Step { node: index, slot: 0 }, path, "mf-lower", true, out);
                     self.slot(node, Step { node: index, slot: 1 }, path, "mf-upper", true, out);
                     out.push_str("</munderover>");

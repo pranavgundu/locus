@@ -8,6 +8,9 @@ const HINTS: [RegExp, string, string?][] = [
   [/expected 'in' or '='/, "Give each “for” variable its list, like i=[1...10], separated by commas"],
   [/expected a value/, "Something is missing: an operator needs a value on both sides"],
   [/expected '\)'|expected '\]'|unbalanced|mismatched/i, "A bracket is missing its partner", "trouble/"],
+  [/^(sqrt|cbrt|nthroot) expects \d+ argument/i, "Something is missing: the root has nothing under it"],
+  [/lower limit must look like/, "The lower limit names what counts and where it starts, like n=1"],
+  [/needs lower and upper limits|needs both lower and upper limits/, "Fill in both limits, above and below the sign"],
   [/expected '='/, "Write substitutions as name=value"],
   [/too many operators|exceeded its work limit/, "This is too large to compute", "trouble/"],
 ];
@@ -16,7 +19,7 @@ const HINTS: [RegExp, string, string?][] = [
 export function prettyError(e: string) {
   const hint = HINTS.find(([re]) => re.test(e));
   if (hint) return hint[1];
-  const s = e.replace(/ in graph expression$/, "").replace(/ at byte \d+/g, "").replace(/'([^']+)'/g, "“$1”");
+  const s = e.replace(/ in graph expression$/, "").replace(/(\b\d+) argument\(s\)/, (_, n) => `${n} value${n === "1" ? "" : "s"} in its brackets`).replace(/ at byte \d+/g, "").replace(/'([^']+)'/g, "“$1”");
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
@@ -74,6 +77,11 @@ export function explain(error: string | null, ctx: { latex: string; undefinedLet
   if (!error) return { typos };
   const byte = /at byte (\d+)/.exec(error)?.[1];
   const guide = HINTS.find(([re]) => re.test(error))?.[2] ?? (typos.length ? "typing/" : undefined);
+  // `sin` alone is not unknown, it is waiting for its argument; a second `=` in a sum's limit
+  // (`n=k=1`) reads to the engine as a comparison.
+  const name = unknown && ctx.catalog.find((n) => n.toLowerCase() === unknown.toLowerCase());
+  if (name) return { message: `“${name}” needs something to work on, like ${name}(x)`, typos, guide };
+  if (/\\(?:sum|prod)_\{[^{}=]*=[^{}=]*=/.test(ctx.latex)) return { message: prettyError("lower limit must look like"), typos, guide };
   // A single unknown letter of a mistyped word says little; the suggestion says more.
   const message = typos.length && unknown ? undefined : prettyError(error);
   return { message, typos, byte: byte === undefined ? undefined : Number(byte), guide };

@@ -3,7 +3,7 @@ import { keypadTarget } from "./fields";
 import { revealExpressionEditor, touchInputMode, usesTouchKeypad } from "./mobile";
 import { useGraph } from "../state/store";
 import { MathField as Field, type Config } from "../mathfield";
-import { AUTO_COMMANDS, AUTO_OPERATOR_NAMES, UNDERSCORED_FUNCTIONS } from "../lib/words";
+import { AUTO_COMMANDS, AUTO_OPERATOR_NAMES, SCRIPT_BREAKS, UNDERSCORED_FUNCTIONS } from "../lib/words";
 import { isTableMacro } from "../lib/table";
 import { completedTemplate, polarTemplate, type PolarTemplate } from "../lib/polar";
 import { callAtCaret, completions, functionCatalog, insertionSteps, insertsWhole, insideGroup, loadCatalog, type FunctionInfo } from "../lib/catalog";
@@ -12,6 +12,11 @@ import { Hint, type HintState } from "./Hint";
 export type MathAction =
   | { text: string }
   | { latex: string }
+  /** Clipboard text, read by the editor's pasting rules. */
+  | { paste: string }
+  /** A function's name, inserted whole and upright, with its opening bracket. */
+  | { call: string }
+  | "square"
   | "fraction"
   | "integral"
   | "indefinite-integral"
@@ -21,11 +26,15 @@ export type MathAction =
   | "backspace"
   | "undo"
   | "redo";
-export type MathInputHandle = { focus: (atEnd?: boolean | "start") => void; perform: (action: MathAction, focus?: boolean) => void; reflow?: () => void };
+export type MathInputHandle = { focus: (atEnd?: boolean | "start") => void; perform: (action: MathAction, focus?: boolean) => void; reflow?: () => void;
+  /** Put the caret where the LaTeX before it is `before`, or at the end if there is no such place. */
+  focusAfter: (before: string) => void };
 type Props = {
   value: string;
   placeholder?: string;
-  onChange: (latex: string) => void;
+  /** `run` changes where an undo step has to start (a paste, a cut, a keypad key), so it belongs in the
+   *  store's coalescing key: edits with one `run` may merge, others never do. */
+  onChange: (latex: string, run: number) => void;
   onEnter?: () => void;
   /** Called when the row holds just the word `table`; the caller swaps the row for a table. */
   onTable?: () => void;
@@ -53,9 +62,15 @@ const COALESCE_MS = 600;
 const HISTORY_LIMIT = 150;
 
 const NO_HISTORY = -1e9;
+/** Undo runs are numbered across every editor, so a row's next editor never reuses one. */
+let lastRun = 0;
 
 const LETTER = /^[a-z]$/i;
 const MODIFIER = /^(Shift|Control|Alt|Meta|CapsLock|AltGraph|Dead|Process|Unidentified)$/;
+
+/** The letters LaTeX was typed from, for checking that a word still ends at the caret. */
+const typedLetters = (latex: string) =>
+  latex.replace(/\\operatorname\{([A-Za-z]+)\}/g, "$1").replace(/\\([A-Za-z]+) ?/g, "$1").toLowerCase();
 
 /** The editor (`crates/mathfield`, `src/mathfield`) owns rendering, caret,
  *  selection, clipboard, and IME. */
@@ -85,6 +100,16 @@ export function MathInput(props: Props) {
   const hintRef = useRef<HintState | null>(null);
   hintRef.current = hint;
   const dismissed = useRef(false);
+  /** The word Backspace is about to leave, kept if the letters before the caret agree afterwards. */
+  const corrected = useRef<string | null>(null);
+  const run = useRef(0);
+  run.current ||= ++lastRun;
+  /** The edit being made is an undo step of its own: what follows may not merge into it. */
+  const isolated = useRef(false);
+  /** Several edits are one action (accepting a suggestion), so only the first starts a step. */
+  const grouped = useRef(false);
+  /** Where the caret last was in each recent document, since the app's undo hands back only the LaTeX. */
+  const carets = useRef(new Map<string, string>());
   const [, update] = useState(0);
   const refresh = () => update((n) => n + 1);
   const history = useRef<{ past: Snapshot[]; future: Snapshot[]; prev: Snapshot; at: number }>({
@@ -94,10 +119,23 @@ export function MathInput(props: Props) {
     at: NO_HISTORY,
   });
 
+  /** Start a new undo step, here and in the store. */
+  const boundary = () => {
+    if (grouped.current) return;
+    history.current.at = NO_HISTORY;
+    run.current = ++lastRun;
+  };
+  const rememberCaret = (value: string, caret: string) => {
+    const known = carets.current;
+    known.delete(value);
+    known.set(value, caret);
+    if (known.size > HISTORY_LIMIT) known.delete(known.keys().next().value!);
+  };
+
   const publish = (value: string) => {
     if (value !== emitted.current) {
       emitted.current = value;
-      latest.current.onChange(value);
+      latest.current.onChange(value, run.current);
     }
     setLatex(value);
   };
@@ -117,9 +155,23 @@ export function MathInput(props: Props) {
       h.at = performance.now();
     }
     h.prev = { latex: value, caret: field.caretState() };
+    rememberCaret(value, field.caretState());
+    if (corrected.current !== null) {
+      // Fixing a typo keeps the word going: `matrx`, Backspace, `ix` is still `matrix`.
+      const kept = corrected.current;
+      corrected.current = null;
+      if (kept && typedLetters(field.latexAroundCaret().before).endsWith(kept)) {
+        word.current = kept;
+        typedAt.current = stamp(field);
+      }
+    }
     refreshHint();
     setSpoken(null);
     publish(value);
+    if (isolated.current) {
+      isolated.current = false;
+      boundary();
+    }
     refresh();
   };
 
@@ -129,6 +181,7 @@ export function MathInput(props: Props) {
     if (!field || suspended.current) return;
     const h = history.current;
     if (field.latex() === h.prev.latex) h.prev = { latex: h.prev.latex, caret: field.caretState() };
+    rememberCaret(field.latex(), field.caretState());
     refreshHint();
     setSpoken(field.describeCaret());
   };
@@ -166,11 +219,24 @@ export function MathInput(props: Props) {
   updateHintRef.current = updateHint;
   /** Finish the name being typed: its letters are replaced by the whole name, `(` and a slot for each further argument. */
   const acceptHint = (info: FunctionInfo) => {
-    dropStaleWord();
-    const typed = word.current.length;
+    let typed = 0;
+    if (pending.current !== null) {
+      // `speed_`: the name replaces the buffered tail too, and the letters are the ones the list was for.
+      pending.current = null;
+      if (hintRef.current?.kind === "complete") typed = hintRef.current.typed.length;
+    } else {
+      dropStaleWord();
+      typed = word.current.length;
+    }
     word.current = "";
-    fieldRef.current?.eraseLetters(typed);
-    for (const step of insertionSteps(info)) perform.current(step, false);
+    boundary();
+    grouped.current = true;
+    try {
+      fieldRef.current?.eraseLetters(typed);
+      for (const step of insertionSteps(info)) perform.current(step, false);
+    } finally {
+      grouped.current = false;
+    }
     fieldRef.current?.focus();
     updateHintRef.current();
   };
@@ -228,6 +294,7 @@ export function MathInput(props: Props) {
       }
     }
     dropStaleWord();
+    if (field.hasSelection()) boundary();
     // The editor itself never turns letters after a dot into shortcuts: `.null` stays `.null`.
     field.typedText(text);
     word.current = LETTER.test(text) ? word.current + text.toLowerCase() : "";
@@ -256,6 +323,8 @@ export function MathInput(props: Props) {
   const replaceWithMatrix = (typed: number, rows?: number, cols?: number) => {
     const field = fieldRef.current;
     if (!field || !latest.current.onMatrix) return;
+    // The grid splits the row in two, and a fraction, root or script cannot be split: keep the word.
+    if (insideGroup(field.latexAroundCaret().before)) return;
     suspended.current = true;
     let around;
     try {
@@ -317,9 +386,9 @@ export function MathInput(props: Props) {
     if (!element) return;
     const config: MathConfig = {
       scriptsRequireOperand: true,
-      // The break set makes `+ - = < > * ~ ,` leave a sub/superscript instead of extending it, so `x^2*y` and
+      // The break set makes operators, relations and separators leave a sub/superscript instead of extending it, so `x^2*y` and
       // `y_1~m` continue at top level.
-      breakOutOfScripts: "+-=<>~,*",
+      breakOutOfScripts: SCRIPT_BREAKS,
       sumStartsWithNEquals: true,
       // Desmos: digits typed straight after a letter are its subscript (`x1` → x₁).
       autoSubscriptNumerals: true,
@@ -329,7 +398,7 @@ export function MathInput(props: Props) {
       onKey: (_key, event) => {
         const shown = hintRef.current;
         if (shown?.kind === "complete" && !event.metaKey && !event.ctrlKey && !event.altKey) {
-          if (event.key === "Tab") { event.preventDefault(); acceptHint(shown.items[shown.index]); return true; }
+          if (event.key === "Tab" && !event.shiftKey) { event.preventDefault(); acceptHint(shown.items[shown.index]); return true; }
           if (event.key === "Escape") { event.preventDefault(); dismissed.current = true; setHint(null); return true; }
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
@@ -340,8 +409,21 @@ export function MathInput(props: Props) {
         }
         // Caret moves change which call (and argument) the caret is in; look once the editor has acted.
         if (event.key.length > 1 && !MODIFIER.test(event.key)) setTimeout(() => updateHintRef.current(), 0);
+        corrected.current = null;
+        isolated.current = false;
+        const deletes = event.key === "Backspace" || event.key === "Delete";
+        if (deletes && fieldRef.current?.hasSelection()) {
+          // Deleting a selection undoes on its own, so what was typed just before it comes back.
+          boundary();
+          isolated.current = true;
+        } else if (event.key === "Backspace" && pending.current === null && !event.metaKey && !event.ctrlKey && !event.altKey) {
+          dropStaleWord();
+          corrected.current = word.current.slice(0, -1);
+        }
         if ((event.metaKey || event.ctrlKey) && !event.altKey) {
           const letter = event.key.toLowerCase();
+          // Selecting everything moves the caret without an edit.
+          if (letter === "a") setTimeout(() => movedRef.current(), 0);
           if (letter === "z" || letter === "y") {
             event.preventDefault();
             if (pending.current !== null) flushPending(false);
@@ -395,6 +477,12 @@ export function MathInput(props: Props) {
     };
     const settling = ["pointerdown", "paste", "cut"] as const;
     for (const type of settling) element.addEventListener(type, settle, true);
+    // A paste or a cut undoes on its own, however soon it follows the typing.
+    const isolate = () => {
+      boundary();
+      isolated.current = true;
+    };
+    for (const type of ["paste", "cut"] as const) element.addEventListener(type, isolate, true);
     suspended.current = true;
     try {
       field.latex(latest.current.value);
@@ -408,6 +496,7 @@ export function MathInput(props: Props) {
     return () => {
       element.removeEventListener("pointerdown", prepareTouchInput, true);
       for (const type of settling) element.removeEventListener(type, settle, true);
+      for (const type of ["paste", "cut"] as const) element.removeEventListener(type, isolate, true);
       field.destroy();
       fieldRef.current = null;
     };
@@ -417,13 +506,22 @@ export function MathInput(props: Props) {
     const field = fieldRef.current;
     if (!field || props.value === emitted.current || field.latex() === props.value) return;
     emitted.current = props.value;
+    // The document is a different one now (undo, another editor): nothing half-typed belongs in it.
+    pending.current = null;
+    word.current = dims.current = "";
+    setHint(null);
+    const was = field.caretState();
     suspended.current = true;
     try {
       field.latex(props.value);
     } finally {
       suspended.current = false;
     }
-    history.current.prev = { latex: props.value };
+    // Undo puts the caret back where it was in that document; any other change leaves it where it is.
+    const caret = carets.current.get(props.value) ?? (field.host.contains(document.activeElement) ? was : undefined);
+    if (caret) field.restoreCaret(caret);
+    history.current.prev = { latex: props.value, caret: field.caretState() };
+    history.current.at = NO_HISTORY;
     setLatex(props.value);
   }, [props.value]);
 
@@ -436,6 +534,27 @@ export function MathInput(props: Props) {
         field.keyboard.inputMode = touchInputMode();
         if (atEnd === "start") field.moveToLeftEnd();
         else if (atEnd) field.moveToRightEnd();
+        field.focus();
+        refresh();
+      },
+      focusAfter: (before) => {
+        const field = fieldRef.current;
+        if (!field) return;
+        field.moveToRightEnd();
+        const end = field.caretState();
+        suspended.current = true;
+        try {
+          for (let steps = 0; field.latexAroundCaret().before !== before; steps++) {
+            const at = field.caretState();
+            field.keystroke("Left");
+            if (field.caretState() === at || steps > 2000) {
+              field.restoreCaret(end);
+              break;
+            }
+          }
+        } finally {
+          suspended.current = false;
+        }
         field.focus();
         refresh();
       },
@@ -457,28 +576,41 @@ export function MathInput(props: Props) {
     const field = fieldRef.current;
     if (!field) return;
     if (pending.current !== null) flushPending(false);
-    // A keypad edit starts its own undo step.
-    const boundary = () => {
-      history.current.at = NO_HISTORY;
+    // Keypad keys pressed quickly undo together in the app, as typing does; one that replaces a
+    // selection is a step of its own, so what it replaced comes back.
+    const keyed = () => {
+      if (field.hasSelection()) boundary();
+      else if (!grouped.current) history.current.at = NO_HISTORY;
     };
     if (typeof action === "object" && "text" in action) {
-      boundary();
+      keyed();
       for (const character of action.text) typedText(character);
-    } else if (typeof action === "object") {
+    } else if (typeof action === "object" && "paste" in action) {
       boundary();
+      isolated.current = true;
+      field.paste(action.paste);
+    } else if (typeof action === "object" && "call" in action) {
+      keyed();
+      field.write(`\\operatorname{${action.call}}`);
+      typedText("(");
+    } else if (typeof action === "object") {
+      keyed();
       field.write(action.latex);
       editedRef.current();
+    } else if (action === "square") {
+      keyed();
+      field.square();
     } else if (action === "undo") undo();
     else if (action === "redo") redo();
     else if (action === "fraction") {
-      boundary();
+      keyed();
       typedText("/");
     } else if (action === "integral" || action === "indefinite-integral") {
-      boundary();
+      keyed();
       field.write(action === "integral" ? "\\int_{0}^{1}" : "\\int");
       editedRef.current();
     } else {
-      if (action === "backspace") boundary();
+      if (action === "backspace") keyed();
       field.keystroke(
         action === "left" ? "Left" : action === "right" ? "Right" : action === "next" ? "Tab" : "Backspace",
       );
@@ -501,6 +633,7 @@ export function MathInput(props: Props) {
       className={`math-input ${focused ? "is-focused" : ""}`}
       data-math-editor
       data-latex={latex}
+      data-completing={hint?.kind === "complete" && focused ? "" : undefined}
       onMouseDown={() => { word.current = ""; }}
       onFocus={() => {
         if (focused) return;
@@ -526,7 +659,7 @@ export function MathInput(props: Props) {
         refresh();
       }}
     >
-      <div ref={host} className="math-field" aria-label="Math expression" />
+      <div ref={host} className="math-field" />
       {!latex && !focused && (
         <span className="math-placeholder">{props.placeholder ?? "Type an expression"}</span>
       )}

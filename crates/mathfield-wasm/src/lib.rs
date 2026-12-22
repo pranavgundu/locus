@@ -87,7 +87,20 @@ impl Field {
     /// Leave the slot the caret is in; false at the top level.
     #[wasm_bindgen(js_name = exitSlot)]
     pub fn exit_slot(&mut self) -> bool {
+        // A selection left behind would grow to the whole structure, for the next key to replace.
+        self.editor.clear_selection();
         self.editor.move_out_of_slot()
+    }
+
+    /// Select the word at the caret (a double click).
+    #[wasm_bindgen(js_name = selectWord)]
+    pub fn select_word(&mut self) {
+        self.editor.select_word();
+    }
+
+    /// Square the selection or the operand before the caret.
+    pub fn square(&mut self) {
+        self.editor.square();
     }
 
     #[wasm_bindgen(js_name = typeText)]
@@ -108,21 +121,36 @@ impl Field {
             // By word: Ctrl+arrows, or ⌥+arrows on a Mac; the host picks the modifier.
             ("WordLeft", false, _) => if e.move_word_left() { Outcome::Moved } else { Outcome::LeftEdge },
             ("WordRight", false, _) => if e.move_word_right() { Outcome::Moved } else { Outcome::RightEdge },
-            ("WordLeft", true, _) => if e.select_word_left() { Outcome::Moved } else { Outcome::LeftEdge },
-            ("WordRight", true, _) => if e.select_word_right() { Outcome::Moved } else { Outcome::RightEdge },
+            // Selecting never leaves the field, so at an edge it is still only a move.
+            ("WordLeft", true, _) => {
+                e.select_word_left();
+                Outcome::Moved
+            }
+            ("WordRight", true, _) => {
+                e.select_word_right();
+                Outcome::Moved
+            }
             ("WordBackspace", _, _) => if e.delete_word_left() { Outcome::Edited } else { Outcome::DeleteLeftEdge },
             ("WordDelete", _, _) => if e.delete_word_right() { Outcome::Edited } else { Outcome::DeleteRightEdge },
-            // ⇧Home/⇧End, and ⇧⌘←/→ on a Mac, select to either end of the expression.
-            ("Left", true, true) | ("Home", true, _) => {
+            ("LineBackspace", _, _) => if e.delete_to_start() { Outcome::Edited } else { Outcome::DeleteLeftEdge },
+            ("LineDelete", _, _) => if e.delete_to_end() { Outcome::Edited } else { Outcome::DeleteRightEdge },
+            // ⇧Home/⇧End, ⇧↑/⇧↓, and ⇧⌘←/→ on a Mac, select to either end of the expression.
+            ("Left", true, true) | ("Home" | "Up", true, _) => {
                 e.select_to_start();
                 Outcome::Moved
             }
-            ("Right", true, true) | ("End", true, _) => {
+            ("Right", true, true) | ("End" | "Down", true, _) => {
                 e.select_to_end();
                 Outcome::Moved
             }
-            ("Left", true, _) => if e.select_left() { Outcome::Moved } else { Outcome::LeftEdge },
-            ("Right", true, _) => if e.select_right() { Outcome::Moved } else { Outcome::RightEdge },
+            ("Left", true, _) => {
+                e.select_left();
+                Outcome::Moved
+            }
+            ("Right", true, _) => {
+                e.select_right();
+                Outcome::Moved
+            }
             ("Left", false, true) | ("Home", false, _) => {
                 e.move_to_start();
                 Outcome::Moved

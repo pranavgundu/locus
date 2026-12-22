@@ -11,8 +11,10 @@ import { AUTO_COMMANDS } from "../lib/words";
 import { POLAR_TEMPLATES } from "../lib/polar";
 
 const SHORTCUTS = AUTO_COMMANDS.split(" ").filter((w) => w.length >= 3);
-/** Names a typing shortcut would split (`intersection` holds `int`): insert those whole. `cross` is a shortcut for × yet also a function, so its key inserts the function. */
-const insertWhole = (name: string) => SHORTCUTS.some((w) => (w !== name || name === "cross") && name.includes(w));
+/** A function key inserts its name whole: typed letter by letter it would run into the letters before it (`c` then `dot`)
+ *  or be split by a typing shortcut (`intersection` holds `int`). `nthroot` is a shortcut itself and is typed, but
+ *  `cross`, a shortcut for ×, is also a function, and its key means the function. */
+const insertWhole = (name: string) => name === "cross" || !SHORTCUTS.includes(name);
 
 type Action = MathAction | "enter" | "functions" | "abc" | "main" | "greek" | "shift";
 type Key = { label: ReactNode; action: Action; kind?: "num" | "fn" | "op" | "nav" | "dark"; span?: number; gap?: boolean; title?: string };
@@ -24,7 +26,7 @@ const v = (name: string) => t(name, <i>{name}</i>);
 const g = (k: Key): Key => ({ ...k, gap: true });
 
 /** Desmos' layout: variables and relations, the number pad, then navigation. */
-const squared = { ...l("^2", <><i>a</i><sup>2</sup></>), title: "Square" };
+const squared: Key = { label: <><i>a</i><sup>2</sup></>, action: "square", title: "Square" };
 const power = { ...t("^", <><i>a</i><sup><i>b</i></sup></>), title: "Exponent" };
 const root = t("sqrt", <svg viewBox="0 0 28 20" aria-hidden className="h-[19px] w-[27px] fill-none stroke-current" strokeWidth={1.3} strokeLinejoin="round"><path d="M2 11.5 4.5 10l3.5 7.5L12.5 2H27" /></svg>);
 const fraction: Key = { label: "÷", action: "fraction", kind: "op" };
@@ -103,10 +105,8 @@ export function Keypad({ mobile }: { mobile: boolean }) {
   const [pasteError, setPasteError] = useState(false);
   const doPerform = (handle: MathInputHandle, action: MathAction, focus = true) => {
     const call = typeof action === "object" && "text" in action ? /^([a-z]+)\($/.exec(action.text) : null;
-    if (call && insertWhole(call[1])) {
-      handle.perform({ latex: `\\operatorname{${call[1]}}` }, focus);
-      handle.perform({ text: "(" }, focus);
-    } else handle.perform(action, focus);
+    if (call && insertWhole(call[1])) handle.perform({ call: call[1] }, focus);
+    else handle.perform(action, focus);
     if (functions) setFunctions(false);
     if (upper && pad !== "main") setUpper(false);
   };
@@ -165,9 +165,9 @@ export function Keypad({ mobile }: { mobile: boolean }) {
     setPasteError(false);
     const { handle } = destination();
     try {
-      const latex = await navigator.clipboard.readText();
-      if (latex.trim() && pasteTargetIsLive(handle, fields.values(), keypadTarget.current)) {
-        doPerform(handle!, { latex }, false);
+      const text = await navigator.clipboard.readText();
+      if (text.trim() && pasteTargetIsLive(handle, fields.values(), keypadTarget.current)) {
+        doPerform(handle!, { paste: text }, false);
       }
     } catch {
       setPasteError(true);

@@ -1,10 +1,11 @@
+import { flushSync } from "react-dom";
 import { useEffect, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import { MathCell, focusMathCell, type CellMove } from "../Cell";
 import { fields } from "../fields";
 import { num } from "../../lib/format";
 import { cn } from "../ui";
 import { useGraph } from "../../state/store";
-import { MAX_MATRIX_SIZE, afterField, expression, nextInk, resizeMatrix, type ExpressionRow } from "../../state/model";
+import { MAX_MATRIX_SIZE, afterField, expression, joinHalves, nextInk, resizeMatrix, type ExpressionRow } from "../../state/model";
 import { neighbour } from "./navigation";
 
 /** The row's typed matrix: a bracketed grid of cells, navigated like a table, resized by dragging its corner. */
@@ -17,9 +18,9 @@ export function MatrixEditor({ row, grab }: { row: ExpressionRow; grab: MutableR
   const cell = (i: number, j: number) => grid.current?.querySelector<HTMLElement>(`[data-cell="${i}:${j}"]`);
   const go = (i: number, j: number, at: "start" | "end" = "end") => focusMathCell(cell(i, j), at);
   useEffect(() => { if (grab.current) { grab.current = false; requestAnimationFrame(() => go(0, 0)); } }, []);
-  const setCell = (i: number, j: number, text: string) => useGraph.getState().updateRow(row.id, {
+  const setCell = (i: number, j: number, text: string, run: number) => useGraph.getState().updateRow(row.id, {
     matrix: { ...m, cells: m.cells.map((r, a) => (a === i ? r.map((c, b) => (b === j ? text : c)) : r)) },
-  }, `cell:${row.id}:${i}:${j}`);
+  }, `cell:${row.id}:${i}:${j}:${run}`);
   const leave = (dir: -1 | 1) => { const id = neighbour(row.id, dir); if (id) useGraph.getState().focusRow(id, dir === -1); };
   const move = (i: number, j: number, to: CellMove): boolean => {
     const last = i === m.rows - 1;
@@ -52,8 +53,13 @@ export function MatrixEditor({ row, grab }: { row: ExpressionRow; grab: MutableR
   const deleteEmpty = (i: number, j: number) => {
     if (i === 0 && j === 0 && m.cells.every((r) => r.every((c) => c.trim() === ""))) {
       // Backspacing out of an untouched grid takes it away, joining what was either side of it.
-      useGraph.getState().updateRow(row.id, { latex: row.latex + (row.matrixAfter ?? ""), matrix: undefined, matrixAfter: undefined });
-      useGraph.getState().focusRow(row.id);
+      // The caret goes to the join, which only exists once the row's editor holds the joined expression.
+      const [before, after] = joinHalves(row.latex, row.matrixAfter ?? "");
+      // It waits for the cell's editor to finish the key, since this takes that editor away.
+      queueMicrotask(() => {
+        flushSync(() => useGraph.getState().updateRow(row.id, { latex: before + after, matrix: undefined, matrixAfter: undefined }));
+        fields.get(row.id)?.focusAfter(before);
+      });
     } else move(i, j, "left");
   };
   return (
@@ -66,7 +72,7 @@ export function MatrixEditor({ row, grab }: { row: ExpressionRow; grab: MutableR
           {m.cells.flatMap((r, i) => r.map((text, j) => (
             // Each cell is lightly shaded so the grid reads as separate entries, even when empty.
             <MathCell key={`${i}:${j}`} cell={`${i}:${j}`} label={`Row ${i + 1}, column ${j + 1}`} value={text}
-              onChange={(latex) => setCell(i, j, latex)} onMove={(to) => move(i, j, to)} onDeleteEmpty={() => deleteEmpty(i, j)}
+              onChange={(latex, run) => setCell(i, j, latex, run)} onMove={(to) => move(i, j, to)} onDeleteEmpty={() => deleteEmpty(i, j)}
               className="matrix-cell rounded-[4px] bg-[color-mix(in_srgb,var(--text)_7%,transparent)] hover:bg-[color-mix(in_srgb,var(--text)_11%,transparent)] focus-within:bg-graph focus-within:shadow-[inset_0_0_0_1px_var(--rule)]" />
           )))}
         </div>

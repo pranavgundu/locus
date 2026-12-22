@@ -1,7 +1,7 @@
 //! The editing state — a document, a caret and an optional selection — and the
 //! commands that change it.
 use crate::latex;
-use crate::model::{BigKind, Cursor, Node, Row, Step, row_at, row_at_mut};
+use crate::model::{BigKind, Cursor, MAX_DEPTH, Node, Row, Step, row_at, row_at_mut};
 use crate::names;
 use crate::options::Options;
 
@@ -14,10 +14,13 @@ pub struct Editor {
     pub options: Options,
     /// The caret is at the end of a subscript made by typing digits after a letter, which
     /// the next non-digit leaves.
-    auto_subscript: bool,
+    pub(crate) auto_subscript: bool,
     /// A structure word that fired inside a longer word (`point`, `integral`): the document
     /// as it was a moment before, so Backspace can take the conversion back.
     converted: Option<Converted>,
+    /// The bracket pair last opened by typing (its row and index). While it is still empty, a
+    /// closing bracket typed further along the row takes what lies between into it.
+    opened: Option<(Vec<Step>, usize)>,
 }
 
 /// The state either side of a structure word firing mid-word.
@@ -67,6 +70,8 @@ impl Editor {
         self.cursor = Cursor { path: Vec::new(), offset: self.root.len() };
         self.anchor = None;
         self.auto_subscript = false;
+        self.converted = None;
+        self.opened = None;
     }
 
     pub fn latex(&self) -> String {
@@ -81,15 +86,15 @@ impl Editor {
         self.set_latex("");
     }
 
-    fn row(&self) -> &Row {
+    pub(crate) fn row(&self) -> &Row {
         row_at(&self.root, &self.cursor.path).expect("cursor path is valid")
     }
 
-    fn row_mut(&mut self) -> &mut Row {
+    pub(crate) fn row_mut(&mut self) -> &mut Row {
         row_at_mut(&mut self.root, &self.cursor.path).expect("cursor path is valid")
     }
 
-    fn owner_at(&self, depth: usize) -> &Node {
+    pub(crate) fn owner_at(&self, depth: usize) -> &Node {
         let step = self.cursor.path[depth];
         &row_at(&self.root, &self.cursor.path[..depth]).expect("valid path")[step.node]
     }
@@ -162,6 +167,7 @@ impl Editor {
             .drain(selection.start..selection.end);
         self.cursor = Cursor { path: selection.path, offset: selection.start };
         self.anchor = None;
+        self.auto_subscript = false;
         true
     }
 
@@ -169,222 +175,8 @@ impl Editor {
     pub fn cut(&mut self) -> Option<String> {
         let text = self.selected_latex()?;
         self.delete_selection();
+        self.join_scripts(self.cursor.offset, true);
         Some(text)
-    }
-
-    /// Replace the selection (if any) with pasted text.
-    pub fn paste(&mut self, source: &str) {
-        if Self::looks_like_latex(source) {
-            self.write(source);
-            return;
-        }
-        self.delete_selection();
-        // Line breaks and runs of blanks are one space, which separates words (`for`, `with`).
-        let text = source.split_whitespace().collect::<Vec<_>>().join(" ");
-        self.type_pasted(&text);
-    }
-
-    /// Type pasted text. A root written as a call, `sqrt(x)`, fills the radicand with its
-    /// argument instead of opening a bracket pair inside it, as typing `sqrt` then `(` would.
-    fn type_pasted(&mut self, text: &str) {
-        let chars: Vec<char> = text.chars().collect();
-        let mut i = 0;
-        while i < chars.len() {
-            let root = ["sqrt(", "cbrt("].into_iter().find(|w| {
-                chars[i..].iter().copied().take(w.len()).eq(w.chars())
-                    && self.options.auto_commands.contains(&w[..4])
-                    && !(i > 0 && chars[i - 1].is_ascii_alphabetic())
-            });
-            if let Some(word) = root
-                && let Some(close) = Self::matching_paren(&chars, i + word.len() - 1)
-            {
-                self.type_text(&word[..4]);
-                let inner: String = chars[i + word.len()..close].iter().collect();
-                let depth = self.cursor.path.len();
-                self.type_pasted(&inner);
-                self.move_out_to(depth - 1);
-                i = close + 1;
-                continue;
-            }
-            if let Some(end) = self.pasted_call(&chars, i) {
-                if std::mem::take(&mut self.auto_subscript) {
-                    self.move_out_of_slot();
-                }
-                self.insert(Node::Func(chars[i..end].iter().collect()));
-                i = end;
-                continue;
-            }
-            if let Some(next) = self.type_big_operator(&chars, i) {
-                i = next;
-                continue;
-            }
-            let c = chars[i];
-            i += 1;
-            // In ASCII an exponent, subscript or denominator is one term (`x^2/3` is x² over
-            // 3), where typing would keep extending the slot (`x^{2/3}`). Type the term, then leave.
-            let depth = self.cursor.path.len();
-            self.type_char(c);
-            if matches!(c, '^' | '_' | '/') && self.cursor.path.len() > depth {
-                let end = self.term_end(&chars, i, c);
-                let mut term: &[char] = &chars[i..end];
-                if term.first() == Some(&'(') && Self::matching_paren(term, 0) == Some(term.len() - 1) {
-                    term = &term[1..term.len() - 1];
-                }
-                if !term.is_empty() {
-                    let term: String = term.iter().collect();
-                    // The term is the whole slot: a `+` or `-` in it must not step out.
-                    let breaks = std::mem::take(&mut self.options.break_out_of_scripts);
-                    self.type_pasted(&term);
-                    self.options.break_out_of_scripts = breaks;
-                    self.move_out_to(depth);
-                    i = end;
-                }
-            }
-        }
-    }
-
-    /// A name directly before `(` that the typing shortcuts would break up (`intersection`
-    /// and `point3` hold `int`, `cross` is also ×): where it ends, to be inserted whole.
-    fn pasted_call(&self, chars: &[char], at: usize) -> Option<usize> {
-        let starts_name = |c: char| c.is_ascii_alphabetic() || c == '.';
-        if !chars[at].is_ascii_alphabetic() || (at > 0 && starts_name(chars[at - 1])) {
-            return None;
-        }
-        let end = (at..chars.len()).find(|&i| !chars[i].is_ascii_alphanumeric()).unwrap_or(chars.len());
-        if chars.get(end) != Some(&'(') {
-            return None;
-        }
-        let name: String = chars[at..end].iter().collect();
-        let split = ["sum", "prod", "int"]
-            .into_iter()
-            .any(|w| name != w && name.contains(w) && self.options.auto_commands.contains(w));
-        (split || (name == "cross" && self.options.auto_commands.contains("cross"))).then_some(end)
-    }
-
-    /// Where the term after `mark` (`^`, `_` or `/`) starting at `at` ends: a bracketed group,
-    /// or a run of letters, digits or a number (with a sign first), with its primes, a call's
-    /// arguments and factorial marks, then optionally `^` terms (and `_` ones in a denominator).
-    fn term_end(&self, chars: &[char], at: usize, mark: char) -> usize {
-        let mut i = at;
-        if chars.get(i) == Some(&'-') {
-            i += 1;
-        }
-        let start = i;
-        let mut name = false;
-        if chars.get(i) != Some(&'(') {
-            // A number stops at its last digit (`x^2y` is x² times y); a name runs on.
-            let number = chars.get(i).is_some_and(char::is_ascii_digit);
-            while i < chars.len()
-                && (if number { chars[i].is_ascii_digit() || chars[i] == '.' } else { chars[i].is_ascii_alphanumeric() })
-            {
-                i += 1;
-            }
-            name = !number && i > start;
-        }
-        let word: String = chars[start..i].iter().collect();
-        while mark != '_' && name && chars.get(i) == Some(&'\'') {
-            i += 1;
-        }
-        // Only a name is called: `x^2(x+1)` and `x_1(t)` are products. In an exponent it must
-        // be a known one, since `p^k(1-p)` is a product too.
-        let called = name && match mark {
-            '/' => true,
-            '^' => self.options.auto_operator_names.contains(&word) || matches!(word.as_str(), "sqrt" | "cbrt"),
-            _ => false,
-        };
-        if (i == start || called)
-            && chars.get(i) == Some(&'(')
-            && let Some(close) = Self::matching_paren(chars, i)
-        {
-            i = close + 1;
-        }
-        while mark != '_' && i > start && chars.get(i) == Some(&'!') && chars.get(i + 1) != Some(&'=') {
-            i += 1;
-        }
-        if mark == '/' && i > at && chars.get(i) == Some(&'_') {
-            let end = self.term_end(chars, i + 1, '_');
-            if end > i + 1 {
-                i = end;
-            }
-        }
-        if mark != '_' && i > at && chars.get(i) == Some(&'^') {
-            // An exponent in a denominator follows the exponent's rule for calls.
-            let end = self.term_end(chars, i + 1, '^');
-            if end > i + 1 {
-                return end;
-            }
-        }
-        i
-    }
-
-    /// `sum_(k=1)^n`, `prod_1^(2n)` or `int_0^1` at `at`: the operator with its limits filled
-    /// in. Returns where the text goes on, or None if there is no operator with limits here.
-    fn type_big_operator(&mut self, chars: &[char], at: usize) -> Option<usize> {
-        let word = ["sum", "prod", "int"].into_iter().find(|w| {
-            chars[at..].starts_with(&w.chars().collect::<Vec<_>>())
-                && self.options.auto_commands.contains(*w)
-                && !(at > 0 && chars[at - 1].is_ascii_alphabetic())
-        })?;
-        let mut i = at + word.len();
-        let mut limits: [Option<String>; 2] = [None, None];
-        while let Some(&mark @ ('_' | '^')) = chars.get(i) {
-            let slot = usize::from(mark == '^');
-            if limits[slot].is_some() {
-                break;
-            }
-            let (text, next) = Self::limit(chars, i + 1)?;
-            limits[slot] = Some(text);
-            i = next;
-        }
-        if limits.iter().all(Option::is_none) {
-            return None;
-        }
-        self.type_text(word);
-        // The new operator's caret is in its lower limit, which may start as `n=`.
-        self.row_mut().clear();
-        self.cursor.offset = 0;
-        let depth = self.cursor.path.len();
-        self.type_pasted(limits[0].as_deref().unwrap_or(""));
-        self.move_out_to(depth);
-        self.type_char('^');
-        self.type_pasted(limits[1].as_deref().unwrap_or(""));
-        self.move_out_to(depth - 1);
-        Some(i)
-    }
-
-    /// A limit after `_` or `^`: a bracketed group (`(k=1)`) or a run of letters, digits and dots.
-    fn limit(chars: &[char], at: usize) -> Option<(String, usize)> {
-        if chars.get(at) == Some(&'(') {
-            let close = Self::matching_paren(chars, at)?;
-            return Some((chars[at + 1..close].iter().collect(), close + 1));
-        }
-        let end = (at..chars.len())
-            .find(|&i| !(chars[i].is_ascii_alphanumeric() || chars[i] == '.' || (i == at && chars[i] == '-')))
-            .unwrap_or(chars.len());
-        (end > at).then(|| (chars[at..end].iter().collect(), end))
-    }
-
-    /// The index of the `)` closing the `(` at `open`.
-    fn matching_paren(chars: &[char], open: usize) -> Option<usize> {
-        let mut depth = 0;
-        for (i, &c) in chars.iter().enumerate().skip(open) {
-            match c {
-                '(' => depth += 1,
-                ')' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        return Some(i);
-                    }
-                }
-                _ => {}
-            }
-        }
-        None
-    }
-
-    /// A backslash command or a braced script means the text is already LaTeX.
-    fn looks_like_latex(source: &str) -> bool {
-        source.contains('\\') || source.contains("^{") || source.contains("_{")
     }
 
     // ---- typing ----
@@ -398,64 +190,90 @@ impl Editor {
 
     /// Insert LaTeX at the caret, leaving the caret after it.
     pub fn write(&mut self, source: &str) {
-        self.delete_selection();
-        self.auto_subscript = false;
-        let nodes = latex::read(source);
+        if !self.delete_selection() {
+            self.leave_auto_subscript();
+        }
+        let nodes = latex::read_within(source, self.cursor.path.len());
         let count = nodes.len();
         let at = self.cursor.offset;
         self.row_mut().splice(at..at, nodes);
         self.cursor.offset = at + count;
+        // A subscript written beside an exponent (or the reverse) is one script with it.
+        if count > 0 {
+            self.join_scripts(self.cursor.offset, false);
+            if self.cursor.path.len() < MAX_DEPTH {
+                self.join_scripts(at, false);
+            }
+        }
+    }
+
+    /// Step out of the subscript that digits typed after a letter made.
+    fn leave_auto_subscript(&mut self) {
+        if std::mem::take(&mut self.auto_subscript) {
+            self.move_out_of_slot();
+        }
     }
 
     pub fn type_char(&mut self, c: char) {
+        let Some(c) = names::plain(c) else {
+            return;
+        };
+        if c.is_control() {
+            return;
+        }
         if self.has_selection() {
             match c {
-                '(' | '[' | '{' | '|' => return self.wrap_selection(c),
+                '(' | '[' | '{' | '|' | ')' | ']' | '}' => return self.wrap_selection(c),
+                '/' => return self.divide_selection(),
+                '^' | '_' => return self.script_selection(c == '^'),
                 _ => {
                     self.delete_selection();
                 }
             }
         }
         self.anchor = None;
-        if self.auto_subscript && !c.is_ascii_digit() {
+        if !c.is_ascii_digit() {
             // The subscript of `x1` ends where the digits do.
-            self.move_out_of_slot();
+            self.leave_auto_subscript();
         }
-        self.auto_subscript &= c.is_ascii_digit();
         if self.leaves_script_before(c) {
+            // `x^2!=3`: the `!` was the first half of ≠, not a factorial in the exponent.
+            let unequal = c == '=' && self.row().len() > 1 && self.previous() == Some(&Node::Char('!'));
+            if unequal {
+                self.row_mut().pop();
+            }
             self.move_out_of_slot();
+            if unequal {
+                self.insert(Node::Symbol("ne".into()));
+                return;
+            }
         }
         match c {
             '^' => self.script(true),
             '_' => self.script(false),
             '/' => self.fraction(),
-            '(' => self.open_delim('(', ')'),
+            '(' => {
+                self.join_log_base();
+                self.open_delim('(', ')');
+            }
             '[' => self.open_delim('[', ']'),
             '{' => self.open_delim('{', '}'),
             '|' => self.bar(),
             ')' | ']' | '}' => {
-                if !self.close_delim(c) {
+                if !self.close_delim(c) && !self.close_opened(c) {
                     self.insert(Node::Char(c));
                 }
             }
             '*' => self.insert(Node::Symbol("cdot".into())),
+            // The node `\sim` reads back as, so typed and loaded regressions are the same.
+            '~' => self.insert(Node::Symbol("sim".into())),
             ' ' => self.insert(Node::Space(" ".into())),
-            '=' => {
-                let symbol = match self.previous() {
-                    Some(Node::Char('<')) => Some("le"),
-                    Some(Node::Char('>')) => Some("ge"),
-                    Some(Node::Char('!')) => Some("ne"),
-                    _ => None,
-                };
-                match symbol {
-                    Some(name) => {
-                        self.cursor.offset -= 1;
-                        let at = self.cursor.offset;
-                        self.row_mut()[at] = Node::Symbol(name.into());
-                        self.cursor.offset += 1;
-                    }
-                    None => self.insert(Node::Char('=')),
-                }
+            '=' => self.equals(),
+            // `<` typed before an `=` that is already there makes ≤, as typing them in order does.
+            '<' | '>' if self.row().get(self.cursor.offset) == Some(&Node::Char('=')) => {
+                let at = self.cursor.offset;
+                self.row_mut()[at] = Node::Symbol(if c == '<' { "le" } else { "ge" }.into());
+                self.cursor.offset += 1;
             }
             c if c.is_ascii_digit() => {
                 if !self.subscript_digit(c) {
@@ -466,11 +284,92 @@ impl Editor {
                 self.insert(Node::Char(c));
                 self.complete_word();
             }
-            c if c.is_control() => {}
-            '\u{2212}' => self.insert(Node::Char('-')),
+            '√' => self.insert_structure(Node::Sqrt { index: None, body: Vec::new() }, 0, c),
+            '∛' => self.insert_structure(Node::Sqrt { index: Some(vec![Node::Char('3')]), body: Vec::new() }, 1, c),
+            '∑' => self.insert_structure(Node::BigOp { kind: BigKind::Sum, lower: Vec::new(), upper: Vec::new() }, 0, c),
+            '∏' => self.insert_structure(Node::BigOp { kind: BigKind::Prod, lower: Vec::new(), upper: Vec::new() }, 0, c),
+            '∫' => self.insert_structure(Node::BigOp { kind: BigKind::Int, lower: Vec::new(), upper: Vec::new() }, 0, c),
+            '½' | '⅓' | '⅔' | '¼' | '¾' => {
+                let (num, den) = match c {
+                    '½' => ('1', '2'),
+                    '⅓' => ('1', '3'),
+                    '⅔' => ('2', '3'),
+                    '¼' => ('1', '4'),
+                    _ => ('3', '4'),
+                };
+                self.insert(Node::Frac { num: vec![Node::Char(num)], den: vec![Node::Char(den)] });
+            }
+            c if Self::small_digit(c).is_some() => {
+                let (digit, up) = Self::small_digit(c).unwrap();
+                let depth = self.cursor.path.len();
+                if self.previous().is_some_and(Self::attachable) {
+                    self.script(up);
+                }
+                self.insert(Node::Char(digit));
+                self.move_out_to(depth);
+            }
             c if names::name_of(c).is_some() => self.insert(Node::Symbol(names::name_of(c).unwrap().into())),
             c => self.insert(Node::Char(c)),
         }
+    }
+
+    /// The digit a superscript or subscript character shows, and whether it is raised.
+    fn small_digit(c: char) -> Option<(char, bool)> {
+        if let Some(i) = "⁰¹²³⁴⁵⁶⁷⁸⁹".chars().position(|d| d == c) {
+            return Some((char::from(b'0' + i as u8), true));
+        }
+        "₀₁₂₃₄₅₆₇₈₉".chars().position(|d| d == c).map(|i| (char::from(b'0' + i as u8), false))
+    }
+
+    /// `=`, which also completes `<=`, `>=` and `!=`.
+    fn equals(&mut self) {
+        let symbol = match self.previous() {
+            Some(Node::Char('<')) => Some("le"),
+            Some(Node::Char('>')) => Some("ge"),
+            Some(Node::Char('!')) => Some("ne"),
+            _ => None,
+        };
+        if let Some(name) = symbol {
+            let at = self.cursor.offset - 1;
+            self.row_mut()[at] = Node::Symbol(name.into());
+            return;
+        }
+        // A sum's index typed in full, `sumk=1`, replaces the `n=` it starts with.
+        let in_lower = self.cursor.path.last().is_some_and(|s| {
+            s.slot == 0 && matches!(self.owner_at(self.cursor.path.len() - 1), Node::BigOp { .. })
+        });
+        if self.options.sum_starts_with_n_equals
+            && in_lower
+            && self.cursor.offset == 3
+            && matches!(&self.row()[..], [Node::Char('n'), Node::Char('='), Node::Char(c)] if c.is_alphabetic())
+        {
+            self.row_mut().drain(..2);
+            self.cursor.offset = 1;
+        }
+        self.insert(Node::Char('='));
+    }
+
+    /// `log10(` and `log2(` are the logarithms to those bases, not `log` of a product.
+    fn join_log_base(&mut self) {
+        let end = self.cursor.offset;
+        let row = self.row();
+        let is_log = |i: usize| matches!(row.get(i), Some(Node::Func(name)) if name == "log");
+        let (start, name) = match &row[..end] {
+            [.., Node::Char('2')] if end >= 2 && is_log(end - 2) => (end - 2, "log2"),
+            [.., Node::Char('1'), Node::Char('0')] if end >= 3 && is_log(end - 3) => (end - 3, "log10"),
+            _ => return,
+        };
+        self.row_mut().splice(start..end, [Node::Func(name.into())]);
+        self.cursor.offset = start + 1;
+    }
+
+    /// Insert a structure and enter one of its slots, or type `c` where nesting is too deep.
+    fn insert_structure(&mut self, node: Node, slot: usize, c: char) {
+        if self.cursor.path.len() >= MAX_DEPTH {
+            return self.insert(Node::Char(c));
+        }
+        self.insert(node);
+        self.enter_previous(slot, false);
     }
 
     /// Whether `c` typed now should first step out of the script the caret ends.
@@ -484,36 +383,47 @@ impl Editor {
     }
 
     /// Digits after a letter make its subscript, unless the letters and digits so far
-    /// could still become a word (`log10`).
+    /// could still become a word (`log10`) or already are one.
     fn subscript_digit(&mut self, digit: char) -> bool {
-        if self.auto_subscript {
+        if self.auto_subscript || !self.options.auto_subscript_numerals || self.cursor.path.len() >= MAX_DEPTH {
             return false;
         }
-        if !self.options.auto_subscript_numerals {
-            return false;
+        match self.previous() {
+            Some(Node::Char(letter)) if letter.is_alphabetic() => {
+                let end = self.cursor.offset;
+                let mut start = end;
+                let row = self.row();
+                while start > 0 && matches!(&row[start - 1], Node::Char(c) if c.is_ascii_alphabetic()) {
+                    start -= 1;
+                }
+                let mut word: String = row[start..end]
+                    .iter()
+                    .filter_map(|n| if let Node::Char(c) = n { Some(*c) } else { None })
+                    .collect();
+                if word.len() > 1 && self.typed_word(&word).is_some() {
+                    return false;
+                }
+                word.push(digit);
+                if self.options.is_word_prefix(&word) {
+                    return false;
+                }
+            }
+            // A Greek letter is a variable too (`theta1`); π is a number, so `pi2` is a product.
+            Some(Node::Symbol(name))
+                if name != "pi" && names::glyph(name).is_some_and(|g| g.chars().all(char::is_alphabetic)) => {}
+            _ => return false,
         }
-        let Some(Node::Char(letter)) = self.previous() else {
-            return false;
-        };
-        if !letter.is_alphabetic() {
-            return false;
+        // Between a letter and its script, the digit joins that script.
+        let at = self.cursor.offset;
+        if let Some(Node::Script { sub, .. }) = self.row_mut().get_mut(at) {
+            sub.get_or_insert_with(Vec::new).insert(0, Node::Char(digit));
+            let slot = self.script_slot(at, false);
+            self.cursor.path.push(Step { node: at, slot });
+            self.cursor.offset = 1;
+        } else {
+            self.insert(Node::Script { sup: None, sub: Some(vec![Node::Char(digit)]) });
+            self.enter_previous(0, true);
         }
-        let end = self.cursor.offset;
-        let mut start = end;
-        let row = self.row();
-        while start > 0 && matches!(&row[start - 1], Node::Char(c) if c.is_ascii_alphabetic()) {
-            start -= 1;
-        }
-        let word: String = row[start..end]
-            .iter()
-            .filter_map(|n| if let Node::Char(c) = n { Some(*c) } else { None })
-            .chain([digit])
-            .collect();
-        if self.options.is_word_prefix(&word) {
-            return false;
-        }
-        self.insert(Node::Script { sup: None, sub: Some(vec![Node::Char(digit)]) });
-        self.enter_previous(0, true);
         self.auto_subscript = true;
         true
     }
@@ -522,14 +432,14 @@ impl Editor {
         self.cursor.offset.checked_sub(1).and_then(|i| self.row().get(i))
     }
 
-    fn insert(&mut self, node: Node) {
+    pub(crate) fn insert(&mut self, node: Node) {
         let at = self.cursor.offset;
         self.row_mut().insert(at, node);
         self.cursor.offset += 1;
     }
 
     /// Enter slot `slot` of the node just inserted at `offset - 1`.
-    fn enter_previous(&mut self, slot: usize, at_end: bool) {
+    pub(crate) fn enter_previous(&mut self, slot: usize, at_end: bool) {
         let node = self.cursor.offset - 1;
         self.cursor.path.push(Step { node, slot });
         self.cursor.offset = if at_end { self.row().len() } else { 0 };
@@ -627,37 +537,54 @@ impl Editor {
     /// After a letter: read the whole run of letters (and operator names already formed from them) afresh, so
     /// `vector` followed by `field` becomes `vectorfield`.
     fn complete_word(&mut self) {
-        let end = self.cursor.offset;
-        let (start, letters) = {
-            let row = self.row();
-            let mut start = end;
-            while start > 0 {
-                match &row[start - 1] {
-                    Node::Char(c) if c.is_ascii_alphabetic() => start -= 1,
-                    Node::Func(name) if self.options.auto_operator_names.contains(name) => start -= 1,
-                    _ => break,
-                }
+        let mut end = self.cursor.offset;
+        let row = self.row();
+        let mut start = end;
+        // Far enough back for any word; a run longer than that is not read afresh every time.
+        let far = end.saturating_sub(4 * self.options.longest_word());
+        while start > far {
+            match &row[start - 1] {
+                Node::Char(c) if c.is_ascii_alphabetic() => start -= 1,
+                Node::Func(name) if self.options.auto_operator_names.contains(name) => start -= 1,
+                _ => break,
             }
-            // Letters after a dot name a property (`.mean`), never a typing shortcut.
-            if start > 0 && matches!(&row[start - 1], Node::Char('.')) {
-                return;
+        }
+        // Letters after a dot name a property (`.mean`), never a typing shortcut.
+        if start > 0 && matches!(&row[start - 1], Node::Char('.')) {
+            return;
+        }
+        // `psin` and `xint` pass through ψ and ξ on the way to a word that starts inside them.
+        if start > 0
+            && let Node::Symbol(name) = &row[start - 1]
+            && matches!(name.as_str(), "psi" | "xi")
+        {
+            let (letters, _) = Self::letters_of(&row[start - 1..end]);
+            if ["sin", "int", "infinity"].iter().any(|w| {
+                letters.ends_with(w) && letters.len() - w.len() < name.len() && self.typed_word(w).is_some()
+            }) {
+                start -= 1;
             }
-            let letters: String = row[start..end]
-                .iter()
-                .map(|n| match n {
-                    Node::Char(c) => c.to_string(),
-                    Node::Func(name) => name.clone(),
-                    _ => String::new(),
-                })
-                .collect();
-            (start, letters)
-        };
+        }
+        let (mut letters, mut words) = Self::letters_of(&row[start..end]);
+        // A letter typed into the middle of a word (`sn` to `sin`) completes it.
+        let after = row[end..].iter().take_while(|n| matches!(n, Node::Char(c) if c.is_ascii_alphabetic())).count();
+        if after > 0 {
+            let (whole, _) = Self::letters_of(&row[start..end + after]);
+            if self.typed_word(&whole).is_some() {
+                letters = whole;
+                end += after;
+            }
+        }
         for word in ["nthroot", "sqrt", "cbrt", "sum", "prod", "int"] {
+            let from = letters.len().wrapping_sub(word.len());
             if self.options.auto_commands.contains(word)
                 && letters.ends_with(word)
+                // `sint` is sin t: the shortcut may not take letters of a name already formed.
+                && !words.iter().any(|w| w.start < from && from < w.end)
+                && self.cursor.path.len() < MAX_DEPTH
                 && let Some(Typed::Structure(node, slot)) = self.typed_word(word)
             {
-                let mut replacement = self.segment(&letters[..letters.len() - word.len()]);
+                let mut replacement = self.segment(&letters[..from]);
                 // Mid-word (`point`), or the start of a longer operator name (`int` of `integral`).
                 let longer_name = self.options.auto_operator_names.iter().any(|n| n.len() > word.len() && n.starts_with(word));
                 let before = (letters.len() > word.len() || longer_name).then(|| (self.root.clone(), self.cursor.clone()));
@@ -680,7 +607,25 @@ impl Editor {
                 return;
             }
         }
-        let replacement = self.segment(&letters);
+        let mut replacement = self.segment(&letters);
+        // `absin` is a b sin, not abs followed by loose letters.
+        if let Some(split) = self.late_word(&letters, &replacement) {
+            replacement = split;
+        } else if let Some(broken) = words.iter().rposition(|w| Self::splits(&replacement, w)) {
+            // A name put there whole keeps its letters: read only what follows it.
+            let from = words[broken].end;
+            letters.drain(..from);
+            let mut at = 0;
+            while at < from {
+                at += match &self.row()[start] {
+                    Node::Func(name) => name.len(),
+                    _ => 1,
+                };
+                start += 1;
+            }
+            words.clear();
+            replacement = self.segment(&letters);
+        }
         if self.row()[start..end] != replacement[..] {
             let count = replacement.len();
             self.row_mut().splice(start..end, replacement);
@@ -688,9 +633,82 @@ impl Editor {
         }
     }
 
+    /// The letters a run of nodes was typed from, and where the names in it lie among them.
+    fn letters_of(nodes: &[Node]) -> (String, Vec<std::ops::Range<usize>>) {
+        let mut letters = String::new();
+        let mut words = Vec::new();
+        for node in nodes {
+            match node {
+                Node::Char(c) => letters.push(*c),
+                Node::Symbol(name) => letters.push_str(name),
+                Node::Func(name) => {
+                    words.push(letters.len()..letters.len() + name.len());
+                    letters.push_str(name);
+                }
+                _ => {}
+            }
+        }
+        (letters, words)
+    }
+
+    /// Whether reading a run as `nodes` cuts through the letters at `word`.
+    fn splits(nodes: &[Node], word: &std::ops::Range<usize>) -> bool {
+        let mut at = 0;
+        nodes.iter().any(|node| {
+            at += match node {
+                Node::Symbol(name) | Node::Func(name) => name.len(),
+                _ => 1,
+            };
+            word.start < at && at < word.end
+        })
+    }
+
+    /// `letters` read so that they end in a word, when `read` ends in letters left over from an
+    /// earlier name, ψ or ξ that overlaps it (`abs`, i, n).
+    fn late_word(&self, letters: &str, read: &[Node]) -> Option<Vec<Node>> {
+        if !matches!(read.last(), Some(Node::Char(_))) || self.options.is_word_prefix(letters) {
+            return None;
+        }
+        let mut at = 0;
+        let mut last = 0..0;
+        for node in read {
+            let len = match node {
+                Node::Func(name) | Node::Symbol(name) => name.len(),
+                _ => 1,
+            };
+            if matches!(node, Node::Func(_)) || matches!(node, Node::Symbol(s) if matches!(s.as_str(), "psi" | "xi")) {
+                last = at..at + len;
+            }
+            at += len;
+        }
+        let (from, word) = (last.start + 1..last.end)
+            .filter(|&i| letters.len() - i > 2)
+            .find_map(|i| Some((i, self.word_node(letters.get(i..)?)?)))?;
+        let mut nodes = self.segment(&letters[..from]);
+        nodes.push(word);
+        Some(nodes)
+    }
+
+    /// Letters brought together by a deletion that now spell exactly one word become it.
+    fn join_word(&mut self) {
+        let row = self.row();
+        let letter = |n: &Node| matches!(n, Node::Char(c) if c.is_ascii_alphabetic());
+        let at = self.cursor.offset;
+        let start = at - row[..at].iter().rev().take_while(|n| letter(n)).count();
+        let end = at + row[at..].iter().take_while(|n| letter(n)).count();
+        if start == at || end == at || (start > 0 && matches!(row[start - 1], Node::Char('.'))) {
+            return;
+        }
+        let (word, _) = Self::letters_of(&row[start..end]);
+        if let Some(node) = self.word_node(&word) {
+            self.row_mut().splice(start..end, [node]);
+            self.cursor.offset = start + 1;
+        }
+    }
+
     /// Whether `node` is something a script can attach to.
     fn attachable(node: &Node) -> bool {
-        node.is_operand() || matches!(node, Node::Func(_) | Node::BigOp { .. })
+        node.is_operand() || matches!(node, Node::Func(_) | Node::BigOp { .. } | Node::Char(')' | ']' | '}'))
     }
 
     /// `^` or `_` typed inside a slot whose owner takes the other script: the second
@@ -704,7 +722,7 @@ impl Editor {
         match self.owner_at(depth) {
             Node::BigOp { .. } if (up && step.slot == 0) || (!up && step.slot == 1) => {
                 self.cursor.path[depth].slot = usize::from(up);
-                self.cursor.offset = 0;
+                self.cursor.offset = self.row().len();
                 return true;
             }
             Node::Script { sup, sub } => {
@@ -738,8 +756,40 @@ impl Editor {
                 .is_some_and(|n| n.is_operand() || matches!(n, Node::Func(_)))
     }
 
+    /// Drop the spaces before the caret when an operand comes before them: `x / 2` and `x ^2`
+    /// mean the same as without the blanks.
+    fn skip_spaces_to_operand(&mut self) {
+        let end = self.cursor.offset;
+        let row = self.row();
+        let start = end - row[..end].iter().rev().take_while(|n| matches!(n, Node::Space(_))).count();
+        let operand = start > 0
+            && (row[start - 1].is_operand()
+                || matches!(row[start - 1], Node::Char(')' | ']' | '}'))
+                || Self::ends_in_postfix(&row[..start]));
+        if operand && start < end {
+            self.row_mut().drain(start..end);
+            self.cursor.offset = start;
+        }
+    }
+
     fn script(&mut self, up: bool) {
+        // `sum_`: the limit is about to be typed in full, so the `n=` it starts with goes.
+        if !up
+            && self.options.sum_starts_with_n_equals
+            && self.cursor.offset == 2
+            && self.row()[..] == [Node::Char('n'), Node::Char('=')]
+            && self.cursor.path.last().is_some_and(|s| s.slot == 0)
+            && matches!(self.owner_at(self.cursor.path.len() - 1), Node::BigOp { .. })
+        {
+            self.row_mut().clear();
+            self.cursor.offset = 0;
+            return;
+        }
         if self.switch_script_slot(up) {
+            return;
+        }
+        self.skip_spaces_to_operand();
+        if self.cursor.path.len() >= MAX_DEPTH {
             return;
         }
         if self.options.scripts_require_operand
@@ -772,7 +822,18 @@ impl Editor {
             return;
         }
         if let Some(Node::BigOp { .. }) = self.previous() {
-            self.enter_previous(usize::from(up), false);
+            self.enter_previous(usize::from(up), true);
+            return;
+        }
+        // Between a base and its script: the other half of that script, or the one there.
+        let at = self.cursor.offset;
+        if at > 0
+            && let Some(Node::Script { sup, sub }) = self.row_mut().get_mut(at)
+        {
+            (if up { sup } else { sub }).get_or_insert_with(Vec::new);
+            let slot = self.script_slot(at, up);
+            self.cursor.path.push(Step { node: at, slot });
+            self.cursor.offset = 0;
             return;
         }
         let node = if up {
@@ -793,6 +854,7 @@ impl Editor {
     }
 
     fn fraction(&mut self) {
+        self.skip_spaces_to_operand();
         // The numerator is the run of operands before the caret.
         let end = self.cursor.offset;
         let mut start = end;
@@ -800,40 +862,200 @@ impl Editor {
             let row = self.row();
             loop {
                 while start > 0 && (row[start - 1].is_operand() || Self::ends_in_postfix(&row[..start])) {
+                    // The dots of a range (`[1...n/2]`) end the operand.
+                    let dots = row[..start].iter().rev().take_while(|n| matches!(n, Node::Char('.'))).count();
+                    if dots > 1 {
+                        break;
+                    }
                     start -= 1;
+                }
+                // Loose brackets are one operand with what they hold.
+                if start > 0
+                    && let Some(open) = Self::loose_open(&row[..start])
+                {
+                    start = open;
+                    continue;
                 }
                 // A function applied to a bracket is one operand: `sin(x)/2` divides `sin(x)`.
                 let applied = start > 0
                     && matches!(row[start - 1], Node::Func(_))
-                    && matches!(row.get(start), Some(Node::Delim { .. } | Node::Script { .. } | Node::Char('\'')));
+                    && matches!(row.get(start), Some(Node::Delim { .. } | Node::Script { .. } | Node::Char('\'' | '(')));
                 if !applied {
                     break;
                 }
                 start -= 1;
             }
         }
+        self.divide(start, end);
+    }
+
+    /// Put the nodes from `start` to `end` over an empty denominator, and enter the first blank.
+    fn divide(&mut self, start: usize, end: usize) {
+        if self.cursor.path.len() + 1 + Self::depth(&self.row()[start..end]) > MAX_DEPTH {
+            return self.insert(Node::Char('/'));
+        }
         let num: Row = self.row_mut().drain(start..end).collect();
         self.cursor.offset = start;
+        let slot = usize::from(!num.is_empty());
         self.insert(Node::Frac { num, den: Vec::new() });
-        self.enter_previous(1, false);
+        self.enter_previous(slot, false);
+    }
+
+    /// Where the loose bracket closed by the last of `nodes` was opened.
+    fn loose_open(nodes: &[Node]) -> Option<usize> {
+        if !matches!(nodes.last(), Some(Node::Char(')' | ']'))) {
+            return None;
+        }
+        let mut depth = 0;
+        for (i, node) in nodes.iter().enumerate().rev() {
+            match node {
+                Node::Char(')' | ']') => depth += 1,
+                Node::Char('(' | '[') => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(i);
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// How many structures deep `nodes` go.
+    fn depth(nodes: &[Node]) -> usize {
+        nodes
+            .iter()
+            .filter(|n| n.slot_count() > 0)
+            .map(|n| 1 + (0..n.slot_count()).filter_map(|i| n.slot(i)).map(|r| Self::depth(r)).max().unwrap_or(0))
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// The selection widened so that it never starts with a script cut off from its base.
+    fn whole_selection(&self) -> Option<Selection> {
+        let mut selection = self.selection()?;
+        let row = row_at(&self.root, &selection.path)?;
+        while selection.start > 0 && matches!(row[selection.start], Node::Script { .. }) {
+            selection.start -= 1;
+        }
+        Some(selection)
+    }
+
+    /// `/` typed over a selection divides it.
+    fn divide_selection(&mut self) {
+        let Some(Selection { path, start, end }) = self.whole_selection() else {
+            return;
+        };
+        self.cursor = Cursor { path, offset: end };
+        self.anchor = None;
+        self.divide(start, end);
+    }
+
+    /// `^` or `_` typed over a selection applies to all of it, in brackets unless it is one
+    /// thing already.
+    fn script_selection(&mut self, up: bool) {
+        let Some(selection) = self.whole_selection() else {
+            return;
+        };
+        let row = row_at(&self.root, &selection.path).expect("valid path");
+        let nodes = &row[selection.start..selection.end];
+        let one = match nodes {
+            [Node::Frac { .. } | Node::Script { .. }] => false,
+            [node] => Self::attachable(node),
+            _ => nodes.iter().all(|n| matches!(n, Node::Char(c) if c.is_ascii_digit() || *c == '.')),
+        };
+        if one {
+            self.cursor = Cursor { path: selection.path, offset: selection.end };
+            self.anchor = None;
+            self.auto_subscript = false;
+        } else {
+            self.wrap_selection('(');
+        }
+        self.script(up);
     }
 
     fn open_delim(&mut self, open: char, close: char) {
+        if self.cursor.path.len() >= MAX_DEPTH {
+            return self.insert(Node::Char(open));
+        }
+        // A closing bracket already waiting further along is this one's.
+        let at = self.cursor.offset;
+        if open != '|'
+            && let Some(end) = self.loose_close(at)
+        {
+            let row = self.row_mut();
+            let mut body: Row = row.drain(at..=end).collect();
+            let close = match body.pop() {
+                Some(Node::Char(c)) => c,
+                _ => close,
+            };
+            row.insert(at, Node::Delim { open, close, body });
+            self.cursor.offset += 1;
+            self.enter_previous(0, false);
+            return;
+        }
         self.insert(Node::Delim { open, close, body: Vec::new() });
+        self.opened = (open != '|').then(|| (self.cursor.path.clone(), at));
         self.enter_previous(0, false);
     }
 
+    /// The first closing bracket character at or after `from` that nothing in the row opens.
+    fn loose_close(&self, from: usize) -> Option<usize> {
+        if Self::depth(&self.row()[from..]) + self.cursor.path.len() >= MAX_DEPTH {
+            return None;
+        }
+        let mut depth = 0;
+        for (i, node) in self.row().iter().enumerate().skip(from) {
+            match node {
+                Node::Char('(' | '[' | '{') => depth += 1,
+                Node::Char(')' | ']' | '}') if depth == 0 => return Some(i),
+                Node::Char(')' | ']' | '}') => depth -= 1,
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// A closing bracket with no pair around the caret: if the pair opened last is still empty
+    /// earlier in this row (`(` typed in front of `x+1`), it takes in everything up to here.
+    fn close_opened(&mut self, close: char) -> bool {
+        let Some((path, node)) = self.opened.take() else {
+            return false;
+        };
+        let end = self.cursor.offset;
+        if path != self.cursor.path || node + 1 >= end {
+            return false;
+        }
+        let fits = matches!(&self.row()[node], Node::Delim { open, body, .. }
+            if body.is_empty() && matches!((open, close), ('(' | '[', ')' | ']') | ('{', '}')));
+        if !fits || Self::depth(&self.row()[node + 1..end]) + path.len() >= MAX_DEPTH {
+            return false;
+        }
+        let inside: Row = self.row_mut().drain(node + 1..end).collect();
+        if let Node::Delim { close: end, body, .. } = &mut self.row_mut()[node] {
+            *end = close;
+            *body = inside;
+        }
+        self.cursor.offset = node + 1;
+        true
+    }
+
     /// Put the selection inside a new bracket pair, leaving the caret after it.
-    fn wrap_selection(&mut self, open: char) {
-        let Some(selection) = self.selection() else {
+    fn wrap_selection(&mut self, bracket: char) {
+        let Some(selection) = self.whole_selection() else {
             return;
         };
-        let close = match open {
-            '(' => ')',
-            '[' => ']',
-            '{' => '}',
-            c => c,
+        let (open, close) = match bracket {
+            '(' | ')' => ('(', ')'),
+            '[' | ']' => ('[', ']'),
+            '{' | '}' => ('{', '}'),
+            c => (c, c),
         };
+        let row = row_at(&self.root, &selection.path).expect("valid path");
+        if selection.path.len() + 1 + Self::depth(&row[selection.start..selection.end]) > MAX_DEPTH {
+            return;
+        }
         let body: Row = row_at_mut(&mut self.root, &selection.path)
             .expect("valid path")
             .splice(selection.start..selection.end, [Node::Delim { open, close, body: Vec::new() }])
@@ -843,15 +1065,21 @@ impl Editor {
         }
         self.cursor = Cursor { path: selection.path, offset: selection.start + 1 };
         self.anchor = None;
+        self.auto_subscript = false;
     }
 
     fn bar(&mut self) {
-        // A bar closes an absolute value the caret is inside, and otherwise opens one. In a
-        // pair with nothing in it yet it opens another: `||x||` nests.
-        let in_empty_pair = !self.cursor.path.is_empty()
-            && self.row().is_empty()
-            && matches!(self.owner_at(self.cursor.path.len() - 1), Node::Delim { open: '|', .. });
-        if !in_empty_pair && self.close_delim('|') {
+        // A bar closes an absolute value the caret is inside, and otherwise opens one. Where
+        // nothing before it could be closed it opens another: `||x||`, `|x+|y||`.
+        let opens = match self.previous() {
+            None => true,
+            Some(Node::Char(c)) => matches!(c, '+' | '-' | '=' | '<' | '>' | ',' | ':' | ';' | '(' | '[' | '{'),
+            Some(Node::Symbol(name)) => {
+                matches!(name.as_str(), "cdot" | "times" | "pm" | "mp" | "div" | "le" | "ge" | "ne" | "approx" | "to" | "sim")
+            }
+            _ => false,
+        };
+        if !opens && self.close_delim('|') {
             return;
         }
         self.open_delim('|', '|');
@@ -859,33 +1087,31 @@ impl Editor {
 
     /// Step out of the nearest enclosing bracket pair closed by `close`. A round or
     /// square closer may also end a pair opened the other way: `[1,2)` is an interval.
+    /// What follows the caret inside the pair is left outside it.
     fn close_delim(&mut self, close: char) -> bool {
-        if matches!(close, ')' | ']') {
-            for depth in (0..self.cursor.path.len()).rev() {
-                let step = self.cursor.path[depth];
-                let parent_path: Vec<Step> = self.cursor.path[..depth].to_vec();
-                let parent = row_at_mut(&mut self.root, &parent_path).expect("valid path");
-                if let Node::Delim { open, close: end, .. } = &mut parent[step.node]
-                    && matches!(open, '(' | '[')
-                {
-                    *end = close;
-                    self.cursor.path.truncate(depth);
-                    self.cursor.offset = step.node + 1;
-                    return true;
-                }
-            }
+        let Some(depth) = (0..self.cursor.path.len()).rev().find(|&depth| match self.owner_at(depth) {
+            Node::Delim { open: '(' | '[', .. } if matches!(close, ')' | ']') => true,
+            Node::Delim { close: c, .. } => *c == close && !matches!(close, ')' | ']'),
+            _ => false,
+        }) else {
             return false;
+        };
+        let rest: Row = if depth + 1 == self.cursor.path.len() {
+            let at = self.cursor.offset;
+            self.row_mut().drain(at..).collect()
+        } else {
+            Vec::new()
+        };
+        let step = self.cursor.path[depth];
+        self.cursor.path.truncate(depth);
+        if let Node::Delim { close: end, .. } = &mut self.row_mut()[step.node] {
+            *end = close;
         }
-        for depth in (0..self.cursor.path.len()).rev() {
-            let step = self.cursor.path[depth];
-            let parent = row_at(&self.root, &self.cursor.path[..depth]).expect("valid path");
-            if matches!(&parent[step.node], Node::Delim { close: c, .. } if *c == close) {
-                self.cursor.path.truncate(depth);
-                self.cursor.offset = step.node + 1;
-                return true;
-            }
-        }
-        false
+        let after = step.node + 1;
+        self.row_mut().splice(after..after, rest);
+        self.cursor.offset = after;
+        self.opened = None;
+        true
     }
 
     // ---- movement ----
@@ -893,6 +1119,7 @@ impl Editor {
     /// Leave the slot the caret is in, to just after the node that owns it.
     pub fn move_out_of_slot(&mut self) -> bool {
         self.auto_subscript = false;
+        self.anchor = None;
         match self.cursor.path.pop() {
             Some(step) => {
                 self.cursor.offset = step.node + 1;
@@ -903,7 +1130,7 @@ impl Editor {
     }
 
     /// Leave slots until only `depth` enclose the caret.
-    fn move_out_to(&mut self, depth: usize) {
+    pub(crate) fn move_out_to(&mut self, depth: usize) {
         while self.cursor.path.len() > depth {
             self.move_out_of_slot();
         }
@@ -956,27 +1183,62 @@ impl Editor {
         self.step_left()
     }
 
+    /// Whether a selection from `anchor` takes in node `node` of the caret's row as a whole: it
+    /// began in this row or beyond it, not inside that node.
+    fn jumps_over(&self, anchor: &Cursor, node: usize) -> bool {
+        anchor.path.starts_with(&self.cursor.path) && anchor.path.get(self.cursor.path.len()).is_none_or(|s| s.node != node)
+    }
+
     /// Extend the selection one step; returns false at the edge of the document.
     pub fn select_right(&mut self) -> bool {
+        self.auto_subscript = false;
         let anchor = self.anchor.clone().unwrap_or_else(|| self.cursor.clone());
-        let moved = self.step_right();
+        // Over a structure whole: a selection that starts outside it cannot end inside it.
+        let moved = if self.row().get(self.cursor.offset).is_some() && self.jumps_over(&anchor, self.cursor.offset) {
+            self.cursor.offset += 1;
+            true
+        } else {
+            self.step_right()
+        };
         self.anchor = Some(anchor);
         moved
     }
 
     pub fn select_left(&mut self) -> bool {
+        self.auto_subscript = false;
         let anchor = self.anchor.clone().unwrap_or_else(|| self.cursor.clone());
-        let moved = self.step_left();
+        // Over a structure whole: a selection that starts outside it cannot end inside it.
+        let moved = if self.cursor.offset > 0 && self.jumps_over(&anchor, self.cursor.offset - 1) {
+            self.cursor.offset -= 1;
+            true
+        } else {
+            self.step_left()
+        };
         self.anchor = Some(anchor);
         moved
+    }
+
+    /// The slots of a node in the order the arrows and Tab visit them: as numbered, but a
+    /// subscript before its superscript, so that leaving an exponent leaves the script.
+    fn visit_order(node: &Node) -> &'static [usize] {
+        match node {
+            Node::Script { sup: Some(_), sub: Some(_) } => &[1, 0],
+            node => &[0, 1][..node.slot_count()],
+        }
+    }
+
+    /// The slot visited after (or before) `slot`, if there is one.
+    fn next_slot(node: &Node, slot: usize, forward: bool) -> Option<usize> {
+        let order = Self::visit_order(node);
+        let at = order.iter().position(|&s| s == slot)?;
+        if forward { order.get(at + 1).copied() } else { at.checked_sub(1).map(|i| order[i]) }
     }
 
     fn step_right(&mut self) -> bool {
         let row = self.row();
         if let Some(node) = row.get(self.cursor.offset) {
-            if node.slot_count() > 0 {
-                let node_index = self.cursor.offset;
-                self.cursor.path.push(Step { node: node_index, slot: 0 });
+            if let Some(&slot) = Self::visit_order(node).first() {
+                self.cursor.path.push(Step { node: self.cursor.offset, slot });
                 self.cursor.offset = 0;
             } else {
                 self.cursor.offset += 1;
@@ -984,48 +1246,43 @@ impl Editor {
             return true;
         }
         // End of a row: the next slot of the owner, or out of it.
-        match self.cursor.path.last().copied() {
-            None => false,
-            Some(step) => {
-                let depth = self.cursor.path.len() - 1;
-                if step.slot + 1 < self.owner_at(depth).slot_count() {
-                    self.cursor.path[depth].slot += 1;
-                    self.cursor.offset = 0;
-                } else {
-                    self.cursor.path.pop();
-                    self.cursor.offset = step.node + 1;
-                }
-                true
-            }
+        let Some(step) = self.cursor.path.last().copied() else {
+            return false;
+        };
+        let depth = self.cursor.path.len() - 1;
+        if let Some(slot) = Self::next_slot(self.owner_at(depth), step.slot, true) {
+            self.cursor.path[depth].slot = slot;
+            self.cursor.offset = 0;
+        } else {
+            self.cursor.path.pop();
+            self.cursor.offset = step.node + 1;
         }
+        true
     }
 
     fn step_left(&mut self) -> bool {
         if self.cursor.offset > 0 {
             let index = self.cursor.offset - 1;
-            let slots = self.row()[index].slot_count();
-            if slots > 0 {
-                self.cursor.path.push(Step { node: index, slot: slots - 1 });
+            if let Some(&slot) = Self::visit_order(&self.row()[index]).last() {
+                self.cursor.path.push(Step { node: index, slot });
                 self.cursor.offset = self.row().len();
             } else {
                 self.cursor.offset = index;
             }
             return true;
         }
-        match self.cursor.path.last().copied() {
-            None => false,
-            Some(step) => {
-                if step.slot > 0 {
-                    let depth = self.cursor.path.len() - 1;
-                    self.cursor.path[depth].slot -= 1;
-                    self.cursor.offset = self.row().len();
-                } else {
-                    self.cursor.path.pop();
-                    self.cursor.offset = step.node;
-                }
-                true
-            }
+        let Some(step) = self.cursor.path.last().copied() else {
+            return false;
+        };
+        let depth = self.cursor.path.len() - 1;
+        if let Some(slot) = Self::next_slot(self.owner_at(depth), step.slot, false) {
+            self.cursor.path[depth].slot = slot;
+            self.cursor.offset = self.row().len();
+        } else {
+            self.cursor.path.pop();
+            self.cursor.offset = step.node;
         }
+        true
     }
 
     // ---- words ----
@@ -1147,6 +1404,7 @@ impl Editor {
         let start = Self::word_start(self.row(), end);
         self.row_mut().drain(start..end);
         self.cursor.offset = start;
+        self.join_scripts(start, true);
         true
     }
 
@@ -1161,7 +1419,60 @@ impl Editor {
         }
         let end = Self::word_end(self.row(), start);
         self.row_mut().drain(start..end);
+        self.join_scripts(start, true);
         true
+    }
+
+    /// Delete from the caret to the start of its row (⌘⌫); at the start, what Backspace does.
+    pub fn delete_to_start(&mut self) -> bool {
+        if self.has_selection() || self.cursor.offset == 0 {
+            return self.backspace();
+        }
+        self.anchor = Some(Cursor { path: self.cursor.path.clone(), offset: 0 });
+        self.delete_selection()
+    }
+
+    /// Delete from the caret to the end of its row (⌘⌦).
+    pub fn delete_to_end(&mut self) -> bool {
+        let end = self.row().len();
+        if self.has_selection() || self.cursor.offset == end {
+            return self.delete();
+        }
+        self.anchor = Some(Cursor { path: self.cursor.path.clone(), offset: end });
+        self.delete_selection()
+    }
+
+    /// Select the word the caret is in or beside (a double click).
+    pub fn select_word(&mut self) {
+        self.auto_subscript = false;
+        let row = self.row();
+        let at = self.cursor.offset;
+        let end = if at < row.len() { Self::word_end(row, at) } else { at };
+        let start = if end > 0 { Self::word_start(row, end) } else { 0 };
+        self.anchor = Some(Cursor { path: self.cursor.path.clone(), offset: start });
+        self.cursor.offset = end;
+    }
+
+    /// Square the selection or the operand before the caret, in brackets where it needs
+    /// them; the caret ends after it. Does nothing without an operand.
+    pub fn square(&mut self) {
+        if self.has_selection() {
+            self.type_char('^');
+        } else if matches!(self.previous(), Some(Node::Script { sup: Some(_), .. })) {
+            let end = self.cursor.offset;
+            let start = end - if end >= 2 { 2 } else { 1 };
+            self.anchor = Some(Cursor { path: self.cursor.path.clone(), offset: start });
+            self.type_char('^');
+        } else {
+            self.type_char('^');
+        }
+        let in_new_sup = self.cursor.path.last().is_some_and(|s| {
+            s.slot == 0 && matches!(self.owner_at(self.cursor.path.len() - 1), Node::Script { sup: Some(_), .. })
+        }) && self.row().is_empty();
+        if in_new_sup {
+            self.insert(Node::Char('2'));
+            self.move_out_of_slot();
+        }
     }
 
     /// Extend the selection to the start or end of the whole expression (⇧Home, ⇧End).
@@ -1204,16 +1515,38 @@ impl Editor {
                     (false, 1) => Some(0),
                     _ => None,
                 },
+                // A lone exponent or subscript: back to the line it stands on.
+                Node::Script { sup, .. } if up != sup.is_some() => {
+                    let at_start = depth == self.cursor.path.len() && self.cursor.offset == 0 && !self.row().is_empty();
+                    self.cursor.path.truncate(depth - 1);
+                    self.cursor.offset = step.node + usize::from(!at_start);
+                    return true;
+                }
                 _ => None,
             };
             if let Some(slot) = target {
-                let keep = self.cursor.offset;
+                // From deeper inside, the place in this row is beside the structure left.
+                let keep = self.cursor.path.get(depth).map_or(self.cursor.offset, |s| s.node + 1);
                 self.cursor.path.truncate(depth);
                 self.cursor.path[depth - 1].slot = slot;
                 self.cursor.offset = keep.min(self.row().len());
                 return true;
             }
             depth -= 1;
+        }
+        // Nothing above or below the slots around the caret: into the structure beside it.
+        let at = self.cursor.offset;
+        for (node, at_end) in [(Some(at), false), (at.checked_sub(1), true)] {
+            let Some(node) = node else { continue };
+            let slot = match self.row().get(node) {
+                Some(Node::Frac { .. }) => usize::from(!up),
+                Some(Node::BigOp { .. }) => usize::from(up),
+                Some(Node::Script { sup, sub }) if (if up { sup } else { sub }).is_some() => self.script_slot(node, up),
+                _ => continue,
+            };
+            self.cursor.path.push(Step { node, slot });
+            self.cursor.offset = if at_end { self.row().len() } else { 0 };
+            return true;
         }
         false
     }
@@ -1235,7 +1568,7 @@ impl Editor {
         fn walk(row: &Row, path: &mut Vec<Step>, out: &mut Vec<Vec<Step>>) {
             out.push(path.clone());
             for (node, n) in row.iter().enumerate() {
-                for slot in 0..n.slot_count() {
+                for &slot in Editor::visit_order(n) {
                     path.push(Step { node, slot });
                     walk(n.slot(slot).expect("slot in range"), path, out);
                     path.pop();
@@ -1267,7 +1600,12 @@ impl Editor {
             }
             let Some(step) = path.get(shared) else { return false };
             let before = match self.cursor.path.get(shared) {
-                Some(at) => (step.node, step.slot) < (at.node, at.slot),
+                Some(at) if at.node == step.node => {
+                    let row = row_at(&self.root, &path[..shared]).expect("valid path");
+                    let order = Self::visit_order(&row[at.node]);
+                    order.iter().position(|&s| s == step.slot) < order.iter().position(|&s| s == at.slot)
+                }
+                Some(at) => step.node < at.node,
                 None => step.node < self.cursor.offset,
             };
             before == backward && row_at(&self.root, path).is_some_and(|row| row.is_empty())
@@ -1283,6 +1621,7 @@ impl Editor {
     /// the letters it was typed from, so a word that became one node can be taken back out.
     pub fn erase_letters(&mut self, count: usize) {
         self.delete_selection();
+        self.auto_subscript = false;
         let mut left = count;
         while left > 0 && self.cursor.offset > 0 {
             let i = self.cursor.offset - 1;
@@ -1302,7 +1641,9 @@ impl Editor {
     /// Insert LaTeX, then put the caret in the first blank among what was inserted: a big operator's lower
     /// limit if there is one, otherwise the leftmost blank.
     pub fn write_into_blank(&mut self, source: &str) -> bool {
-        self.delete_selection();
+        if !self.delete_selection() {
+            self.leave_auto_subscript();
+        }
         let (base, start) = (self.cursor.path.clone(), self.cursor.offset);
         self.write(source);
         let end = self.cursor.offset;
@@ -1350,229 +1691,203 @@ impl Editor {
         (0..node.slot_count()).all(|i| node.slot(i).is_some_and(|r| r.is_empty()))
     }
 
-    /// Delete backwards: a selection, a character, or into a structure, or an empty
-    /// structure whole. Returns false when there is nothing before the caret.
+    /// Two scripts side by side at `at` are one script on the same base. Where both have the
+    /// same half, `append` runs the second on from the first (x² and ³ read x²³ as drawn).
+    fn join_scripts(&mut self, at: usize, append: bool) {
+        let caret = self.cursor.offset;
+        let row = self.row_mut();
+        let (Some(Node::Script { sup: a, sub: b }), Some(Node::Script { sup: c, sub: d })) =
+            (at.checked_sub(1).and_then(|i| row.get(i)), row.get(at))
+        else {
+            return;
+        };
+        let overlap = (a.is_some() && c.is_some()) || (b.is_some() && d.is_some());
+        if overlap && !append {
+            return;
+        }
+        let Node::Script { sup: c, sub: d } = row.remove(at) else {
+            return;
+        };
+        let mut seam = None;
+        if let Node::Script { sup, sub } = &mut row[at - 1] {
+            for (half, more, up) in [(sup, c, true), (sub, d, false)] {
+                match (half.as_mut(), more) {
+                    (Some(half), Some(more)) => {
+                        seam = seam.or(Some((up, half.len())));
+                        half.extend(more);
+                    }
+                    (None, more) => *half = more,
+                    _ => {}
+                }
+            }
+        }
+        if caret > at {
+            self.cursor.offset = caret - 1;
+        } else if caret == at
+            && let Some((up, offset)) = seam
+        {
+            let slot = self.script_slot(at - 1, up);
+            self.cursor.path.push(Step { node: at - 1, slot });
+            self.cursor.offset = offset;
+        }
+    }
+
+    /// Replace the structure around the caret by what its slot `slot` holds, leaving the caret
+    /// before (or after) it.
+    fn unwrap_owner(&mut self, slot: usize, caret_after: bool) {
+        let Some(step) = self.cursor.path.pop() else {
+            return;
+        };
+        self.cursor.offset = step.node;
+        self.unwrap_node(slot, caret_after);
+    }
+
+    /// The same for the structure just after the caret.
+    fn unwrap_node(&mut self, slot: usize, caret_after: bool) {
+        let at = self.cursor.offset;
+        let mut node = self.row_mut().remove(at);
+        let inside = node.slot_mut(slot).map(std::mem::take).unwrap_or_default();
+        let count = inside.len();
+        self.row_mut().splice(at..at, inside);
+        self.cursor.offset = if caret_after { at + count } else { at };
+        // Join from the right, so the earlier index stays good; the second may be inside a slot.
+        let depth = self.cursor.path.len();
+        self.join_scripts(at + count, true);
+        if self.cursor.path.len() == depth && count > 0 {
+            self.join_scripts(at, true);
+        }
+    }
+
+    /// Backspace or Delete with the caret in a slot at the edge it deletes over. Takes away the
+    /// empty part, or the brackets or root around a full one, and keeps everything else.
+    /// Returns false if there is nothing to take and the caret should step out instead.
+    fn delete_slot_edge(&mut self, forward: bool) -> bool {
+        let Some(step) = self.cursor.path.last().copied() else {
+            return false;
+        };
+        let depth = self.cursor.path.len() - 1;
+        let empty = self.row().is_empty();
+        let owner = self.owner_at(depth);
+        if Self::slots_empty(owner) {
+            self.cursor.path.pop();
+            self.row_mut().remove(step.node);
+            self.cursor.offset = step.node;
+            self.join_scripts(step.node, true);
+            return true;
+        }
+        match owner {
+            Node::Script { sup: Some(_), sub: Some(_) } if empty => {
+                self.cursor.path.pop();
+                self.cursor.offset = step.node + 1;
+                if let Node::Script { sup, sub } = &mut self.row_mut()[step.node] {
+                    *(if step.slot == 0 { sup } else { sub }) = None;
+                }
+                if forward && step.slot == 1 {
+                    // What comes after an empty subscript is the exponent.
+                    self.cursor.path.push(Step { node: step.node, slot: 0 });
+                    self.cursor.offset = 0;
+                }
+                true
+            }
+            Node::Frac { .. } if empty => {
+                self.unwrap_owner(1 - step.slot, step.slot == 1);
+                true
+            }
+            Node::Sqrt { index: Some(_), .. } if empty && step.slot == 0 => {
+                self.cursor.path.pop();
+                if let Node::Sqrt { index, .. } = &mut self.row_mut()[step.node] {
+                    *index = None;
+                }
+                self.cursor = Cursor { path: self.cursor.path.clone(), offset: 0 };
+                self.cursor.path.push(Step { node: step.node, slot: 0 });
+                true
+            }
+            // `cbrt` typed by mistake: its 3 came with it.
+            Node::Sqrt { index: Some(_), .. } if empty => {
+                self.cursor.path.pop();
+                self.row_mut().remove(step.node);
+                self.cursor.offset = step.node;
+                self.join_scripts(step.node, true);
+                true
+            }
+            Node::Delim { .. } | Node::Sqrt { index: None, .. } => {
+                self.unwrap_owner(0, forward);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Delete backwards: a selection, a character, an empty structure whole, or into a full
+    /// one. At the start of a bracket pair or a root it takes that away and keeps what is
+    /// inside. Returns false when there is nothing before the caret.
     pub fn backspace(&mut self) -> bool {
-        self.auto_subscript = false;
+        let auto = std::mem::take(&mut self.auto_subscript);
         if self.just_converted().is_some()
             && let Some(c) = self.converted.take()
         {
             self.root = c.before;
             self.cursor = c.before_cursor;
+            self.anchor = None;
             return true;
         }
         if self.delete_selection() {
+            self.join_scripts(self.cursor.offset, true);
             return true;
         }
-        if self.cursor.offset > 0 {
-            let index = self.cursor.offset - 1;
-            let node = &self.row()[index];
-            if node.slot_count() == 0 || Self::slots_empty(node) {
-                self.row_mut().remove(index);
-                self.cursor.offset = index;
-            } else {
-                // Step into the structure first; a second backspace deletes inside it.
-                self.step_left();
-            }
+        if self.cursor.offset == 0 {
+            return self.delete_slot_edge(false) || self.step_left();
+        }
+        let index = self.cursor.offset - 1;
+        let node = &self.row()[index];
+        if let Node::Func(name) = node
+            && self.options.auto_operator_names.contains(name)
+        {
+            // A name goes a letter at a time, as it was typed; what is left may be a name too.
+            let letters = name[..name.len() - 1].to_string();
+            let left = self.segment(&letters);
+            let count = left.len();
+            self.row_mut().splice(index..=index, left);
+            self.cursor.offset = index + count;
             return true;
         }
-        let Some(step) = self.cursor.path.last().copied() else {
-            return false;
-        };
-        if Self::slots_empty(self.owner_at(self.cursor.path.len() - 1)) {
-            self.cursor.path.pop();
-            self.row_mut().remove(step.node);
-            self.cursor.offset = step.node;
-        } else {
-            self.step_left();
+        if node.slot_count() > 0 && !Self::slots_empty(node) {
+            // Step into the structure first; a second backspace deletes inside it.
+            return self.step_left();
         }
+        self.row_mut().remove(index);
+        self.cursor.offset = index;
+        if auto && self.row().is_empty() {
+            // The subscript of `x1` came with its digit and goes with it.
+            return self.delete_slot_edge(false);
+        }
+        self.auto_subscript = auto;
+        self.join_word();
+        self.join_scripts(self.cursor.offset, true);
         true
     }
 
-    /// Delete forwards, the mirror of [`Editor::backspace`].
+    /// Delete forwards, the mirror of [`Editor::backspace`]; just before a bracket pair it
+    /// takes the brackets away and keeps what is inside.
     pub fn delete(&mut self) -> bool {
         self.auto_subscript = false;
         if self.delete_selection() {
+            self.join_scripts(self.cursor.offset, true);
             return true;
         }
-        if self.cursor.offset < self.row().len() {
-            let index = self.cursor.offset;
-            let node = &self.row()[index];
-            if node.slot_count() == 0 || Self::slots_empty(node) {
-                self.row_mut().remove(index);
-            } else {
-                self.step_right();
-            }
-            return true;
-        }
-        let Some(step) = self.cursor.path.last().copied() else {
-            return false;
+        let index = self.cursor.offset;
+        let Some(node) = self.row().get(index) else {
+            return self.delete_slot_edge(true) || self.step_right();
         };
-        if Self::slots_empty(self.owner_at(self.cursor.path.len() - 1)) {
-            self.cursor.path.pop();
-            self.row_mut().remove(step.node);
-            self.cursor.offset = step.node;
+        if node.slot_count() == 0 || Self::slots_empty(node) {
+            self.row_mut().remove(index);
+            self.join_word();
+            self.join_scripts(self.cursor.offset, true);
+        } else if matches!(node, Node::Delim { .. }) {
+            self.unwrap_node(0, false);
         } else {
             self.step_right();
         }
         true
-    }
-
-    /// The document read aloud, for screen readers.
-    pub fn speech(&self) -> String {
-        fn row(r: &Row, out: &mut String) {
-            for node in r {
-                node_speech(node, out);
-            }
-        }
-        fn node_speech(node: &Node, out: &mut String) {
-            let word = |out: &mut String, w: &str| {
-                if !out.is_empty() && !out.ends_with(' ') {
-                    out.push(' ');
-                }
-                out.push_str(w);
-                out.push(' ');
-            };
-            match node {
-                Node::Char(c) => match c {
-                    '+' => word(out, "plus"),
-                    '-' => word(out, "minus"),
-                    '=' => word(out, "equals"),
-                    '<' => word(out, "less than"),
-                    '>' => word(out, "greater than"),
-                    ',' => word(out, "comma"),
-                    '.' => word(out, "point"),
-                    c => out.push(*c),
-                },
-                Node::Symbol(name) => word(
-                    out,
-                    match name.as_str() {
-                        "cdot" | "times" => "times",
-                        "div" => "divided by",
-                        "pm" => "plus or minus",
-                        "le" => "less than or equal to",
-                        "ge" => "greater than or equal to",
-                        "ne" => "not equal to",
-                        "infty" => "infinity",
-                        other => other,
-                    },
-                ),
-                Node::Func(name) => word(out, name),
-                Node::Space(_) => {}
-                Node::Frac { num, den } => {
-                    word(out, "start fraction");
-                    row(num, out);
-                    word(out, "over");
-                    row(den, out);
-                    word(out, "end fraction");
-                }
-                Node::Sqrt { index, body } => {
-                    word(out, "start root");
-                    if let Some(index) = index {
-                        word(out, "with index");
-                        row(index, out);
-                        word(out, "of");
-                    }
-                    row(body, out);
-                    word(out, "end root");
-                }
-                Node::Script { sup, sub } => {
-                    if let Some(sub) = sub {
-                        word(out, "sub");
-                        row(sub, out);
-                        word(out, "end sub");
-                    }
-                    if let Some(sup) = sup {
-                        word(out, "to the power");
-                        row(sup, out);
-                        word(out, "end power");
-                    }
-                }
-                Node::Delim { open, close, body } => {
-                    let name = |c: char, left: bool| match (c, left) {
-                        ('(', _) | (')', _) => if left { "left parenthesis" } else { "right parenthesis" },
-                        ('[', _) | (']', _) => if left { "left bracket" } else { "right bracket" },
-                        ('{', _) | ('}', _) => if left { "left brace" } else { "right brace" },
-                        _ => if left { "start absolute value" } else { "end absolute value" },
-                    };
-                    word(out, name(*open, true));
-                    row(body, out);
-                    word(out, name(*close, false));
-                }
-                Node::BigOp { kind, lower, upper } => {
-                    word(
-                        out,
-                        match kind {
-                            BigKind::Sum => "sum",
-                            BigKind::Prod => "product",
-                            BigKind::Int => "integral",
-                        },
-                    );
-                    if !lower.is_empty() {
-                        word(out, "from");
-                        row(lower, out);
-                    }
-                    if !upper.is_empty() {
-                        word(out, "to");
-                        row(upper, out);
-                    }
-                }
-            }
-        }
-        let mut out = String::new();
-        row(&self.root, &mut out);
-        out.split_whitespace().collect::<Vec<_>>().join(" ")
-    }
-
-    /// Where the caret is, for a screen reader to say when it moves: the slot it is in and
-    /// whether that is the start or end of the structure (`in numerator, start of fraction`).
-    pub fn caret_speech(&self) -> String {
-        let row = self.row();
-        let Some(step) = self.cursor.path.last().copied() else {
-            return if row.is_empty() {
-                "empty expression"
-            } else if self.cursor.offset == 0 {
-                "start of expression"
-            } else if self.cursor.offset == row.len() {
-                "end of expression"
-            } else {
-                ""
-            }
-            .to_string();
-        };
-        let owner = self.owner_at(self.cursor.path.len() - 1);
-        let (structure, slot) = match owner {
-            Node::Frac { .. } => ("fraction", ["numerator", "denominator"][step.slot]),
-            Node::Sqrt { index, .. } => ("root", if index.is_some() && step.slot == 0 { "root index" } else { "radicand" }),
-            Node::Script { sup, sub } => (
-                "script",
-                if sup.is_some() && (sub.is_none() || step.slot == 0) { "exponent" } else { "subscript" },
-            ),
-            Node::Delim { open, .. } => match open {
-                '(' => ("parentheses", "parentheses"),
-                '[' => ("brackets", "brackets"),
-                '{' => ("braces", "braces"),
-                _ => ("absolute value", "absolute value"),
-            },
-            Node::BigOp { kind, .. } => (
-                match kind {
-                    BigKind::Sum => "sum",
-                    BigKind::Prod => "product",
-                    BigKind::Int => "integral",
-                },
-                ["lower limit", "upper limit"][step.slot],
-            ),
-            _ => ("", ""),
-        };
-        let mut parts = vec![if row.is_empty() { format!("empty {slot}") } else { format!("in {slot}") }];
-        let last = owner.slot_count() - 1;
-        if row.is_empty() || structure == slot || matches!(owner, Node::Script { .. }) {
-            // An empty slot says so already; a script or a bracket pair is its own slot.
-        } else if self.cursor.offset == 0 && step.slot == 0 {
-            parts.push(format!("start of {structure}"));
-        } else if self.cursor.offset == row.len() && step.slot == last {
-            parts.push(format!("end of {structure}"));
-        }
-        parts.join(", ")
     }
 }

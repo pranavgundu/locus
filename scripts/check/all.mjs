@@ -9,6 +9,7 @@ const commands = [
   ['bun', ['run', 'test:backend:wasm']],
   ['bun', ['run', 'test:runtime:wasm']],
   ['bun', ['run', 'test:editor:wasm']],
+  ['bun', ['run', 'test:mathfield']],
   ['bun', ['run', 'test:typesetting']],
   ['bun', ['run', 'test:ui']],
   ['bun', ['run', 'test:share']],

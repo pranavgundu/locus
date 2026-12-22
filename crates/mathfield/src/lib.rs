@@ -5,6 +5,8 @@ pub mod italic;
 pub mod latex;
 pub mod model;
 pub mod options;
+mod paste;
+mod speech;
 pub mod names;
 
 pub use editor::{Editor, Selection};

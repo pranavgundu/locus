@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { latexFromText, renderStatic } from "../mathfield";
-import { AUTO_COMMANDS, AUTO_OPERATOR_NAMES } from "../lib/words";
+import { AUTO_COMMANDS, AUTO_OPERATOR_NAMES, SCRIPT_BREAKS } from "../lib/words";
 import { MathInput, type MathInputHandle } from "./Input";
 import { cn } from "./ui";
 
@@ -13,7 +13,7 @@ import { cn } from "./ui";
  */
 
 /** The typing rules a cell applies when it converts old plain-text cells. */
-const TYPING = { autoCommands: AUTO_COMMANDS, autoOperatorNames: AUTO_OPERATOR_NAMES, breakOutOfScripts: "+-=<>~,*", scriptsRequireOperand: true };
+const TYPING = { autoCommands: AUTO_COMMANDS, autoOperatorNames: AUTO_OPERATOR_NAMES, breakOutOfScripts: SCRIPT_BREAKS, scriptsRequireOperand: true };
 
 const MAX_CACHED = 4000;
 const rendered = new Map<string, string>(), converted = new Map<string, string>();
@@ -63,7 +63,8 @@ export function focusMathCell(el: HTMLElement | null | undefined, at: "start" | 
 
 type Props = {
   value: string;
-  onChange: (latex: string) => void;
+  /** `run` is the undo run, as in `MathInput`. */
+  onChange: (latex: string, run: number) => void;
   /** Written to `data-cell`, which grids use to find and focus cells. */
   cell: string;
   label: string;
@@ -103,6 +104,8 @@ export function MathCell({ value, onChange, cell, label, className, onMove, onPa
   const keyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     // Enter and Tab may belong to an input method that is still composing.
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    // An open suggestion list takes Tab first.
+    if (e.key === "Tab" && !e.shiftKey && box.current?.querySelector("[data-completing]")) return;
     const move: CellMove | null = e.key === "Tab" ? (e.shiftKey ? "previous" : "next")
       : e.key === "Enter" ? (e.shiftKey ? "enter-up" : "enter") : null;
     if (move && onMove(move)) { e.preventDefault(); e.stopPropagation(); }

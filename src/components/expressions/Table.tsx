@@ -36,14 +36,14 @@ export function TableBody({ row }: { row: TableRow }) {
     const h = Array.from(mounted).reduce((n, tr) => n + tr.offsetHeight, 0) / mounted.length;
     if (h > 8 && Math.abs(h - scroll.rowHeight) > 0.5) setScroll((v) => ({ ...v, rowHeight: h }));
   });
-  const setCell = (ci: number, ri: number, v: string) => {
+  const setCell = (ci: number, ri: number, v: string, run: number) => {
     update(row.columns.map((c, i) => {
       if (i !== ci) return c;
       const values = [...c.values];
       while (values.length <= ri) values.push("");
       values[ri] = v;
       return { ...c, values };
-    }), `cell:${row.id}:${ci}:${ri}`);
+    }), `cell:${row.id}:${ci}:${ri}:${run}`);
   };
   const move = (c: number, r: number, at: "start" | "end" = "end") => {
     if (r < 0 || c < 0 || c >= row.columns.length) return;
@@ -118,7 +118,7 @@ export function TableBody({ row }: { row: TableRow }) {
                         onClick={() => update(row.columns.map((x) => (x.id === c.id ? { ...x, hidden: !x.hidden } : x)))} />
                     )}
                     <div className="min-w-[40px] flex-1">
-                      <MathInputCompact value={c.latex} onChange={(latex) => update(row.columns.map((x) => (x.id === c.id ? { ...x, latex } : x)), `head:${c.id}`)} />
+                      <MathInputCompact value={c.latex} onChange={(latex, run) => update(row.columns.map((x) => (x.id === c.id ? { ...x, latex } : x)), `head:${c.id}:${run}`)} />
                     </div>
                     {ci > 0 && row.columns.length > 2 && (
                       <button aria-label="Remove column" title="Remove column" onClick={() => removeColumn(c.id)}
@@ -143,7 +143,7 @@ export function TableBody({ row }: { row: TableRow }) {
                   <td key={c.id} className="p-0 [&:not(:first-child)]:border-l [&:not(:first-child)]:border-rule-2">
                     {/* The cell fills its column, so a wide header leaves no bare strip beside it. */}
                     <MathCell cell={`${ci}:${ri}`} value={c.values[ri] ?? ""} label={`Row ${ri + 1}, ${c.latex}`}
-                      onChange={(latex) => setCell(ci, ri, latex)} onMove={(to) => cellMove(ci, ri, to)} onPaste={(text) => paste(ci, ri, text)}
+                      onChange={(latex, run) => setCell(ci, ri, latex, run)} onMove={(to) => cellMove(ci, ri, to)} onPaste={(text) => paste(ci, ri, text)}
                       className="table-cell-math w-full min-w-[84px] bg-graph px-1 focus-within:bg-[color-mix(in_srgb,var(--highlight)_7%,var(--graph))]" />
                   </td>
                 ))}
@@ -176,6 +176,6 @@ export function TableBody({ row }: { row: TableRow }) {
   );
 }
 
-function MathInputCompact({ value, onChange }: { value: string; onChange: (v: string) => void }): ReactNode {
+function MathInputCompact({ value, onChange }: { value: string; onChange: (v: string, run: number) => void }): ReactNode {
   return <div className="math-compact"><MathInput value={value} onChange={onChange} /></div>;
 }

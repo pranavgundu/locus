@@ -6,8 +6,8 @@ Status: assessed, deliberately not built. Revisit only if users report piecewise
 
 - `crates/mathfield/src/model.rs` has no grid-like node. A piecewise definition is a brace `Delim`
   holding ordinary text: `\left\{x<0:-x,x\ge0:x\right\}`. This is Desmos' own spelling, and the
-  engine (`crates/core`) reads exactly that form. There is no `\begin{cases}` anywhere in the
-  engine or the editor (`grep begin{cases}` finds nothing in `src` or `crates/core/src`).
+  engine (`crates/core`) reads exactly that form. The engine does not read `\begin{cases}`;
+  the editor's LaTeX reader turns a pasted one into the brace form (`crates/mathfield/src/latex.rs`).
 - Matrices are a separate grid component (`src/components/expressions`), opened by typing
   `matrix` or `#24` (`Input.tsx`, `onMatrix`). Each cell is its own `MathInput`.
 

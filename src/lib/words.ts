@@ -28,7 +28,7 @@ const GREEK = [
 ];
 
 const SYMBOLS = [
-  "forall", "exists", "leq", "geq", "neq", "approx", "sim",
+  "forall", "exists", "leq", "geq", "neq", "sim",
   "cdot", "times", "div", "pm", "mp", "sqrt",
 ];
 
@@ -86,9 +86,9 @@ const ENGINE_FUNCTIONS = [
   "range",
 ];
 
-/** The editor accepts a space-delimited list of names made of letters only
- *  (minimum two), so the few engine names with digits are left out — the
- *  backend keeps `log10`, `log2`, and `rgb255` whole as plain words anyway. */
+/** Names with digits (`point3`, `log10`) are passed too: they are never set upright as they
+ *  are typed, but they tell the editor that the digit continues the name rather than
+ *  starting a subscript, and the backend reads the plain letters as the whole word. */
 /** The `a`-prefixed inverse-trig shorthands stay engine words but are not
  *  auto-upright: `a` then `sin` must stay `a\sin`, not merge into `asin`
  *  (Desmos keeps only the `arc` forms for the same reason). */
@@ -103,8 +103,12 @@ const DESMOS_WORDS = ["log", "for", "with", "of", "nCr", "nPr", "sort", "count",
 
 export const AUTO_OPERATOR_NAMES = [...new Set([...ENGINE_FUNCTIONS, ...DESMOS_WORDS])]
   // A typing shortcut wins over the upright word, as in Desmos (`cbrt` → ∛).
-  .filter((name) => name.length >= 2 && /^[a-zA-Z]+$/.test(name) && !SHORTHAND_INVERSES.has(name) && !DESMOS_SHORTCUTS.includes(name))
+  .filter((name) => name.length >= 2 && !SHORTHAND_INVERSES.has(name) && !DESMOS_SHORTCUTS.includes(name))
   .join(" ");
+
+/** Typed at the end of a sub/superscript, these leave it first, so `x^2+y`, `{x<y^2:1}` and
+ *  `x^2≤3` go on at the base's level. */
+export const SCRIPT_BREAKS = "+-=<>~,*:;≤≥≠≈−×·÷±→";
 
 /**
  * Engine function names with an underscore in them. the editor has no way to

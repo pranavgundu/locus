@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import init, { engine } from "../../src/wasm/locus_wasm.js";
 import { boundLatex, buildDocument, matrixLatex, rowSource } from "../../src/engine/document";
-import { MAX_MATRIX_SIZE, expression, matrixHalves, newMatrix, resizeMatrix } from "../../src/state/model";
+import { MAX_MATRIX_SIZE, expression, joinHalves, matrixHalves, newMatrix, resizeMatrix } from "../../src/state/model";
 
 beforeAll(async () => {
   await init({ module_or_path: await Bun.file(new URL("../../src/wasm/locus_wasm_bg.wasm", import.meta.url)).arrayBuffer() });
@@ -76,6 +76,16 @@ describe("matrix grid", () => {
     expect(matrixHalves(String.raw`\left(a\right)\cdot\det\left(`, String.raw`\right)\rightarrow`))
       .toEqual([String.raw`\left(a\right)\cdot\det(`, String.raw`)\rightarrow`]);
     expect(matrixHalves("A=", "")).toEqual(["A=", ""]);
+  });
+
+  test("taking the grid away makes the brackets it split pairs again", () => {
+    const pairs: [string, string][] = [
+      [String.raw`\tan\left(`, String.raw`\right)`], [String.raw`f\left(g\left(2`, String.raw`\right)\right)+1`],
+      [String.raw`\left(a\right)\left[1,`, String.raw`,2\right)`], ["1+", "+2"], [String.raw`\left\{`, String.raw`\right\}`],
+    ];
+    for (const [before, after] of pairs) expect(joinHalves(...matrixHalves(before, after))).toEqual([before, after]);
+    // A bracket that never had a partner stays as it is.
+    expect(joinHalves("(1", "+2")).toEqual(["(1", "+2"]);
   });
 
   test("functions apply to a grid inside their brackets, and text after the grid follows it", () => {

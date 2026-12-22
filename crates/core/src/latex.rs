@@ -534,26 +534,85 @@ impl Translator<'_> {
         false
     }
 
+    /// What an integral's limits are followed by: the body, the variable, and where it ends.
+    fn integrand(&self, i: usize, end: usize) -> Result<(String, String, usize), String> {
+        let missing = || "integral is missing its differential, e.g. dx".to_string();
+        let mut found = self.differential(i, end);
+        // `\int\int f\,dx\,dy`: each inner integral claims the nearest
+        // differential, so this one takes the next unclaimed one.
+        if let Some((d_start, ..)) = found {
+            let mut inner = self.count_integrals(i, d_start);
+            while inner > 0 {
+                let Some((_, d_end, _)) = found else { break };
+                let Some(next) = self.differential(d_end, end) else {
+                    // None left over: it may be in a fraction, `\int\frac{dx}{x}+\int ydy`.
+                    match self.fraction_integrand(i, end)? {
+                        Some(fraction) => return Ok(fraction),
+                        None => break,
+                    }
+                };
+                inner += self.count_integrals(d_end, next.0);
+                found = Some(next);
+                inner -= 1;
+            }
+        }
+        let Some((d_start, d_end, variable)) = found else {
+            return self.fraction_integrand(i, end)?.ok_or_else(missing);
+        };
+        let body = self.sub(i, d_start)?;
+        // `\int_0^1 dx` integrates 1.
+        let body = if body.trim().is_empty() { "1".into() } else { body };
+        Ok((body, variable, d_end))
+    }
+
+    /// `\int\frac{dx}{x}`: the differential ends a numerator, whose fraction ends the integral.
+    fn fraction_integrand(&self, start: usize, end: usize) -> Result<Option<(String, String, usize)>, String> {
+        let mut depth = 0i32;
+        let mut i = start;
+        while i < end {
+            match self.s[i] {
+                '\\' => {
+                    let (next, name) = self.command(i, end);
+                    match name.as_str() {
+                        "left" | "{" => depth += 1,
+                        "right" | "}" => depth -= 1,
+                        "int" if depth == 0 => return Ok(None),
+                        "frac" | "dfrac" | "tfrac" | "cfrac" if depth == 0 => {
+                            let (after, a, b) = self.group(next, end)?;
+                            let (after, da, db) = self.group(after, end)?;
+                            if let Some((d_start, d_end, variable)) = self.differential(a, b)
+                                && self.skip_space(d_end, b) == b
+                            {
+                                let before = self.sub(start, i)?;
+                                let top = self.sub(a, d_start)?;
+                                let top = if top.trim().is_empty() { "1".into() } else { top };
+                                let quotient = format!("(({top})/({}))", self.sub(da, db)?);
+                                let body = if before.trim().is_empty() { quotient } else { format!("({before})*{quotient}") };
+                                return Ok(Some((body, variable, after)));
+                            }
+                            i = after;
+                            continue;
+                        }
+                        _ => {}
+                    }
+                    i = next;
+                    continue;
+                }
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' => depth -= 1,
+                _ => {}
+            }
+            i += 1;
+        }
+        Ok(None)
+    }
+
     fn integral(&self, i: usize, end: usize, out: &mut String) -> Result<usize, String> {
         let (i, lower, upper) = self.limits(i, end)?;
         // The editor serializes an unbounded ∫ with two empty limit blocks.
         let lower = lower.filter(|s| !s.trim().is_empty());
         let upper = upper.filter(|s| !s.trim().is_empty());
-        let Some((mut d_start, mut d_end, mut variable)) = self.differential(i, end) else {
-            return Err("integral is missing its differential, e.g. dx".into());
-        };
-        // `\int\int f\,dx\,dy`: each inner integral claims the nearest
-        // differential, so this one takes the next unclaimed one.
-        let mut inner = self.count_integrals(i, d_start);
-        while inner > 0 {
-            let Some(next) = self.differential(d_end, end) else {
-                break;
-            };
-            inner += self.count_integrals(d_end, next.0);
-            (d_start, d_end, variable) = next;
-            inner -= 1;
-        }
-        let body = self.sub(i, d_start)?;
+        let (body, variable, d_end) = self.integrand(i, end)?;
         match (lower, upper) {
             (Some(lower), Some(upper)) => out.push_str(&format!(
                 "integral(({body}),{variable},({lower}),({upper}))"
@@ -628,6 +687,20 @@ impl Translator<'_> {
         Ok(body_end + closing.chars().count())
     }
 
+    /// Whether a factorial or an index comes next.
+    fn postfix_follows(&self, i: usize, end: usize) -> bool {
+        let i = self.skip_space(i, end);
+        match self.s[..end].get(i) {
+            Some('!') => self.s[..end].get(i + 1) != Some(&'='),
+            Some('[') => true,
+            Some('\\') => {
+                let (next, name) = self.command(i, end);
+                name == "left" && self.s[..end].get(self.skip_space(next, end)) == Some(&'[')
+            }
+            _ => false,
+        }
+    }
+
     fn step(&self, i: usize, end: usize, out: &mut String) -> Result<usize, String> {
         let c = self.s[i];
         match c {
@@ -638,7 +711,15 @@ impl Translator<'_> {
                 if inner.trim() == "'" {
                     out.push('\'');
                 } else {
-                    out.push_str(&format!("^({inner})"));
+                    // Drawn after a raised exponent, `!` and `[2]` apply to the whole power.
+                    if self.postfix_follows(next, end)
+                        && let Some(base) = power_base(out)
+                    {
+                        out.insert(base, '(');
+                        out.push_str(&format!("^({inner}))"));
+                    } else {
+                        out.push_str(&format!("^({inner})"));
+                    }
                 }
                 Ok(next)
             }
@@ -1146,6 +1227,54 @@ fn split_letters(source: &str) -> String {
     out
 }
 
+/// Where the operand that ends `out` starts, for a power written after it: a name with its
+/// subscript and primes, a number, or a bracket with the function it is applied to. None if
+/// that is unclear: `f(x)` may be a call or a product.
+fn power_base(out: &str) -> Option<usize> {
+    let text = out.trim_end().trim_end_matches('\'');
+    // The last whole name in the letters that end `text`.
+    let name_start = |text: &str| {
+        let run = text.len() - text.bytes().rev().take_while(u8::is_ascii_alphabetic).count();
+        split_run(&text[run..]).last().map(|name| text.len() - name.len())
+    };
+    let last = text.chars().next_back()?;
+    if matches!(last, ')' | ']') {
+        let mut depth = 0;
+        let open = text.char_indices().rev().find_map(|(i, c)| {
+            match c {
+                ')' | ']' => depth += 1,
+                '(' | '[' => depth -= 1,
+                _ => {}
+            }
+            (depth == 0).then_some(i)
+        })?;
+        let before = text[..open].trim_end();
+        if last == ']' && !before.is_empty() && !before.ends_with(['+', '-', '*', '/', '(', ',', '=']) {
+            return None;
+        }
+        if !before.ends_with(|c: char| c.is_ascii_alphanumeric() || c == '\'') {
+            return Some(open);
+        }
+        if before.ends_with(|c: char| c.is_ascii_digit()) && !before.contains('_') {
+            return Some(open);
+        }
+        let start = name_start(before)?;
+        return crate::expression::is_builtin_function(&before[start..]).then_some(start);
+    }
+    if !last.is_ascii_alphanumeric() {
+        return None;
+    }
+    let word = text.len() - text.bytes().rev().take_while(|b| b.is_ascii_alphanumeric()).count();
+    if text[..word].ends_with('_') {
+        return name_start(&text[..word - 1]);
+    }
+    if last.is_ascii_digit() {
+        let number = text.bytes().rev().take_while(|b| b.is_ascii_digit() || *b == b'.').count();
+        return Some(text.len() - number);
+    }
+    name_start(text)
+}
+
 /// The names and single letters a run of letters stands for, longest name first.
 fn split_run(run: &str) -> Vec<&str> {
     if run.len() == 1 || keep_whole(run) {
@@ -1492,6 +1621,35 @@ mod tests {
         close_to(r"\left\{\right\}", &[], 1.0);
         close_to(r"3\left\{\right\}", &[], 3.0);
         close_to(r"\sin\theta\ ", &[("theta", 1.0)], 1f64.sin());
+    }
+
+    #[test]
+    fn a_postfix_after_an_exponent_applies_to_the_power() {
+        close_to(r"2^{3}!", &[], 40320.0);
+        close_to(r"2^{3!}", &[], 64.0);
+        close_to(r"5\cdot2^{2}!", &[], 120.0);
+        close_to(r"3x^{2}!", &[("x", 2.0)], 72.0);
+        close_to(r"x_{1}^{2}!", &[("x_1", 2.0)], 24.0);
+        close_to(r"\left(1+1\right)^{2}!+1", &[], 25.0);
+        close_to(r"\left|-2\right|^{2}!", &[], 24.0);
+        close_to(r"\pi^{0}!", &[], 1.0);
+        let list = Value::List([4.0, 9.0, 16.0].into_iter().map(Value::Number).collect());
+        let index = |latex: &str| eval_with(latex, &[("L", list.clone())]);
+        assert_eq!(index(r"L^{2}\left[2\right]"), Value::Number(81.0));
+        assert_eq!(index(r"2^{L}[1]"), Value::Number(16.0));
+        // `!=` is a relation, and a name before brackets may be a product.
+        assert_eq!(to_source(r"x^{2}!=3").unwrap().replace(' ', ""), "x^(2)!=3");
+        assert_eq!(to_source(r"f\left(x\right)^{2}!").unwrap().replace(' ', ""), "f(x)^(2)!");
+    }
+
+    #[test]
+    fn integrals_of_one_and_with_the_differential_in_a_numerator() {
+        close_to(r"\int_{0}^{3}dx", &[], 3.0);
+        close_to(r"\int_{1}^{2}\frac{dx}{x}", &[], 2f64.ln());
+        close_to(r"\int_{1}^{2}3\frac{2dx}{x}+1", &[], 6.0 * 2f64.ln() + 1.0);
+        close_to(r"\int_{1}^{2}\frac{dx}{x}+\int_{0}^{1}2ydy", &[], 2f64.ln() + 1.0);
+        close_to(r"\int_{0}^{1}\int_{0}^{2}dxdy", &[], 2.0);
+        assert!(to_source(r"\int_{0}^{1}\frac{x}{2}").is_err());
     }
 
     #[test]
