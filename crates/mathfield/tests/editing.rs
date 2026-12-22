@@ -693,3 +693,73 @@ fn a_structure_word_firing_inside_a_longer_word_is_marked_and_backspace_takes_it
     editor.backspace();
     assert_eq!(editor.latex(), "x\\sqrt{}");
 }
+
+#[test]
+fn a_pasted_bracketed_term_stays_in_its_slot() {
+    for (text, latex) in [
+        ("x^(n+1)", "x^{n+1}"),
+        ("e^(2*x)", "e^{2\\cdot x}"),
+        ("y=2^(x+1)-3", "y=2^{x+1}-3"),
+        ("a_(n+1)=a_n+1", "a_{n+1}=a_{n}+1"),
+        ("x_(i-1)", "x_{i-1}"),
+        ("x^(x1)+2", "x^{x_{1}}+2"),
+        ("1/x1+2", "\\frac{1}{x_{1}}+2"),
+        ("sqrt(x1)+2", "\\sqrt{x_{1}}+2"),
+        ("sum_(n=x1)^(x2) n", "\\sum_{n=x_{1}}^{x_{2}}\\ n"),
+    ] {
+        assert_eq!(app_pasted(text), latex, "{text}");
+    }
+}
+
+#[test]
+fn a_pasted_bracket_after_a_term_is_a_call_only_after_a_name() {
+    for (text, latex) in [
+        ("x^2(x+1)", "x^{2}\\left(x+1\\right)"),
+        ("sin^2(x)", "\\sin^{2}\\left(x\\right)"),
+        ("ln_2(8)", "\\ln_{2}\\left(8\\right)"),
+        ("x_1(t)/2", "\\frac{x_{1}\\left(t\\right)}{2}"),
+        ("p^k(1-p)", "p^{k}\\left(1-p\\right)"),
+        ("1/2(x+1)", "\\frac{1}{2}\\left(x+1\\right)"),
+        ("e^sin(x)", "e^{\\sin\\left(x\\right)}"),
+        ("1/f(x)", "\\frac{1}{f\\left(x\\right)}"),
+        ("1/f'(x)", "\\frac{1}{f'\\left(x\\right)}"),
+        ("1/x_1^2", "\\frac{1}{x_{1}^{2}}"),
+    ] {
+        assert_eq!(app_pasted(text), latex, "{text}");
+    }
+}
+
+#[test]
+fn pasted_names_are_not_split_by_typing_shortcuts() {
+    for (text, latex) in [
+        ("intersection(a,b)", "\\operatorname{intersection}\\left(a,b\\right)"),
+        ("integral(x)", "\\operatorname{integral}\\left(x\\right)"),
+        ("point3(1,2,3)", "\\operatorname{point3}\\left(1,2,3\\right)"),
+        ("cross(a,b)", "\\operatorname{cross}\\left(a,b\\right)"),
+    ] {
+        assert_eq!(app_pasted(text), latex, "{text}");
+    }
+}
+
+#[test]
+fn factorials_primes_and_percents_stay_with_their_operand() {
+    for (text, latex) in [
+        ("n!/2", "\\frac{n!}{2}"),
+        ("f'(x)/2", "\\frac{f'\\left(x\\right)}{2}"),
+        ("50%/2", "\\frac{50\\%}{2}"),
+        ("n!^2", "n!^{2}"),
+    ] {
+        assert_eq!(app_typed(text), latex, "typed {text}");
+        assert_eq!(app_pasted(text), latex, "pasted {text}");
+    }
+    assert_eq!(app_pasted("n!/k!"), "\\frac{n!}{k!}");
+    assert_eq!(app_pasted("x^n!"), "x^{n!}");
+}
+
+#[test]
+fn a_long_pasted_word_is_read_quickly() {
+    let word = "lorem".repeat(120);
+    let started = std::time::Instant::now();
+    assert_eq!(app_pasted(&word).len(), word.len());
+    assert!(started.elapsed().as_secs() < 30, "{:?}", started.elapsed());
+}

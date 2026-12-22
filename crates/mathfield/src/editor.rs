@@ -200,9 +200,18 @@ impl Editor {
             {
                 self.type_text(&word[..4]);
                 let inner: String = chars[i + word.len()..close].iter().collect();
+                let depth = self.cursor.path.len();
                 self.type_pasted(&inner);
-                self.move_out_of_slot();
+                self.move_out_to(depth - 1);
                 i = close + 1;
+                continue;
+            }
+            if let Some(end) = self.pasted_call(&chars, i) {
+                if std::mem::take(&mut self.auto_subscript) {
+                    self.move_out_of_slot();
+                }
+                self.insert(Node::Func(chars[i..end].iter().collect()));
+                i = end;
                 continue;
             }
             if let Some(next) = self.type_big_operator(&chars, i) {
@@ -216,28 +225,52 @@ impl Editor {
             let depth = self.cursor.path.len();
             self.type_char(c);
             if matches!(c, '^' | '_' | '/') && self.cursor.path.len() > depth {
-                let end = Self::term_end(&chars, i, c != '_');
+                let end = self.term_end(&chars, i, c);
                 let mut term: &[char] = &chars[i..end];
                 if term.first() == Some(&'(') && Self::matching_paren(term, 0) == Some(term.len() - 1) {
                     term = &term[1..term.len() - 1];
                 }
                 if !term.is_empty() {
                     let term: String = term.iter().collect();
+                    // The term is the whole slot: a `+` or `-` in it must not step out.
+                    let breaks = std::mem::take(&mut self.options.break_out_of_scripts);
                     self.type_pasted(&term);
-                    self.move_out_of_slot();
+                    self.options.break_out_of_scripts = breaks;
+                    self.move_out_to(depth);
                     i = end;
                 }
             }
         }
     }
 
-    /// Where the term starting at `at` ends: a bracketed group, or a run of letters, digits
-    /// or a number (with a sign first, and a call's arguments after), then optionally `^` terms.
-    fn term_end(chars: &[char], at: usize, powers: bool) -> usize {
+    /// A name directly before `(` that the typing shortcuts would break up (`intersection`
+    /// and `point3` hold `int`, `cross` is also ×): where it ends, to be inserted whole.
+    fn pasted_call(&self, chars: &[char], at: usize) -> Option<usize> {
+        let starts_name = |c: char| c.is_ascii_alphabetic() || c == '.';
+        if !chars[at].is_ascii_alphabetic() || (at > 0 && starts_name(chars[at - 1])) {
+            return None;
+        }
+        let end = (at..chars.len()).find(|&i| !chars[i].is_ascii_alphanumeric()).unwrap_or(chars.len());
+        if chars.get(end) != Some(&'(') {
+            return None;
+        }
+        let name: String = chars[at..end].iter().collect();
+        let split = ["sum", "prod", "int"]
+            .into_iter()
+            .any(|w| name != w && name.contains(w) && self.options.auto_commands.contains(w));
+        (split || (name == "cross" && self.options.auto_commands.contains("cross"))).then_some(end)
+    }
+
+    /// Where the term after `mark` (`^`, `_` or `/`) starting at `at` ends: a bracketed group,
+    /// or a run of letters, digits or a number (with a sign first), with its primes, a call's
+    /// arguments and factorial marks, then optionally `^` terms (and `_` ones in a denominator).
+    fn term_end(&self, chars: &[char], at: usize, mark: char) -> usize {
         let mut i = at;
         if chars.get(i) == Some(&'-') {
             i += 1;
         }
+        let start = i;
+        let mut name = false;
         if chars.get(i) != Some(&'(') {
             // A number stops at its last digit (`x^2y` is x² times y); a name runs on.
             let number = chars.get(i).is_some_and(char::is_ascii_digit);
@@ -246,14 +279,37 @@ impl Editor {
             {
                 i += 1;
             }
+            name = !number && i > start;
         }
-        if chars.get(i) == Some(&'(')
+        let word: String = chars[start..i].iter().collect();
+        while mark != '_' && name && chars.get(i) == Some(&'\'') {
+            i += 1;
+        }
+        // Only a name is called: `x^2(x+1)` and `x_1(t)` are products. In an exponent it must
+        // be a known one, since `p^k(1-p)` is a product too.
+        let called = name && match mark {
+            '/' => true,
+            '^' => self.options.auto_operator_names.contains(&word) || matches!(word.as_str(), "sqrt" | "cbrt"),
+            _ => false,
+        };
+        if (i == start || called)
+            && chars.get(i) == Some(&'(')
             && let Some(close) = Self::matching_paren(chars, i)
         {
             i = close + 1;
         }
-        if powers && i > at && chars.get(i) == Some(&'^') {
-            let end = Self::term_end(chars, i + 1, true);
+        while mark != '_' && i > start && chars.get(i) == Some(&'!') && chars.get(i + 1) != Some(&'=') {
+            i += 1;
+        }
+        if mark == '/' && i > at && chars.get(i) == Some(&'_') {
+            let end = self.term_end(chars, i + 1, '_');
+            if end > i + 1 {
+                i = end;
+            }
+        }
+        if mark != '_' && i > at && chars.get(i) == Some(&'^') {
+            // An exponent in a denominator follows the exponent's rule for calls.
+            let end = self.term_end(chars, i + 1, '^');
             if end > i + 1 {
                 return end;
             }
@@ -287,10 +343,12 @@ impl Editor {
         // The new operator's caret is in its lower limit, which may start as `n=`.
         self.row_mut().clear();
         self.cursor.offset = 0;
+        let depth = self.cursor.path.len();
         self.type_pasted(limits[0].as_deref().unwrap_or(""));
+        self.move_out_to(depth);
         self.type_char('^');
         self.type_pasted(limits[1].as_deref().unwrap_or(""));
-        self.move_out_of_slot();
+        self.move_out_to(depth - 1);
         Some(i)
     }
 
@@ -528,27 +586,28 @@ impl Editor {
     /// Read a run of letters as the words it contains, longest first from the left, and
     /// the loose characters between them.
     fn segment(&self, letters: &str) -> Vec<Node> {
-        let chars: Vec<char> = letters.chars().collect();
+        // Slices, not new strings: a long run is read afresh after every letter.
         let longest = self.options.longest_word();
         let mut nodes = Vec::new();
         // Letters since the last word: if they are still the start of a longer word, a short
         // word inside them (`psi` in `upsilon`) must wait to see how the typing goes.
         let mut loose_from = 0;
         let mut i = 0;
-        'next: while i < chars.len() {
-            let waiting = (loose_from..i).any(|j| {
-                let tail: String = chars[j..].iter().collect();
-                self.options.is_proper_word_prefix(&tail)
-            });
+        'next: while i < letters.len() {
+            // No tail longer than the longest word can be the start of one.
+            let waiting = (loose_from.max(i.saturating_sub(longest))..i)
+                .any(|j| letters.get(j..).is_some_and(|tail| self.options.is_proper_word_prefix(tail)));
             if !waiting {
-                for len in (2..=longest.min(chars.len() - i)).rev() {
-                    let word: String = chars[i..i + len].iter().collect();
+                for len in (2..=longest.min(letters.len() - i)).rev() {
+                    let Some(word) = letters.get(i..i + len) else {
+                        continue;
+                    };
                     // `mp` (minus-plus) is also the middle of `amp` and `temp`, so it only
                     // counts when it starts the run of letters.
                     if word == "mp" && i != 0 {
                         continue;
                     }
-                    if let Some(node) = self.word_node(&word) {
+                    if let Some(node) = self.word_node(word) {
                         nodes.push(node);
                         i += len;
                         loose_from = i;
@@ -556,8 +615,11 @@ impl Editor {
                     }
                 }
             }
-            nodes.push(Node::Char(chars[i]));
-            i += 1;
+            let Some(c) = letters[i..].chars().next() else {
+                break;
+            };
+            nodes.push(Node::Char(c));
+            i += c.len_utf8();
         }
         nodes
     }
@@ -667,11 +729,23 @@ impl Editor {
         true
     }
 
+    /// Whether `nodes` end in an operand followed by factorial, prime or percent marks.
+    fn ends_in_postfix(nodes: &[Node]) -> bool {
+        let marks = nodes.iter().rev().take_while(|n| matches!(n, Node::Char('!' | '\'' | '%'))).count();
+        marks > 0
+            && nodes[..nodes.len() - marks]
+                .last()
+                .is_some_and(|n| n.is_operand() || matches!(n, Node::Func(_)))
+    }
+
     fn script(&mut self, up: bool) {
         if self.switch_script_slot(up) {
             return;
         }
-        if self.options.scripts_require_operand && !self.previous().is_some_and(Self::attachable) {
+        if self.options.scripts_require_operand
+            && !self.previous().is_some_and(Self::attachable)
+            && !Self::ends_in_postfix(&self.row()[..self.cursor.offset])
+        {
             return;
         }
         // Extend the script just before the caret, or the limits of a big operator.
@@ -725,13 +799,13 @@ impl Editor {
         {
             let row = self.row();
             loop {
-                while start > 0 && row[start - 1].is_operand() {
+                while start > 0 && (row[start - 1].is_operand() || Self::ends_in_postfix(&row[..start])) {
                     start -= 1;
                 }
                 // A function applied to a bracket is one operand: `sin(x)/2` divides `sin(x)`.
                 let applied = start > 0
                     && matches!(row[start - 1], Node::Func(_))
-                    && matches!(row.get(start), Some(Node::Delim { .. } | Node::Script { .. }));
+                    && matches!(row.get(start), Some(Node::Delim { .. } | Node::Script { .. } | Node::Char('\'')));
                 if !applied {
                     break;
                 }
@@ -825,6 +899,13 @@ impl Editor {
                 true
             }
             None => false,
+        }
+    }
+
+    /// Leave slots until only `depth` enclose the caret.
+    fn move_out_to(&mut self, depth: usize) {
+        while self.cursor.path.len() > depth {
+            self.move_out_of_slot();
         }
     }
 

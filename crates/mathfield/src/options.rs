@@ -2,6 +2,7 @@
 //! word lists to match its own vocabulary.
 use crate::names;
 use std::collections::BTreeSet;
+use std::ops::Bound;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Options {
@@ -63,17 +64,20 @@ impl Options {
 
     /// Whether `text` is the start of some longer word in either list.
     pub fn is_proper_word_prefix(&self, text: &str) -> bool {
-        self.auto_commands
-            .iter()
-            .chain(&self.auto_operator_names)
-            .any(|w| w.len() > text.len() && w.starts_with(text))
+        [&self.auto_commands, &self.auto_operator_names]
+            .into_iter()
+            .any(|words| Self::words_from(words, text).find(|w| *w != text).is_some_and(|w| w.starts_with(text)))
     }
 
     /// Whether `text` begins some word in either list, so that typing on may complete it.
     pub fn is_word_prefix(&self, text: &str) -> bool {
-        self.auto_commands
-            .iter()
-            .chain(&self.auto_operator_names)
-            .any(|w| w.starts_with(text))
+        [&self.auto_commands, &self.auto_operator_names]
+            .into_iter()
+            .any(|words| Self::words_from(words, text).next().is_some_and(|w| w.starts_with(text)))
+    }
+
+    /// The words from `text` on in order; those that start with it come first.
+    fn words_from<'a>(words: &'a BTreeSet<String>, text: &str) -> impl Iterator<Item = &'a str> {
+        words.range::<str, _>((Bound::Included(text), Bound::Unbounded)).map(String::as_str)
     }
 }
