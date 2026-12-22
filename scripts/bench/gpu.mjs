@@ -42,11 +42,11 @@ for (const [name, rows, kind] of cases) {
   await page.waitForTimeout(300);
   const after = await page.evaluate(() => ({ ...window.__gl }));
   const drawn = await page.evaluate(() => [...window.__locus.useScene.getState().result.rows.values()].filter(r => r.graph).map(r => r.graph.implicit_shader?.kind ?? null));
-  const tag = await page.locator('[data-cpu-note]').count() ? await page.locator('[data-cpu-note]').first().getAttribute('title') : null;
+  const note = await page.evaluate(() => [...window.__locus.useScene.getState().result.rows.values()].map(r => r.graph?.shader_note).find(Boolean) ?? null);
   const compiles = after.compile - before.compile;
-  const ok = drawn.includes(kind) && compiles === 0 && (kind ? tag === null : /strict inequality/.test(tag ?? ''));
+  const ok = drawn.includes(kind) && compiles === 0 && (kind ? note === null : /strict inequality/.test(note ?? ''));
   if (!ok) failures++;
-  console.log(`${ok ? 'PASS' : 'FAIL'} ${name.padEnd(34)} +${compiles} compiles, +${after.link - before.link} links, ${((Date.now() - t) / 20).toFixed(0)} ms/step  [${drawn.join(', ') || 'CPU geometry'}]${tag ? `  tag: ${tag}` : ''}`);
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name.padEnd(34)} +${compiles} compiles, +${after.link - before.link} links, ${((Date.now() - t) / 20).toFixed(0)} ms/step  [${drawn.join(', ') || 'CPU geometry'}]${note ? `  CPU because ${note}` : ''}`);
   await context.close();
 }
 await browser.close();

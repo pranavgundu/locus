@@ -197,8 +197,8 @@ shown, `y<x^2`, `floor(x)<=y` and the Mandelbrot fill stay on the CPU.
 
 A graph the GPU was offered (`prefer_implicit_shader`) and declined carries `shader_note`, a clause that
 follows "drawn on the CPU because" (a strict inequality's dashed boundary, jumps, a restriction that cannot
-be proven defined, a view past single precision, an operation the shader does not have). The row shows it
-as a small **CPU** tag whose tooltip is the reason. Across 399 published equations 43% draw on the GPU; the
+be proven defined, a view past single precision, an operation the shader does not have). It is there for
+tests and benchmarks; the app does not show it. Across 399 published equations 43% draw on the GPU; the
 declines are strict `<`/`>` (21), jumps (11), unsupported operations (6), dashed region boundaries (5),
 unsupported powers (3), and nothing to draw in the view (4). None was the 256-node cap, the
 far-from-origin gate, a restriction or a polar graph.
