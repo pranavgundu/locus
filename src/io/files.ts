@@ -1,14 +1,18 @@
 import { postNotice } from "../lib/notice";
 import { replacingDocument, useGraph } from "../state/store";
 import { applySavedGraph, readSavedGraph } from "./autosave";
+import { saveFile } from "./save";
 import type { SavedGraph } from "./schema";
 
 /** Largest graph file the calculator will read; a document is a few hundred kilobytes at most. */
 const MAX_BYTES = 32 * 1024 * 1024;
 
-export const GRAPH_FILE_EXTENSION = ".locus.json";
+/** One dot only: Windows picks the app for a file by its last extension. */
+export const GRAPH_FILE_EXTENSION = ".locus";
+/** What graph files were saved as before; still opened. */
+export const OLD_GRAPH_FILE_EXTENSION = ".locus.json";
 
-const fileName = (title: string) =>
+export const graphFileName = (title: string) =>
   `${title.trim().replace(/[\\/:*?"<>|\x00-\x1f]+/g, "-").replace(/^\.+/, "").slice(0, 80) || "graph"}${GRAPH_FILE_EXTENSION}`;
 
 /** The current document as the text of a graph file (indented for reading, or compact). */
@@ -26,12 +30,7 @@ export function saveGraphFile() {
     postNotice("Graph exceeds the 32 MiB file limit. Remove large images or split the graph before saving.");
     return;
   }
-  const url = URL.createObjectURL(file);
-  const link = Object.assign(document.createElement("a"), { href: url, download: fileName(useGraph.getState().title) });
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  void saveFile(file, graphFileName(useGraph.getState().title));
 }
 
 /** Replace the current document with a graph file's. Returns an error message, or null on success. */

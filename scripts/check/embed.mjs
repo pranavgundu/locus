@@ -126,6 +126,37 @@ try {
     await host.close();
   });
 
+  await check('?embed=list plays sliders and the ticker', async () => {
+    const link = attribute(snippet(code), 'src').replace('embed=1', 'embed=list');
+    const host = await hostWith(context, `<iframe src="${link}" width="700" height="420"></iframe>`);
+    const frame = await frameOf(host, u => u.includes('embed=list'));
+    const value = () => frame.getByRole('slider', { name: 'Slider a' }).getAttribute('aria-valuenow');
+    await frame.getByRole('button', { name: 'Play', exact: true }).click();
+    await frame.waitForFunction(() => document.querySelector('[role="slider"]')?.getAttribute('aria-valuenow') !== '1', null, { timeout: 10_000 });
+    await frame.getByRole('button', { name: 'Pause', exact: true }).click();
+    const paused = await value();
+    await frame.evaluate(async () => {
+      const loaded = name => performance.getEntriesByType('resource').map(e => e.name).find(u => new URL(u).pathname === name) || name;
+      const { useGraph } = await import(loaded('/src/state/store.ts'));
+      useGraph.getState().setSettings({ ticker: 'a\\to a+1' });
+    });
+    await frame.getByRole('button', { name: 'Play ticker' }).click();
+    await frame.waitForFunction(before => document.querySelector('[role="slider"]')?.getAttribute('aria-valuenow') !== before, paused, { timeout: 10_000 });
+    await host.close();
+  });
+
+  await check('a touch device types into an embed with the system keyboard', async () => {
+    const touch = await browser.newContext({ viewport: { width: 640, height: 420 }, hasTouch: true, isMobile: true });
+    const page = await touch.newPage();
+    page.on('pageerror', error => errors.push(String(error)));
+    const link = new URL(attribute(snippet(code), 'src').replace('embed=1', 'embed=list'));
+    await page.goto(new URL(link.search + link.hash, url).href);
+    await page.locator('[data-math-editor] .math-field').first().tap();
+    await page.waitForFunction(() => document.activeElement?.tagName === 'TEXTAREA');
+    assert.notEqual(await page.evaluate(() => document.activeElement.getAttribute('inputmode')), 'none');
+    await touch.close();
+  });
+
   await check('theme=dark fixes the colours', async () => {
     const link = attribute(snippet(code), 'src') + '';
     const host = await hostWith(context, `<iframe src="${link.replace('embed=1', 'embed=1&theme=dark')}" width="500" height="320"></iframe>`);

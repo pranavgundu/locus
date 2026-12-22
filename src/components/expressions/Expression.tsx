@@ -164,11 +164,13 @@ export function ExpressionBody({ row, error }: { row: ExpressionRow; error: stri
 }
 
 function ActionButton({ row }: { row: ExpressionRow }) {
-  const [error, setError] = useState<string | null>(null);
+  // An error belongs to the text that was run: editing the row clears it.
+  const [failed, setFailed] = useState<{ latex: string; message: string } | null>(null);
+  const error = failed?.latex === row.latex ? failed.message : null;
   return (
     <div className="-mt-0.5 mb-1 ml-0.5 flex items-center gap-2 text-[13px]">
       <button className="flex items-center gap-1 rounded border border-rule px-2 py-0.5 italic text-muted hover:bg-hover hover:text-text"
-        onClick={() => runAction(row).then(() => setError(null), (e) => setError(prettyError(e instanceof Error ? e.message : String(e))))}>
+        onClick={() => runAction(row).then(() => setFailed(null), (e) => setFailed({ latex: row.latex, message: prettyError(e instanceof Error ? e.message : String(e)) }))}>
         <Icon name="play" className="h-3 w-3" /> Run
       </button>
       {error && <span className="italic text-accent">{error}</span>}

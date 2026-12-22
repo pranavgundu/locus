@@ -118,7 +118,9 @@ export function composeRows(perTile: SceneRow[][], eps: number): Map<string, Sce
   if (!perTile.length) return out;
   for (const row of perTile[0]) {
     const g = row.graph;
-    if (!g || g.implicit_shader || g.periodic_lines?.length) { out.set(row.id, row); continue; }
+    // A tile's shader rectangles say nothing about the other tiles, and the composed bounds cover them all.
+    if (g?.implicit_shader) { out.set(row.id, { ...row, graph: { ...g, shader_tiles: undefined } }); continue; }
+    if (!g || g.periodic_lines?.length) { out.set(row.id, row); continue; }
     const parts = perTile.map(rows => rows.find(r => r.id === row.id)?.graph).filter((x): x is GraphOutput => !!x);
     out.set(row.id, { ...row, graph: { ...g,
       segments: mergePaths(parts.flatMap(p => p.segments), eps), contours: mergePaths(parts.flatMap(p => p.contours), eps),

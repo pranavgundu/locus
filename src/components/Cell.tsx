@@ -101,6 +101,8 @@ export function MathCell({ value, onChange, cell, label, className, onMove, onPa
 
   // Tab and Enter belong to the grid, not the editor; caught before the editor sees them.
   const keyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    // Enter and Tab may belong to an input method that is still composing.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     const move: CellMove | null = e.key === "Tab" ? (e.shiftKey ? "previous" : "next")
       : e.key === "Enter" ? (e.shiftKey ? "enter-up" : "enter") : null;
     if (move && onMove(move)) { e.preventDefault(); e.stopPropagation(); }

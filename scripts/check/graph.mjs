@@ -40,6 +40,8 @@ try {
     const { useScene } = window.__locusScene;
     return [...useScene.getState().result.rows.values()].find(r => r.regression)?.regression?.parameters.find(p => p.name === 'm')?.value;
   });
+  // The panel is already up for `y_1 ~ m x_1`: wait for the fit of the finished formula.
+  await page.waitForFunction(() => [...window.__locusScene.useScene.getState().result.rows.values()].some(r => r.regression?.parameters.length === 2));
   assert.ok(Math.abs(await slope() - 2) < 1e-6, `slope ${await slope()}`);
   // Editing one cell recomputes the live fit.
   await page.locator('[data-cell="1:3"]').click();

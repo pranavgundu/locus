@@ -5,6 +5,7 @@ import type { SceneResult } from "../engine/scene";
 import { DEFAULT_INEQUALITY_FILL, DEFAULT_POLYGON_FILL, type Row } from "../state/model";
 import { rgb, type RGB } from "./colors";
 import type { Layer } from "./types";
+import { viewValue, type LogAxes } from "./axes";
 
 /** Geometry the pointer can find: traced curves and draggable points, by owning list row. */
 export type Pickable = {
@@ -27,8 +28,8 @@ const fillTris = (tris: [Pt, Pt, Pt][]) => {
 const rect = (x0: number, y0: number, x1: number, y1: number) =>
   new Float64Array([x0, y0, x1, y0, x1, y1, x0, y0, x1, y1, x0, y1]);
 
-/** Fan-triangulate the region under a sampled density between `lo` and `hi`. */
-function underCurve(paths: Pt[][], lo: number, hi: number): Float64Array {
+/** Fan-triangulate the region under a sampled density between `lo` and `hi`, down to `base`. */
+function underCurve(paths: Pt[][], lo: number, hi: number, base: number): Float64Array {
   const out: number[] = [];
   for (const path of paths) for (let i = 1; i < path.length; i++) {
     const a = path[i - 1], b = path[i];
@@ -36,7 +37,7 @@ function underCurve(paths: Pt[][], lo: number, hi: number): Float64Array {
     if (!(x1 > x0) || !Number.isFinite(a.y + b.y)) continue;
     const at = (x: number) => a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x || 1);
     const y0 = at(x0), y1 = at(x1);
-    out.push(x0, 0, x1, 0, x1, y1, x0, 0, x1, y1, x0, y0);
+    out.push(x0, base, x1, base, x1, y1, x0, base, x1, y1, x0, y0);
   }
   return new Float64Array(out);
 }
@@ -65,7 +66,7 @@ type Emitted = { key: string; layers: Layer[]; curves: Pickable["curves"]; point
 const emitted = new WeakMap<GraphOutput, Map<string, Emitted>>();
 
 /** `scale` multiplies line widths and point sizes (projector mode). */
-export function build2D(result: SceneResult, rows: Row[], scale = 1): Built2D {
+export function build2D(result: SceneResult, rows: Row[], scale = 1, log: LogAxes = { x: false, y: false }): Built2D {
   const layers: Layer[] = [];
   const pick: Pickable = { curves: [], points: [], exact: [] };
   const graphs = new Map<string, GraphOutput>();
@@ -260,7 +261,10 @@ export function build2D(result: SceneResult, rows: Row[], scale = 1): Built2D {
     const style = result.doc.styles.get(s.pdf);
     const owner = result.doc.styles.get(s.owner);
     if (!g || !style || style.hidden || owner?.hidden) continue;
-    layers.unshift({ id: s.owner, kind: "fill", triangles: underCurve(g.segments, s.lo, s.hi), color: rgb(s.color), alpha: 0.2 * (owner?.opacity ?? 1) });
+    // The bounds are values and the curve is in view coordinates; a bound a log axis cannot show is off its left
+    // edge. A log y axis has no zero to stand on, so the shading reaches the bottom of the window.
+    const at = (v: number) => (log.x && !(v > 0) ? -Infinity : viewValue(log.x, v));
+    layers.unshift({ id: s.owner, kind: "fill", triangles: underCurve(g.segments, at(s.lo), at(s.hi), log.y ? b.y_min : 0), color: rgb(s.color), alpha: 0.2 * (owner?.opacity ?? 1) });
   }
   return { layers, pick, graphs };
 }

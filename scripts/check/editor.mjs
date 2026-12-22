@@ -449,6 +449,56 @@ try {
   await page.keyboard.press("Backspace");
   check("Backspace takes the conversion back", (await latex()) === "point" && (await page.locator(".mf-conv").count()) === 0, await latex());
 
+  console.log("editor: stale typed words, pending subscripts, input methods and clicks beside the math");
+  await fresh();
+  await type("polar");
+  await pasteText("+x+1");
+  await page.keyboard.type("area");
+  check("a paste ends the typed word, so no template erases it", (await latex()) === "\\operatorname{polar}+x+1\\operatorname{area}", await latex());
+
+  await fresh();
+  await type("1+");
+  await page.waitForTimeout(700);
+  await page.keyboard.type("me");
+  await page.keyboard.press("Control+z");
+  await page.keyboard.type("di");
+  await page.waitForSelector("[role=option]");
+  await page.keyboard.press("Tab");
+  check("completion after undo keeps what was not typed for it", (await latex()).startsWith("1+"), await latex());
+
+  await fresh();
+  await type("1+speed_");
+  const first = await page.locator(".mf-num").first().boundingBox();
+  await page.mouse.click(first.x + 1, first.y + first.height / 2);
+  await page.keyboard.type("y");
+  check("a pending underscore is written before a click moves the caret", (await latex()) === "y1+\\operatorname{speed}_{}", await latex());
+
+  await fresh();
+  await type("speed_");
+  await pasteText("+1");
+  check("a pending underscore is written before a paste", (await latex()) === "\\operatorname{speed}_{+1}", await latex());
+
+  await fresh();
+  await type("x+12");
+  const seenBefore = (await events()).filter((e) => e === "enter").length;
+  await page.evaluate(() => {
+    const input = document.querySelector(".mf-input");
+    for (const [key, isComposing] of [["Backspace", true], ["ArrowLeft", true], ["Enter", true], ["Enter", false]]) {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key, isComposing, keyCode: 229, bubbles: true, cancelable: true }));
+    }
+  });
+  await page.keyboard.type("3");
+  check("keys an input method is using leave the document alone",
+    (await latex()) === "x+123" && (await events()).filter((e) => e === "enter").length === seenBefore, await latex());
+
+  await fresh();
+  await type("abc");
+  const letter = await page.locator(".mf-var").first().boundingBox();
+  const hostBox = await page.locator(".mf-field").boundingBox();
+  await page.mouse.click(letter.x + 1, hostBox.y + 1);
+  await page.keyboard.type("Q");
+  check("a click above the math places the caret by its x", (await latex()) === "Qabc", await latex());
+
   // Touch: a tap places the caret, a drag scrolls and does not.
   const touchContext = await browser.newContext({ hasTouch: true, viewport: { width: 800, height: 600 } });
   const touch = await touchContext.newPage();

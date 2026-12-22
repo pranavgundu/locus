@@ -1,4 +1,4 @@
-import { rowSource } from "../engine/document";
+import { readDecimalComma, rowSource } from "../engine/document";
 import { SLIDER_SWEEP_SECONDS } from "../state/playback";
 import type { Camera3D, Color, ExpressionRow, GraphSettings, Row, View2D } from "../state/model";
 
@@ -41,6 +41,8 @@ export function toDesmos({ rows, settings: s, view, mode = "2d", camera }: Input
   const ids = new Map<string, string>();
   const known = new Set(rows.map(r => r.id));
   let next = 1;
+  // Desmos has no decimal comma, so what the graph reads as a decimal is written as one.
+  const typed = (latex: string) => (s.decimalComma ? readDecimalComma(latex) : latex);
   for (const r of rows) ids.set(r.id, String(next++));
   const list: Record<string, unknown>[] = [];
   const at = (r: Row) => (r.folder && known.has(r.folder) ? { folderId: ids.get(r.folder) } : {});
@@ -55,14 +57,14 @@ export function toDesmos({ rows, settings: s, view, mode = "2d", camera }: Input
     } else if (r.kind === "table") {
       list.push({
         type: "table", id, ...at(r), ...(r.hidden ? { hidden: true } : {}),
-        columns: r.columns.map(c => ({ latex: c.latex, values: c.values, color: color(c.color), hidden: c.hidden })),
+        columns: r.columns.map(c => ({ latex: c.latex, values: c.values.map(v => typed(v.trim())), color: color(c.color), hidden: c.hidden })),
       });
     } else if (r.kind === "image") {
       drop("picture");
     } else if (r.matrix) {
       drop("matrix grid (Desmos has no matrix type)");
     } else {
-      list.push(expressionItem(r, id, at(r)));
+      list.push(expressionItem(r, typed(rowSource(r)), id, at(r)));
     }
   }
   const dropped = [...lost].map(([what, n]) => `${n} ${what}${n === 1 ? "" : "s"}`);
@@ -95,17 +97,18 @@ export function toDesmos({ rows, settings: s, view, mode = "2d", camera }: Input
   return { state: { version: 11, randomSeed: "locus", graph, expressions }, dropped };
 }
 
-function expressionItem(r: ExpressionRow, id: string, folder: object): Record<string, unknown> {
+function expressionItem(r: ExpressionRow, latex: string, id: string, folder: object): Record<string, unknown> {
   const item: Record<string, unknown> = {
-    type: "expression", id, latex: rowSource(r), color: color(r.color), ...folder,
+    type: "expression", id, latex, color: color(r.color), ...folder,
   };
   if (r.hidden) item.hidden = true;
   item.lineStyle = STYLE[r.lineStyle]; item.lineWidth = String(r.lineWidth); item.lineOpacity = String(r.opacity);
-  if (r.slider) {
-    item.sliderBounds = { min: String(r.slider.min), max: String(r.slider.max), step: r.slider.step ? String(r.slider.step) : "" };
+  if (r.slider) item.sliderBounds = { min: String(r.slider.min), max: String(r.slider.max), step: r.slider.step ? String(r.slider.step) : "" };
+  // A slider left at the default bounds can still have its own way of playing.
+  if (r.slider || r.playMode || r.playSpeed) {
     const speed = r.playSpeed && r.playSpeed > 0 ? r.playSpeed : 1;
     item.slider = {
-      hardMin: true, hardMax: true, isPlaying: !!r.playing,
+      hardMin: !!r.slider, hardMax: !!r.slider, isPlaying: !!r.playing,
       loopMode: MODES[r.playMode ?? "loop"], animationPeriod: (1000 * SLIDER_SWEEP_SECONDS) / speed,
     };
   }

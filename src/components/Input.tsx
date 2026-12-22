@@ -72,6 +72,8 @@ export function MathInput(props: Props) {
   const tails = useRef<string[]>([]);
   /** The run of letters typed since the last other key, for template names. */
   const word = useRef("");
+  /** The document and caret as typing last left them: `word` and `dims` hold only while they do. */
+  const typedAt = useRef("");
   /** `#` and the digits typed after it, toward a `#24` matrix shortcut. */
   const dims = useRef("");
   const [latex, setLatex] = useState(props.value);
@@ -115,6 +117,7 @@ export function MathInput(props: Props) {
       h.at = performance.now();
     }
     h.prev = { latex: value, caret: field.caretState() };
+    refreshHint();
     setSpoken(null);
     publish(value);
     refresh();
@@ -126,6 +129,7 @@ export function MathInput(props: Props) {
     if (!field || suspended.current) return;
     const h = history.current;
     if (field.latex() === h.prev.latex) h.prev = { latex: h.prev.latex, caret: field.caretState() };
+    refreshHint();
     setSpoken(field.describeCaret());
   };
   const editedRef = useRef(edited);
@@ -133,9 +137,22 @@ export function MathInput(props: Props) {
   const movedRef = useRef(moved);
   movedRef.current = moved;
 
+  const stamp = (field: MathField) => `${field.latex()}\0${field.caretState()}`;
+  /** Forget the typed run if something else (paste, undo, a click, the keypad) has since changed
+   *  the document or the caret, so nothing erases letters that are no longer there. */
+  const dropStaleWord = () => {
+    const field = fieldRef.current;
+    if (field && stamp(field) !== typedAt.current) word.current = dims.current = "";
+  };
+  /** An open suggestion list may be out of date after an edit; look once the edit is over. */
+  const refreshHint = () => {
+    if (hintRef.current) setTimeout(() => updateHintRef.current(), 0);
+  };
+
   const updateHint = () => {
     const field = fieldRef.current;
     if (!field) return;
+    dropStaleWord();
     const list = functionCatalog();
     // Names holding a typing shortcut (`integral`) cannot be typed letter by letter; the palette inserts them.
     const before = field.latexAroundCaret().before;
@@ -149,6 +166,7 @@ export function MathInput(props: Props) {
   updateHintRef.current = updateHint;
   /** Finish the name being typed: its letters are replaced by the whole name, `(` and a slot for each further argument. */
   const acceptHint = (info: FunctionInfo) => {
+    dropStaleWord();
     const typed = word.current.length;
     word.current = "";
     fieldRef.current?.eraseLetters(typed);
@@ -209,6 +227,7 @@ export function MathInput(props: Props) {
         return;
       }
     }
+    dropStaleWord();
     // The editor itself never turns letters after a dot into shortcuts: `.null` stays `.null`.
     field.typedText(text);
     word.current = LETTER.test(text) ? word.current + text.toLowerCase() : "";
@@ -229,6 +248,7 @@ export function MathInput(props: Props) {
       dims.current = "";
       replaceWithMatrix(3, rows, cols);
     }
+    if (fieldRef.current) typedAt.current = stamp(fieldRef.current);
     updateHintRef.current();
   };
 
@@ -337,7 +357,8 @@ export function MathInput(props: Props) {
         }
         // Letters reach `overrideTypedText` right after their keydown, so only
         // non-letter keys (navigation, deletion, punctuation) flush the buffer.
-        if (!LETTER.test(event.key) && !MODIFIER.test(event.key)) {
+        // So do shortcuts (select all, paste), which act on the document before the next letter.
+        if ((!LETTER.test(event.key) || event.metaKey || event.ctrlKey) && !MODIFIER.test(event.key)) {
           if (pending.current !== null) flushPending(false);
           word.current = "";
         }
@@ -367,6 +388,13 @@ export function MathInput(props: Props) {
     prepareTouchInput();
     // Before the field takes focus (its own listener is on pointerdown), so the right keyboard shows.
     element.addEventListener("pointerdown", prepareTouchInput, true);
+    // A buffered subscript belongs where it was typed: write it before a click moves the caret
+    // or the clipboard changes the document.
+    const settle = () => {
+      if (pending.current !== null) flushPending(false);
+    };
+    const settling = ["pointerdown", "paste", "cut"] as const;
+    for (const type of settling) element.addEventListener(type, settle, true);
     suspended.current = true;
     try {
       field.latex(latest.current.value);
@@ -379,6 +407,7 @@ export function MathInput(props: Props) {
     setLatex(field.latex());
     return () => {
       element.removeEventListener("pointerdown", prepareTouchInput, true);
+      for (const type of settling) element.removeEventListener(type, settle, true);
       field.destroy();
       fieldRef.current = null;
     };
@@ -403,6 +432,7 @@ export function MathInput(props: Props) {
       focus: (atEnd = true) => {
         const field = fieldRef.current;
         if (!field) return;
+        if (pending.current !== null) flushPending(false);
         field.keyboard.inputMode = touchInputMode();
         if (atEnd === "start") field.moveToLeftEnd();
         else if (atEnd) field.moveToRightEnd();

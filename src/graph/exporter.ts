@@ -7,6 +7,7 @@ import { axisTicks, logAxes } from "./axes";
 import { useGraph } from "../state/store";
 import type { ImagePlacement } from "./images";
 import { setExportRatio } from "./scale";
+import { saveFile } from "../io/save";
 
 /** `paint` draws a frame synchronously: WebGL canvases are not preserved, so export reads them in the same task. */
 type Plot = { canvases: () => HTMLCanvasElement[]; built: () => Built2D | null; transform: () => Transform; paint: () => boolean | void; images?: () => ImagePlacement[]; labels?: () => ExportPointLabel[];
@@ -19,14 +20,11 @@ export function registerPlot(plot: Plot) {
 }
 
 function download(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = Object.assign(document.createElement("a"), { href: url, download: name });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return saveFile(blob, name);
 }
 /** Save a finished export under the graph's title. */
 export const exportBlob = (blob: Blob, ext: string) => download(blob, fileName(ext));
-const fileName = (ext: string) => `${useGraph.getState().title.trim().replace(/[^\w\- ]+/g, "").replace(/\s+/g, "-") || "graph"}.${ext}`;
+const fileName = (ext: string) => `${useGraph.getState().title.trim().replace(/[^\p{L}\p{M}\p{N}_\- ]+/gu, "").replace(/\s+/g, "-").slice(0, 80) || "graph"}.${ext}`;
 
 /** Decode the pictures of image rows for drawing into a canvas. A web image whose server
  *  does not allow cross-origin reads would make the export unreadable, so it is left out. */
@@ -107,11 +105,28 @@ export async function captureSequence(size: ImageSize, body: (capture: () => Pro
   const css = plot?.transform();
   const fit = css && sizeRatio(css, size);
   if (!plot || !css || !fit) return;
+  const width = Math.round(css.width * fit.ratio), height = Math.round(css.height * fit.ratio);
   setExportRatio(fit.ratio); plot.rest?.(true);
   try {
-    await body(async () => (active === plot ? (await snapshot(plot))?.canvas ?? null : null),
-      { width: Math.round(css.width * fit.ratio), height: Math.round(css.height * fit.ratio), clamped: fit.clamped });
+    await body(async () => {
+      const frame = active === plot ? (await snapshot(plot))?.canvas ?? null : null;
+      return frame && fitFrame(frame, width, height);
+    }, { width, height, clamped: fit.clamped });
   } finally { setExportRatio(null); plot.rest?.(false); if (active === plot) plot.paint(); }
+}
+
+/** Every frame of an animation has the first one's size: if the pane was resized since, the
+ *  picture is scaled to fit inside it, on the graph's paper. */
+function fitFrame(frame: HTMLCanvasElement, width: number, height: number): HTMLCanvasElement {
+  if (frame.width === width && frame.height === height) return frame;
+  const out = document.createElement("canvas");
+  out.width = width; out.height = height;
+  const ctx = out.getContext("2d")!;
+  ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--graph").trim();
+  ctx.fillRect(0, 0, width, height);
+  const scale = Math.min(width / frame.width, height / frame.height), w = frame.width * scale, h = frame.height * scale;
+  ctx.drawImage(frame, (width - w) / 2, (height - h) / 2, w, h);
+  return out;
 }
 
 /** The canvases already hold the frame; stack them in order, with image rows between the grid
@@ -212,6 +227,9 @@ function svgImage(im: ImagePlacement, t: Transform, src: string) {
 const hex = (c: readonly [number, number, number, number?]) => `#${[c[0], c[1], c[2]].map(v => Math.round(v * 255).toString(16).padStart(2, "0")).join("")}`;
 const xml = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]!);
 
+/** The order the renderer's passes draw in: every shader layer lies under every line. */
+export const SVG_ORDER = { fill: 0, implicit: 1, line: 2, periodic: 3, point: 4 } as const;
+
 /** Vector export of the 2D view: grid, axes, numbers and every visible layer. */
 export async function exportSVG(): Promise<string | null> {
   const plot = active;
@@ -265,19 +283,19 @@ export async function exportSVG(): Promise<string | null> {
   }
   if (s.axisNumbers) {
     const label = (str: string, x: string, y: string, anchor: string) =>
-      out.push(`<text x="${x}" y="${y}" font-size="13" fill="${v("--muted")}" text-anchor="${anchor}" stroke="${v("--graph")}" stroke-width="4" paint-order="stroke">${str}</text>`);
+      out.push(`<text x="${x}" y="${y}" font-size="${13 * scale}" fill="${v("--muted")}" text-anchor="${anchor}" stroke="${v("--graph")}" stroke-width="4" paint-order="stroke">${str}</text>`);
     for (const x of gx.major) {
       const text = gx.label(x);
-      if (text !== null && s.xAxisNumbers && s.xAxis && (!quadrant || x > 0) && Number(X(x)) >= 12 && Number(X(x)) <= W - 12) label(text, X(x), (ax + 17 > H - 4 ? ax - 4 : ax + 17).toFixed(1), "middle");
+      if (text !== null && s.xAxisNumbers && s.xAxis && (!quadrant || x > 0) && Number(X(x)) >= 12 && Number(X(x)) <= W - 12) label(text, X(x), (ax + 16 * scale > H - 4 ? ax - 4 : ax + 4 + 13 * scale).toFixed(1), "middle");
     }
     for (const y of gy.major) {
       const text = gy.label(y);
-      if (text !== null && s.yAxisNumbers && s.yAxis && (!quadrant || y > 0) && Number(Y(y)) >= 10 && Number(Y(y)) <= H - 10) label(text, (ay < 38 ? ay + 6 : ay - 6).toFixed(1), (Number(Y(y)) + 4).toFixed(1), ay < 38 ? "start" : "end");
+      if (text !== null && s.yAxisNumbers && s.yAxis && (!quadrant || y > 0) && Number(Y(y)) >= 10 && Number(Y(y)) <= H - 10) label(text, (ay < 38 ? ay + 6 : ay - 6).toFixed(1), (Number(Y(y)) + 4 * scale).toFixed(1), ay < 38 ? "start" : "end");
     }
-    if (s.xAxisNumbers && s.yAxisNumbers && showX && showY) label("0", (ay - 5).toFixed(1), (ax + 17).toFixed(1), "end");
+    if (s.xAxisNumbers && s.yAxisNumbers && showX && showY) label("0", (ay - 5).toFixed(1), (ax + 4 + 13 * scale).toFixed(1), "end");
   }
-  if (s.xAxis && s.xLabel) out.push(`<text x="${W - 12}" y="${ax - 6}" font-size="16" font-style="italic" fill="${v("--text")}" text-anchor="end">${xml(s.xLabel)}</text>`);
-  if (s.yAxis && s.yLabel) out.push(`<text x="${ay + 8}" y="10" dominant-baseline="hanging" font-size="16" font-style="italic" fill="${v("--text")}">${xml(s.yLabel)}</text>`);
+  if (s.xAxis && s.xLabel) out.push(`<text x="${W - 12}" y="${ax - 6}" font-size="${16 * scale}" font-style="italic" fill="${v("--text")}" text-anchor="end">${xml(s.xLabel)}</text>`);
+  if (s.yAxis && s.yLabel) out.push(`<text x="${ay + 8}" y="10" dominant-baseline="hanging" font-size="${16 * scale}" font-style="italic" fill="${v("--text")}">${xml(s.yLabel)}</text>`);
   const images = plot.images?.() ?? [];
   const embed = (foreground: boolean) => {
     const index = out.length;
@@ -291,8 +309,7 @@ export async function exportSVG(): Promise<string | null> {
     });
   };
   const backgroundImages = embed(false);
-  const order = { fill: 0, implicit: 1, line: 1, periodic: 1, point: 2 } as const;
-  for (const layer of [...b.layers].sort((a, c) => order[a.kind] - order[c.kind])) {
+  for (const layer of [...b.layers].sort((a, c) => SVG_ORDER[a.kind] - SVG_ORDER[c.kind])) {
     const color = hex(layer.color);
     if (layer.kind === "fill") {
       if (layer.fallbackFor) continue;
@@ -306,12 +323,15 @@ export async function exportSVG(): Promise<string | null> {
       if (layer.colored) {
         // One stroke per segment, in the mean of its end colors: SVG has no per-vertex stroke color.
         const strokes: string[] = [];
-        for (const path of layer.paths) for (let i = 1; i < path.length; i++) {
+        for (const path of layer.paths) for (let i = 1, arc = 0; i < path.length; i++) {
           const a = path[i - 1], c = path[i];
-          if (!Number.isFinite(a.x + a.y + c.x + c.y)) continue;
+          if (!Number.isFinite(a.x + a.y + c.x + c.y)) { arc = 0; continue; }
+          // Each segment is its own path: start its dashes where the curve has got to.
+          const offset = dash ? ` stroke-dashoffset="${arc.toFixed(2)}"` : "";
+          arc += Math.hypot((c.x - a.x) * t.sx, (c.y - a.y) * t.sy);
           const ca = a.c ?? layer.color, cb = c.c ?? layer.color;
           const alpha = layer.alpha * ((ca[3] ?? 1) + (cb[3] ?? 1)) / 2;
-          strokes.push(`<path d="M${X(a.x)} ${Y(a.y)}L${X(c.x)} ${Y(c.y)}" stroke="${hex([(ca[0] + cb[0]) / 2, (ca[1] + cb[1]) / 2, (ca[2] + cb[2]) / 2])}" stroke-opacity="${alpha}"/>`);
+          strokes.push(`<path d="M${X(a.x)} ${Y(a.y)}L${X(c.x)} ${Y(c.y)}" stroke="${hex([(ca[0] + cb[0]) / 2, (ca[1] + cb[1]) / 2, (ca[2] + cb[2]) / 2])}" stroke-opacity="${alpha}"${offset}/>`);
         }
         out.push(`<g fill="none" stroke-width="${layer.width}" stroke-linecap="round" stroke-linejoin="round"${dash}>${strokes.join("")}</g>`);
         continue;
@@ -355,7 +375,7 @@ export async function exportSVG(): Promise<string | null> {
     const px = Number(X(label.x)), py = Number(Y(label.y));
     const anchor = x === -1 ? "end" : x === -0.5 ? "middle" : "start";
     const halo = label.row.labelNoOutline ? "" : ` stroke="${v("--graph")}" stroke-width="4" paint-order="stroke" stroke-linejoin="round"`;
-    out.push(`<text x="${px + dx}" y="${py + (y + 0.5) * 1.2 * size + dy}" font-size="${size}" fill="${v("--text")}" text-anchor="${anchor}" transform="rotate(${(angle * 180 / Math.PI).toFixed(4)} ${px} ${py})"${halo}>${xml(label.text)}</text>`);
+    out.push(`<text x="${px + dx}" y="${py + (y + 0.5) * 1.2 * size + dy}" font-size="${size}" fill="${v("--text")}" text-anchor="${anchor}" dominant-baseline="central" transform="rotate(${(angle * 180 / Math.PI).toFixed(4)} ${px} ${py})"${halo}>${xml(label.text)}</text>`);
   }
   out.push(`</g></svg>`);
   const missing = (await backgroundImages) + (await foregroundImages);

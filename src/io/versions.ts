@@ -8,6 +8,7 @@
  * effort and never gets in the way of editing or of the tab's own autosave; what is kept is
  * thinned over time (see policy.ts).
  */
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { DEFAULT_TITLE, onBeforeReplace, useGraph } from "../state/store";
 import { DEFAULT_SETTINGS } from "../state/model";
 import { readSavedGraph } from "./autosave";
@@ -19,6 +20,10 @@ export type { VersionMeta } from "./policy";
 const DB = "locus-versions", META = "meta", GRAPHS = "graphs";
 /** This tab's document id lives with its autosave, so a reload continues the same history. */
 const DOC_KEY = "locus:doc:v1";
+/** Set while a page is using that id. A reload clears it on the way out; a duplicated tab copies
+ *  it, since the original is still there, and takes an id of its own. */
+const LIVE_KEY = "locus:doc:live";
+const lockName = (doc: string) => `locus-doc:${doc}`;
 export const VERSION_INTERVAL_MS = 2 * 60_000;
 
 let database: Promise<IDBDatabase> | null = null;
@@ -49,12 +54,32 @@ const newDocId = () => (crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${M
 let docId = "";
 function currentDoc(): string {
   if (docId) return docId;
-  try { docId = sessionStorage.getItem(DOC_KEY) || ""; } catch { /* storage blocked: this page only */ }
+  try { docId = claimedDoc(sessionStorage) ?? ""; } catch { /* storage blocked: this page only */ }
   if (!docId) setDoc(newDocId());
   return docId;
 }
+/** The id this tab's storage hands on to a new page, unless the page that wrote it is still open. */
+export function claimedDoc(storage: Pick<Storage, "getItem" | "setItem">): string | null {
+  const id = storage.getItem(LIVE_KEY) ? null : storage.getItem(DOC_KEY);
+  storage.setItem(LIVE_KEY, "1");
+  return id;
+}
+/** Marks this page's graph as open, for other tabs to see (`openElsewhere`). */
+let release: (() => void) | undefined;
+function hold(id: string) {
+  release?.();
+  // Resolving before the lock is granted releases it as soon as it is.
+  const until = new Promise<void>((done) => { release = done; });
+  void globalThis.navigator?.locks?.request(lockName(id), { mode: "shared" }, () => until).catch(() => {});
+}
+async function openElsewhere(id: string): Promise<boolean> {
+  if (id === docId) return false;
+  const held = (await globalThis.navigator?.locks?.query())?.held;
+  return !!held?.some((l) => l.name === lockName(id));
+}
 function setDoc(id: string) {
   docId = id;
+  hold(id);
   try { sessionStorage.setItem(DOC_KEY, id); } catch { /* storage blocked: this page only */ }
 }
 
@@ -162,20 +187,27 @@ export async function restoreVersion(id: number): Promise<string | null> {
   let graph: SavedGraph | null = null;
   try { graph = text ? readSavedGraph(JSON.parse(text)) : null; } catch { graph = null; }
   if (!meta || !graph) return "That version could not be read.";
+  const shared = await openElsewhere(meta.doc);
   // `load` saves the current graph first (see startVersionHistory).
   useGraph.getState().load({ ...graph, settings: { ...DEFAULT_SETTINGS, ...graph.settings },
     rows: graph.rows.map((r) => (r.kind === "expression" ? { ...r, playing: false } : r)) });
-  setDoc(meta.doc);
+  // A graph another tab is editing keeps its history to itself; this copy starts its own.
+  if (!shared) setDoc(meta.doc);
   // The loaded graph is normalised (playback off, merged settings), so its text differs from the stored one.
-  lastSaved.set(meta.doc, hashText(JSON.stringify(documentOf())));
+  lastSaved.set(currentDoc(), hashText(JSON.stringify(documentOf())));
   dirty = false;
   return null;
+}
+
+/** Desktop only: the window is closing or the app quitting. Save, then let it go. */
+export async function saveBeforeClose() {
+  try { await saveVersion(); } finally { await invoke("finish_close"); }
 }
 
 /** Save versions while the graph is edited and before it is replaced. Returns a stop function. */
 export function startVersionHistory() {
   if (typeof indexedDB === "undefined") return () => {};
-  currentDoc();
+  hold(currentDoc());
   lastAt = Date.now();
   let timer = 0;
   const save = () => { window.clearTimeout(timer); timer = 0; if (dirty) void saveVersion(); };
@@ -195,8 +227,19 @@ export function startVersionHistory() {
   const hidden = () => { if (document.visibilityState === "hidden") save(); };
   document.addEventListener("visibilitychange", hidden);
   window.addEventListener("pagehide", save);
+  const leave = () => { try { sessionStorage.removeItem(LIVE_KEY); } catch { /* storage blocked */ } };
+  const back = () => { try { sessionStorage.setItem(LIVE_KEY, "1"); } catch { /* storage blocked */ } };
+  window.addEventListener("pagehide", leave);
+  window.addEventListener("pageshow", back);
+  if (isTauri()) {
+    // Quitting from the Dock or at logout asks nobody, so leaving the app saves too.
+    window.addEventListener("blur", save);
+    // The host holds the window open for this, briefly (src-tauri/src/close.rs).
+    void import("@tauri-apps/api/event").then(({ listen }) => listen("locus://closing", () => { void saveBeforeClose(); }));
+  }
   return () => {
     unsubscribe(); onBeforeReplace(null); window.clearTimeout(timer);
     document.removeEventListener("visibilitychange", hidden); window.removeEventListener("pagehide", save);
+    window.removeEventListener("pagehide", leave); window.removeEventListener("pageshow", back); window.removeEventListener("blur", save);
   };
 }

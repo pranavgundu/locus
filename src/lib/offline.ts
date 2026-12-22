@@ -21,6 +21,8 @@ const offer = (worker: ServiceWorker) => { waiting = worker; listeners.forEach((
 /** Switch to the waiting version and reload into it. Until then this tab keeps the files it started with. */
 export function applyUpdate() {
   if (!waiting) return;
+  // Another tab may have switched already: no further controllerchange will come here.
+  if (waiting.state !== "installed") return location.reload();
   reloading = true;
   waiting.postMessage("skipWaiting");
 }

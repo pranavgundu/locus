@@ -100,8 +100,14 @@ try {
     await page.waitForSelector('[data-math-editor]');
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
     const after = await cacheNames(page);
-    assert.equal(after.length, 1);
-    assert.notEqual(after[0], before);
+    // The old version's files stay for any other tab still running it (the worker keeps two older versions at most).
+    assert.equal(after.length, 2);
+    assert.ok(after.includes(before));
+    const active = await page.evaluate(async old => {
+      const current = (await caches.keys()).find(name => name !== old);
+      return !!(await (await caches.open(current)).match(new URL('__activated__', document.baseURI).href));
+    }, before);
+    assert.ok(active, 'the new version took over');
     assert.equal(await page.locator('[data-update-offer]').count(), 0);
   });
 

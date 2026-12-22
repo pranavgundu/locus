@@ -476,6 +476,9 @@ export class MathField {
   }
 
   private keyDown(e: KeyboardEvent) {
+    // Keys an input method is using are not for the document (WebKit marks the key that ends
+    // a composition only with keyCode 229).
+    if (e.isComposing || e.keyCode === 229) return;
     const key = KEYS[e.key] ?? e.key;
     if (this.config.onKey?.(key, e, this)) return;
     if (e.key === "Enter") {
@@ -517,8 +520,10 @@ export class MathField {
   private position(x: number, y: number, target: EventTarget | null): { path: string; offset: number } | null {
     let el = target instanceof Element ? target : null;
     if (!el || !this.content.contains(el)) el = document.elementFromPoint(x, y);
-    const row = el?.closest(".mf-row");
-    if (!row || !this.content.contains(row)) return null;
+    let row = el?.closest(".mf-row");
+    // Above, below or beside the math, the point's x still picks a place in the top row.
+    if (!row || !this.content.contains(row)) row = this.content.querySelector(".mf-root");
+    if (!row) return null;
     let offset = 0;
     for (const { el: child, n } of this.units(row)) {
       const box = child.getBoundingClientRect();

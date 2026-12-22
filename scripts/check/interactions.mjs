@@ -502,6 +502,32 @@ try {
     assert.equal((await state()).rows[0].latex, 'a=1');
     assert.equal((await state()).rows[1].latex, 'b=2');
   });
+  await check('an action error goes away when the row is edited', async () => {
+    await fixture([a(), { id: 'action', latex: String.raw`missing\to 1` }]);
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    const error = page.locator('[data-row="action"] span.text-accent');
+    await error.waitFor();
+    await page.evaluate(latex => window.__audit.useGraph.getState().updateRow('action', { latex }), String.raw`a\to 2`);
+    await error.waitFor({ state: 'detached' });
+  });
+  await check('a "Make table" error goes away when the row is edited', async () => {
+    await fixture([{ id: 'f', latex: 'f(x)=x^2' }]);
+    await page.getByRole('button', { name: 'Make table' }).click();
+    await page.getByRole('textbox', { name: 'Table count' }).fill('abc');
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
+    const error = page.locator('[data-row="f"] span[role="alert"]');
+    await error.waitFor();
+    await page.evaluate(() => window.__audit.useGraph.getState().updateRow('f', { latex: 'f(x)=x^3' }));
+    await error.waitFor({ state: 'detached' });
+  });
+  await check('"Remove column" shows when the keyboard reaches it', async () => {
+    await fixture([{ kind: 'table', id: 't', columns: ['x_1', 'y_1', 'z_1'].map(latex => ({ id: latex, latex, values: ['1'], color: 'ink', hidden: false })) }]);
+    await page.mouse.move(1000, 700);
+    const remove = page.getByRole('button', { name: 'Remove column' }).first();
+    await page.keyboard.press('Shift');
+    await remove.focus();
+    assert.equal(await remove.evaluate(el => getComputedStyle(el).opacity), '1');
+  });
   await check('actions update variables named with Greek letters, such as a list of weights', async () => {
     await fixture([
       { id: 'theta', latex: String.raw`\theta_{c}=\left[1,2\right]` }, { id: 'eta', latex: String.raw`\eta=0.5` },

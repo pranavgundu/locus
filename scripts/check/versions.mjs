@@ -101,6 +101,38 @@ try {
     assert.equal((await titles(first)).length, before);
   });
 
+  await check('a duplicated tab starts its own history, a reload keeps it', async () => {
+    const docOf = page => page.evaluate(() => sessionStorage.getItem('locus:doc:v1'));
+    const original = await docOf(first);
+    // Like "Duplicate tab", a page opened by script starts with a copy of this tab's storage.
+    const [copy] = await Promise.all([context.waitForEvent('page'), first.evaluate(() => { window.open(location.href); })]);
+    await copy.waitForSelector('[data-math-editor]');
+    assert.notEqual(await docOf(copy), original);
+    await copy.close();
+    await first.reload();
+    await first.waitForSelector('[data-math-editor]');
+    assert.equal(await docOf(first), original);
+  });
+
+  await check('restoring continues a graph nobody has open, and copies one another tab is editing', async () => {
+    const docOf = page => page.evaluate(() => sessionStorage.getItem('locus:doc:v1'));
+    const versionOf = (page, title) => page.evaluate(async title => (await window.__audit.versions.listVersions()).find(v => v.title === title).id, title);
+    const restore = (page, id) => page.evaluate(id => window.__audit.versions.restoreVersion(id), id);
+    const holder = await openPage(context);
+    await write(holder, 'Held graph', ['y=4']);
+    await holder.evaluate(() => window.__audit.versions.saveVersion());
+    const held = await docOf(holder);
+    const other = await openPage(context);
+    assert.equal(await restore(other, await versionOf(other, 'Held graph')), null);
+    assert.notEqual(await docOf(other), held);
+    // Once its tab has moved on, its own history carries on.
+    await holder.evaluate(() => window.__audit.useGraph.getState().clearAll());
+    assert.equal(await restore(holder, await versionOf(holder, 'Held graph')), null);
+    assert.equal(await docOf(holder), held);
+    await holder.close();
+    await other.close();
+  });
+
   await check('no page errors', async () => assert.deepEqual(errors, []));
   await context.close();
 } finally {

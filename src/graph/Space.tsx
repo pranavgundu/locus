@@ -309,7 +309,8 @@ export function Plot3D() {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     // A click anywhere stops a spin.
     stopSpin();
-    if (useGraph.getState().settings.lockViewport) return;
+    // A third touch would move the two-finger gesture, or the drag left after one finger lifts.
+    if (useGraph.getState().settings.lockViewport || pointers.current.size >= 2) return;
     host.current!.setPointerCapture(e.pointerId);
     renderer.current?.setInteracting(true);
     motion.current = null;

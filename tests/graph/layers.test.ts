@@ -83,3 +83,14 @@ test("arrows ignore hide-lines and the dash style, and follow the thickness", ()
   expect(width(withField(false, "solid", 2.5))).toBeCloseTo(1.4);
   expect(width(withField(false, "solid", 5))).toBeCloseTo(2.8);
 });
+test("distribution shading follows its bounds on log axes", () => {
+  // A density sampled from x = 0.1 to 1000, in view coordinates.
+  const result = scene({ segments: [[{ x: -1, y: -2 }, { x: 0, y: -1 }, { x: 1, y: -1 }, { x: 2, y: -2 }, { x: 3, y: -3 }]] });
+  result.rows.get("g")!.graph!.id = "g";
+  result.doc.shades = [{ pdf: "g", lo: 1, hi: 100, owner: "c", color: "#123456" }];
+  const fill = build2D(result, [], 1, { x: true, y: true }).layers[0];
+  if (fill.kind !== "fill") throw new Error("no shading");
+  const xs = [...fill.triangles].filter((_, i) => i % 2 === 0), ys = [...fill.triangles].filter((_, i) => i % 2 === 1);
+  expect([Math.min(...xs), Math.max(...xs)]).toEqual([0, 2]);
+  expect(Math.min(...ys)).toBe(result.bounds.y_min);
+});

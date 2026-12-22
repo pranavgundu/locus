@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { EMBED } from "../lib/embed";
 
 // Keep in sync with the compact workspace rules in mobile.css.
 const query = "(width < 680px), (pointer: coarse) and (height < 500px) and (width < 1000px)";
@@ -7,7 +8,8 @@ export const landscapeLayout = window.matchMedia("(width >= 550px) and (height <
 const touch = window.matchMedia("(any-pointer: coarse)");
 
 const isMobileLayout = () => layout.matches;
-export const usesTouchKeypad = () => isMobileLayout() && touch.matches;
+/** An embed has no keypad, so its editors keep the system keyboard. */
+export const usesTouchKeypad = () => !EMBED && isMobileLayout() && touch.matches;
 
 /** The touch keypad keeps the system keyboard away (`inputMode="none"`), which also shuts out
  *  input methods and non-Latin layouts. This switch lets the keyboard come up beside the keypad. */

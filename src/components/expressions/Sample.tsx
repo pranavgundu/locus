@@ -14,7 +14,9 @@ export function TableMaker({ row, value }: { row: ExpressionRow; value: Value | 
   const fixed = head ? null : tableFromValue(value, useGraph.getState().rows);
   const [open, setOpen] = useState(false);
   const [range, setRange] = useState<{ from: string; to: string; count: string } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // An error belongs to the row text it was made from: editing the row clears it.
+  const [failed, setFailed] = useState<{ latex: string; message: string } | null>(null);
+  const error = failed?.latex === row.latex ? failed.message : null;
   if (!head && !fixed) return null;
   const insert = (table: NonNullable<typeof fixed>) => useGraph.getState().insertRow({ ...table, folder: row.folder }, row.id);
   const show = () => {
@@ -28,8 +30,8 @@ export function TableMaker({ row, value }: { row: ExpressionRow; value: Value | 
     try {
       const num = (text: string) => text.trim() === "" ? NaN : Number(text);
       insert(await tableFromFunction(row.latex, s.rows, s.settings, num(range!.from), num(range!.to), num(range!.count)));
-      setOpen(false); setError(null);
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+      setOpen(false); setFailed(null);
+    } catch (e) { setFailed({ latex: row.latex, message: e instanceof Error ? e.message : String(e) }); }
   };
   return (
     <div className="-mt-0.5 mb-1 ml-0.5 flex flex-wrap items-center gap-1.5 text-[13px] text-muted">
@@ -42,7 +44,7 @@ export function TableMaker({ row, value }: { row: ExpressionRow; value: Value | 
             </label>
           ))}
           <button type="submit" className={button}>Create</button>
-          <button type="button" className={button} onClick={() => { setOpen(false); setError(null); }}>Cancel</button>
+          <button type="button" className={button} onClick={() => { setOpen(false); setFailed(null); }}>Cancel</button>
         </form>
       )}
       {error && <span role="alert" className="italic text-accent">{error}</span>}

@@ -130,3 +130,13 @@ test("imported cells evaluate in the engine, scientific notation included", () =
   expect(JSON.stringify(values)).toContain("0.002");
   expect(JSON.stringify(values)).toContain("1.5");
 });
+
+test("one column of decimal commas stays one column", () => {
+  const one = importDelimited("3,14\n2,05\n1,41\n");
+  expect([one.columns, one.decimalComma, one.messages]).toEqual([[["3.14", "2.05", "1.41"]], true, []]);
+  // Without a leading zero these could be two integer columns: read so, and said.
+  const either = importDelimited("3,14\n2,71\n");
+  expect(either.columns).toEqual([["3", "2"], ["14", "71"]]);
+  expect(either.messages.join()).toContain("column break");
+  expect(importDelimited("1,2\n2,4\n").messages).toEqual([]);
+});

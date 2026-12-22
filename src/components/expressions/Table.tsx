@@ -122,7 +122,7 @@ export function TableBody({ row }: { row: TableRow }) {
                     </div>
                     {ci > 0 && row.columns.length > 2 && (
                       <button aria-label="Remove column" title="Remove column" onClick={() => removeColumn(c.id)}
-                        className="table-remove-column grid h-5 w-5 place-items-center rounded text-muted opacity-0 hover:bg-hover hover:text-text group-hover/col:opacity-100">
+                        className="table-remove-column grid h-5 w-5 place-items-center rounded text-muted opacity-0 hover:bg-hover hover:text-text group-hover/col:opacity-100 focus-visible:opacity-100">
                         <Icon name="close" className="h-3 w-3" />
                       </button>
                     )}

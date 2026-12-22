@@ -94,3 +94,17 @@ test("an empty table exports only its headers", () => {
   const t: TableRow = { ...table, columns: table.columns.map(c => ({ ...c, values: ["", ""] })) };
   expect(tableToCsv(t)).toBe("x_{1},y_{1}\r\n");
 });
+
+test("decimal commas are written as points, which is all Desmos reads", () => {
+  const table: Row = { id: "t", kind: "table", columns: [{ id: "c", latex: "x_1", values: ["3,5"], color: "ink", hidden: false }] };
+  const list = (decimalComma: boolean) => (toDesmos({ rows: [expression("a=3,14", "ink"), table], settings: { ...DEFAULT_SETTINGS, decimalComma } }).state.expressions as { list: { latex?: string; columns?: { values: string[] }[] }[] }).list;
+  expect([list(true)[0].latex, list(true)[1].columns![0].values]).toEqual(["a=3.14", ["3.5"]]);
+  expect(list(false)[0].latex).toBe("a=3,14");
+});
+
+test("a slider with default bounds keeps its play mode and speed", () => {
+  const rows = [expression("b=1", "ink", { playMode: "bounce", playSpeed: 2 }), expression("c=1", "ink")];
+  const back = fromDesmos(toDesmos({ rows, settings: DEFAULT_SETTINGS }).state).rows as ExpressionRow[];
+  expect([back[0].playMode, back[0].playSpeed, back[0].slider]).toEqual(["bounce", 2, undefined]);
+  expect([back[1].playMode, back[1].playSpeed]).toEqual([undefined, undefined]);
+});

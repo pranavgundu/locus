@@ -72,9 +72,12 @@ try {
       const ctx = canvas.getContext('2d');
       ctx.drawImage(image, 0, 0);
       const { data } = ctx.getImageData(0, 0, image.width, image.height);
+      // The theme's own red, so a change of theme cannot make this pass or fail by itself.
+      const [r, g, b] = getComputedStyle(document.documentElement).getPropertyValue('--ink-oxblood').trim()
+        .match(/^#(..)(..)(..)$/).slice(1).map(h => parseInt(h, 16));
       let red = 0;
       for (let i = 0; i < data.length; i += 4) {
-        if (data[i] > data[i + 1] * 1.4 && data[i] > data[i + 2] * 1.2 && data[i] < 180) red++;
+        if (Math.abs(data[i] - r) < 16 && Math.abs(data[i + 1] - g) < 16 && Math.abs(data[i + 2] - b) < 16) red++;
       }
       image.close();
       return red;

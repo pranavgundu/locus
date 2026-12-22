@@ -49,6 +49,10 @@ useScene.subscribe((s, p) => {
 /** The user's Stop: abandon the calculation in flight and keep drawing the last finished picture. */
 export function stopScene() {
   clearSamplingTimers(); clearTimeout(finalPass); finalPass = undefined;
+  // Work already queued behind this pass would start it again.
+  endPan(); clearTimeout(zoomSettleTimer); zoomSettleTimer = undefined; cameraSettled = true;
+  if (frame) cancelAnimationFrame(frame);
+  frame = 0; dirty = false;
   ++seq;
   active?.abort();
   useScene.setState({ busy: false, stopped: true });
@@ -414,6 +418,8 @@ async function run() {
           failure: error instanceof Error ? error.message : String(error) });
       }
     }
+    // Stopped: what changed before the Stop must not restart it. A later change clears the flag.
+    if (useScene.getState().stopped) { dirty = false; break; }
     // Check again after awaited work so edits and camera moves always win.
     const latest = useGraph.getState();
     if (latest.rows !== rows || latest.settings.angleMode !== settings.angleMode || latest.settings.complex !== settings.complex
@@ -511,7 +517,10 @@ export function startSceneSync() {
         parameterChangedAt = now;
       }
       else { clearTimeout(finalPass); finalPass = undefined; }
-      if (parameterChanged && running) { dirty = true; return; }
+      if (parameterChanged && running) {
+        if (useScene.getState().stopped) useScene.setState({ stopped: false });
+        dirty = true; return;
+      }
       return requestScene();
     }
     // 3D zoom redraws the existing mesh in the new box at once.

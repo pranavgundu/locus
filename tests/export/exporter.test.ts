@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { captureSequence, exportPNG, exportSVG, registerPlot, sizeRatio, MAX_EXPORT_PIXELS } from "../../src/graph/exporter";
+import { captureSequence, exportPNG, exportSVG, registerPlot, sizeRatio, MAX_EXPORT_PIXELS, SVG_ORDER } from "../../src/graph/exporter";
 import { pixelRatio } from "../../src/graph/scale";
 import { useGraph } from "../../src/state/store";
-import { DEFAULT_SETTINGS, newImage } from "../../src/state/model";
+import { DEFAULT_SETTINGS, newImage, PROJECTOR_SCALE } from "../../src/state/model";
 import type { Layer, Transform } from "../../src/graph/types";
 
 const original = useGraph.getState();
@@ -22,7 +22,7 @@ beforeEach(() => {
   Object.defineProperty(globalThis, "getComputedStyle", { configurable: true, value: () => ({ getPropertyValue: (k: string) => k === "--graph" ? "#ffffff" : "#555555" }) });
   Object.defineProperty(globalThis, "document", { configurable: true, value: { documentElement: {}, createElement: (tag: string) => {
     if (tag === "a") return { download: "", click() { names.push(this.download); } };
-    if (tag === "canvas") return { width: 0, height: 0, getContext: () => ({ drawImage: (...args: unknown[]) => calls.push(args), save() {}, restore() {}, scale() {}, translate() {}, rotate() {}, set globalAlpha(_v: number) {} }), toBlob: (fn: (blob: Blob) => void) => fn(new Blob(["png"], { type: "image/png" })) };
+    if (tag === "canvas") return { width: 0, height: 0, getContext: () => ({ fillRect() {}, drawImage: (...args: unknown[]) => calls.push(args), save() {}, restore() {}, scale() {}, translate() {}, rotate() {}, set globalAlpha(_v: number) {} }), toBlob: (fn: (blob: Blob) => void) => fn(new Blob(["png"], { type: "image/png" })) };
     throw new Error(`Unexpected element: ${tag}`);
   } } });
 });
@@ -196,4 +196,42 @@ test("a capture sequence holds one ratio for every frame and restores afterwards
   expect(info).toEqual({ width: 400, height: 300, clamped: false });
   expect(seen).toEqual([0.5, 0.5, before]);
   expect(pixelRatio()).toBe(before);
+});
+test("SVG carries dashes along a colored curve drawn segment by segment", async () => {
+  const c: [number, number, number, number] = [1, 0, 0, 1];
+  register([{ id: "l", kind: "line", paths: [[{ x: 0, y: 0, c }, { x: 0.1, y: 0, c }, { x: 0.2, y: 0, c }]], color: [0, 0, 0], alpha: 1, width: 2, dash: "dashed", colored: true }]);
+  await exportSVG(); const svg = await blobs[0].text();
+  expect([...svg.matchAll(/stroke-dashoffset="([\d.]+)"/g)].map(m => Number(m[1]))).toEqual([0, 5]);
+});
+test("SVG centres point labels on their height, as the screen does", async () => {
+  cleanup.push(registerPlot({ ...plot(), labels: () => [{ x: 1, y: 1, text: "P", row: { labelAnchor: "right" as const } }] }));
+  await exportSVG(); const svg = await blobs[0].text();
+  expect(svg).toMatch(/dominant-baseline="central"[^>]*>P<\/text>/);
+});
+test("SVG enlarges axis text in projector mode", async () => {
+  useGraph.setState({ settings: { ...DEFAULT_SETTINGS, projector: true, xLabel: "time" } });
+  register(); await exportSVG(); const svg = await blobs[0].text();
+  const sizes = new Set([...svg.matchAll(/font-size="([\d.]+)"/g)].map(m => Number(m[1])));
+  expect([...sizes].sort((a, b) => a - b)).toEqual([13 * PROJECTOR_SCALE, 16 * PROJECTOR_SCALE]);
+});
+test("SVG draws shader layers under every line, as the renderer's passes do", () => {
+  expect(SVG_ORDER.implicit).toBeLessThan(SVG_ORDER.line);
+  expect(SVG_ORDER.line).toBeLessThan(SVG_ORDER.periodic);
+  expect(SVG_ORDER.periodic).toBeLessThan(SVG_ORDER.point);
+});
+test("export names keep letters of every script", async () => {
+  useGraph.setState({ title: "Réseau 図 2/3" });
+  register(); await exportPNG();
+  expect(names).toEqual(["Réseau-図-23.png"]);
+});
+test("animation frames keep their first size when the pane is resized", async () => {
+  let t = { ...transform }, size = { width: 1600, height: 1200 };
+  cleanup.push(registerPlot({ ...plot(), transform: () => t, canvases: () => [{ ...size }] as HTMLCanvasElement[] }));
+  const sizes: number[][] = [];
+  await captureSequence({ width: 1600 }, async (capture) => {
+    const first = (await capture())!; sizes.push([first.width, first.height]);
+    t = { ...transform, width: 500 }; size = { width: 1000, height: 1200 };
+    const second = (await capture())!; sizes.push([second.width, second.height]);
+  });
+  expect(sizes).toEqual([[1600, 1200], [1600, 1200]]);
 });

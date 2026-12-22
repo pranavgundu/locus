@@ -4,6 +4,7 @@ import { TooltipProvider } from "./ui";
 import { Plot2D } from "../graph/Plane";
 import { LazyPlot3D } from "../graph/Lazy";
 import { startSceneSync, useScene } from "../engine/scene";
+import { useSliderPlayback, useTicker } from "../engine/loops";
 import { useGraph } from "../state/store";
 import { subscribeNotice } from "../lib/notice";
 import { shareBase, shareFragment } from "../io/share";
@@ -19,6 +20,8 @@ export function Embed({ options }: { options: EmbedMode }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [width, setWidth] = useState(innerWidth);
   useEffect(() => startSceneSync(), []);
+  useSliderPlayback();
+  useTicker();
   useEffect(() => subscribeNotice(setNotice), []);
   useEffect(() => {
     const resize = () => setWidth(innerWidth);

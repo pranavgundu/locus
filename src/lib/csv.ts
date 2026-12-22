@@ -48,9 +48,17 @@ export function parseDelimited(text: string, delimiter: string, limit = Infinity
   return rows;
 }
 
+/** One column of decimal-comma numbers (`3,05`), which a comma delimiter would cut in two. Told
+ *  from two columns of integers by a leading zero after the comma, which integers are not written with. */
+function isCommaColumn(text: string): boolean {
+  const lines = text.split(/\r\n?|\n/).map(clean).filter(Boolean);
+  return lines.every((l) => COMMA.test(l)) && lines.some((l) => /,0\d/.test(l));
+}
+
 /** Tab, then semicolon, then comma or pipe: the one that splits the first lines into the same
  *  number (above one) of fields most consistently; commas inside quotes do not count. */
 export function detectDelimiter(text: string): string {
+  if (isCommaColumn(text)) return ";";
   let best = ",", bestScore = 0;
   for (const d of ["\t", ";", ",", "|"]) {
     const counts = parseDelimited(text, d, 8).map(row => row.length);
@@ -149,6 +157,8 @@ export function importDelimited(text: string): Imported {
     else skipped.push(label);
   }
   if (kept.length === 0) throw new Error("No numeric columns found in that file.");
+  // `3,14` alone on every line may be one number with a decimal comma or two integers: say how it was read.
+  if (!names && delimiter === "," && width === 2 && source.trim().split(/\s*[\r\n]\s*/).every((l) => /^[+-]?\d+,\d{2,}$/.test(l))) messages.push("Read each comma as a column break. For numbers with a decimal comma, add a column name as the first line.");
   if (skipped.length) messages.push(`Skipped ${skipped.length === 1 ? "text column" : "text columns"}: ${skipped.slice(0, 4).join(", ")}${skipped.length > 4 ? "…" : ""}.`);
   if (kept.length > MAX_IMPORT_COLUMNS) {
     messages.push(`Kept the first ${MAX_IMPORT_COLUMNS} of ${kept.length} columns.`);

@@ -97,6 +97,9 @@ export function lzw(indices: Uint8Array, minBits: number): Uint8Array {
   return out.slice(0, n);
 }
 
+/** The fastest a GIF plays: browsers show delays under 2 centiseconds as 10. */
+export const MAX_GIF_FPS = 50;
+
 export class GifEncoder {
   private bytes = 0;
   private parts: Uint8Array[] = [];

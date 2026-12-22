@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useGraph } from "../state/store";
 import { exportBlob, exportPNG, exportSVG } from "../graph/exporter";
 import { toDesmos } from "../io/todesmos";
-import { GRAPH_FILE_EXTENSION, openGraphFile, saveGraphFile } from "../io/files";
+import { GRAPH_FILE_EXTENSION, OLD_GRAPH_FILE_EXTENSION, openGraphFile, saveGraphFile } from "../io/files";
 import { Icon, IconButton, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Segmented, Tip } from "./ui";
 import { GUIDE } from "../lib/guide";
 import { copyLatex as writeLatexToClipboard } from "../io/clipboard";
@@ -56,10 +56,10 @@ export function Toolbar() {
     const result = await (format === "png" ? exportPNG(scale ? { scale } : {}) : exportSVG());
     flash(result);
   };
-  const exportDesmos = () => {
+  const exportDesmos = async () => {
     const { rows, settings, view, mode, camera } = useGraph.getState();
     const { state, dropped } = toDesmos({ rows, settings, view, mode, camera });
-    exportBlob(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }), "desmos.json");
+    if (!await exportBlob(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }), "desmos.json")) return;
     flash(dropped.length ? `Desmos JSON saved. Left out: ${dropped.join(", ")}.` : "Desmos JSON saved.", 8000);
   };
   const notify = (message: string) => flash(message);
@@ -116,14 +116,14 @@ export function Toolbar() {
           <MenuItem onSelect={() => { void exportImage("png", 4); }}>Export 4x image</MenuItem>
           <MenuItem onSelect={() => setAnimating(true)}>Export animation…</MenuItem>
           <MenuItem onSelect={() => { void exportImage("svg"); }} disabled={mode === "3d"} className="data-[disabled]:opacity-40">Export SVG</MenuItem>
-          <MenuItem onSelect={exportDesmos}>Export Desmos JSON</MenuItem>
+          <MenuItem onSelect={() => { void exportDesmos(); }}>Export Desmos JSON</MenuItem>
           <MenuItem onSelect={() => { void share(); }}>Copy share link</MenuItem>
           <MenuItem onSelect={() => setEmbedding(true)}>Embed on a website…</MenuItem>
           <MenuItem onSelect={copyLatex}>Copy LaTeX</MenuItem>
         </MenuContent>
       </Menu>
       {!mobile && <Tip label="Help"><IconButton label="Help" onClick={() => { void openGuideWindow(); }} aria-keyshortcuts={ariaKeys("guide")}><Icon name="help" /></IconButton></Tip>}
-      <input ref={fileInput} type="file" accept={`${GRAPH_FILE_EXTENSION},application/json`} className="hidden" aria-label="Open graph file"
+      <input ref={fileInput} type="file" accept={`${GRAPH_FILE_EXTENSION},${OLD_GRAPH_FILE_EXTENSION},application/json`} className="hidden" aria-label="Open graph file"
         onChange={(e) => { void openFile(e.target.files?.[0]); e.target.value = ""; }} />
       <ImportDialog open={importing} onOpenChange={setImporting} />
       <ClearDialog open={clearing} onOpenChange={setClearing} />

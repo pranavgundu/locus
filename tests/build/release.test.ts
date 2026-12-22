@@ -12,11 +12,25 @@ describe("desktop release scaffolding", () => {
     const [association] = json("src-tauri/tauri.conf.json").bundle.fileAssociations;
     expect(association.ext.map((e: string) => `.${e}`)).toContain(GRAPH_FILE_EXTENSION);
   });
+  test("graph files have a one-part extension, which Windows needs, and older ones stay associated", () => {
+    const conf = json("src-tauri/tauri.conf.json");
+    expect(GRAPH_FILE_EXTENSION.lastIndexOf(".")).toBe(0);
+    expect(conf.bundle.fileAssociations[0].ext).toContain("locus.json");
+    // Without this Tauri takes file drops itself, and dropping a CSV on the list does nothing.
+    expect(conf.app.windows[0].dragDropEnabled).toBe(false);
+  });
   test("the host command the page invokes exists and is registered", () => {
     const host = text("src-tauri/src/lib.rs");
     expect(text("src/io/opened.ts")).toContain('"take_opened_graphs"');
     expect(host).toMatch(/fn take_opened_graphs/);
     expect(host).toMatch(/generate_handler!\[[^\]]*take_opened_graphs/);
+  });
+  test("saving and closing go through registered host commands", () => {
+    const registered = text("src-tauri/src/lib.rs").match(/generate_handler!\[[^\]]*/)![0];
+    for (const [file, command] of [["src/io/save.ts", "save_file"], ["src/io/versions.ts", "finish_close"]]) {
+      expect(text(file)).toContain(`"${command}"`);
+      expect(registered).toContain(`::${command}`);
+    }
   });
   test("the updater scaffold is opt-in and still has its placeholder key", () => {
     expect(json("src-tauri/tauri.conf.json").plugins).toBeUndefined();

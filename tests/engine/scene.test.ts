@@ -9,8 +9,9 @@ const requests: { request: any; signal?: AbortSignal; resolve: (value: any) => v
 const stub = spyOn(backend, "engine").mockImplementation((request, signal) =>
   new Promise(resolve => requests.push({ request, signal, resolve })));
 afterAll(() => stub.mockRestore());
-const { startSceneSync, sceneTiming, useScene, refineKeyPoints, sampleKeyPointGeometry } = await import("../../src/engine/scene");
+const { startSceneSync, stopScene, sceneTiming, useScene, refineKeyPoints, sampleKeyPointGeometry } = await import("../../src/engine/scene");
 const { useGraph } = await import("../../src/state/store");
+const { expression } = await import("../../src/state/model");
 
 test("a pan during sampling queues geometry for the latest viewport", async () => {
   const original = useGraph.getState(), originalRAF = globalThis.requestAnimationFrame;
@@ -250,4 +251,32 @@ test("cached document key points rebuild an evicted preparation instead of stayi
     expect(request.options.prefer_implicit_shader).toBe(false);
     requests[base + 2].resolve({ rows: [] }); expect(await sampling).toEqual([]);
   } finally { useScene.setState(original); }
+});
+
+test("Stop is not undone by a change that arrived while the sample was running", async () => {
+  const original = useGraph.getState(), originalRAF = globalThis.requestAnimationFrame;
+  const frames: FrameRequestCallback[] = [];
+  globalThis.requestAnimationFrame = callback => { frames.push(callback); return frames.length; };
+  const drawFrame = () => { for (const callback of frames.splice(0)) callback(0); };
+  const tick = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+  const base = requests.length;
+  useGraph.setState({ mode: "2d", view: { xMin: -10, xMax: 10, yMin: -10, yMax: 10 }, rows: [expression("a=1", "ink")] });
+  useScene.setState({ result: null, busy: false, failure: null, stopped: false });
+  const stop = startSceneSync();
+  try {
+    drawFrame();
+    const rows = useGraph.getState().rows;
+    useGraph.setState({ rows: rows.map(r => ({ ...r, latex: "a=2" })) });
+    stopScene();
+    requests[base].resolve({ rows: [] }); await tick(); drawFrame(); await tick();
+    expect(requests).toHaveLength(base + 1);
+    expect(useScene.getState()).toMatchObject({ busy: false, stopped: true });
+    // A later change draws again.
+    useGraph.setState({ rows: rows.map(r => ({ ...r, latex: "a=3" })) });
+    drawFrame(); await tick();
+    expect(requests).toHaveLength(base + 2);
+    requests[base + 1].resolve({ rows: [] }); await tick();
+  } finally {
+    stop(); useGraph.setState(original); globalThis.requestAnimationFrame = originalRAF;
+  }
 });

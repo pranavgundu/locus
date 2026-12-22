@@ -41,7 +41,7 @@ function enqueue(action: () => Promise<void>) {
 async function executeAction(source: string, undoable: boolean, current: () => boolean) {
   if (!current()) return;
   const { rows, settings, mode, graphSize } = useGraph.getState();
-  const doc = buildDocument(rows);
+  const doc = buildDocument(rows, { decimalComma: settings.decimalComma });
   const definitions: Record<string, { parameters: string[]; body: string }> = Object.create(null);
   const targets = new Map<string, { row: ExpressionRow; latex: string }>();
   const names = await Promise.all(rows.map(async row => {

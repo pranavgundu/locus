@@ -57,3 +57,23 @@ describe("tables from engine values", () => {
     expect(tableFromValue({ type: "list", value: [{ type: "point", value: [1, 2] }, num(3)] }, [])).toBeNull();
   });
 });
+
+describe("sampling reads rows as the graph does", () => {
+  test("a decimal comma", () => {
+    const rows = [expression("a=0,5", "ink"), expression("f(x)=a\\cdot x", "ink")];
+    const head = functionHead("f(x)=a\\cdot x")!;
+    const request = sampleRequest(rows, { ...DEFAULT_SETTINGS, decimalComma: true }, head, [0, 2]);
+    expect(sampledValues(call(request).rows as SceneRow[], 2)).toEqual([0, 1]);
+  });
+  test("the graph paper's size", () => {
+    const latex = "f(x)=x\\cdot \\operatorname{width}", rows = [expression(latex, "ink")];
+    const request = sampleRequest(rows, DEFAULT_SETTINGS, functionHead(latex)!, [2], { width: 300, height: 200 });
+    expect(sampledValues(call(request).rows as SceneRow[], 1)).toEqual([600]);
+  });
+  test("a regression's log mode", () => {
+    const data = [expression("x_{1}=\\left[1,2,3,4\\right]", "ink"), expression("y_{1}=\\left[2,9,20,200\\right]", "ink")];
+    const fit = expression("y_{1}\\sim a\\cdot b^{x_{1}}", "ink");
+    const rows = [...data, { ...fit, regression: { logMode: true } } as Row, expression("f(x)=a\\cdot b^{x}", "ink")];
+    expect(sample(rows, "f(x)=a\\cdot b^{x}", [1])[0]).toBeCloseTo(1.8294266541, 6);
+  });
+});

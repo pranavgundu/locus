@@ -85,3 +85,8 @@ test("clipped tiles compose into one continuous stroke", () => {
   expect(xs[0]).toBeCloseTo(0); expect(xs.at(-1)).toBeCloseTo(2);
   expect(new Set(xs).size).toBe(xs.length);
 });
+
+test("a composed shader row does not keep one tile's scissor rectangles", () => {
+  const row = { id: "s", error: null, value: null, missing: [], graph: { implicit_shader: {}, shader_tiles: [[0, 1, 0, 1]] } } as unknown as SceneRow;
+  expect(composeRows([[row], [row]], 1e-6).get("s")!.graph!.shader_tiles).toBeUndefined();
+});

@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { serializeGraph } from "../io/files";
+import { graphFileName, serializeGraph } from "../io/files";
+import { saveFile } from "../io/save";
 import { useGraph } from "../state/store";
 
 type Props = {
@@ -33,13 +34,7 @@ export class Boundary extends Component<Props, { error: Error | null }> {
 /** Download the graph as it is in memory, bypassing the components that failed. */
 function downloadGraph() {
   const file = new Blob([serializeGraph()], { type: "application/json" });
-  const url = URL.createObjectURL(file);
-  const title = useGraph.getState().title.trim().replace(/[\\/:*?"<>|\x00-\x1f]+/g, "-").slice(0, 80) || "graph";
-  const link = Object.assign(document.createElement("a"), { href: url, download: `${title}.locus.json` });
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  void saveFile(file, graphFileName(useGraph.getState().title));
 }
 
 /** The whole page failed: say so plainly, and keep the user's work reachable. */

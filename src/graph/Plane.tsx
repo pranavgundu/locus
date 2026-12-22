@@ -23,7 +23,7 @@ import { imagePlacements } from "./images";
 import { GridTracker, nearRoundingTie, textWidth } from "./grid";
 import { useShallow } from "zustand/react/shallow";
 import { registerCommand } from "../lib/shortcuts";
-import { fitAspect } from "./aspect";
+import { fitAspect, zoomBlocked } from "./aspect";
 import { drawPolarGrid } from "./polar";
 import { ZoomControls } from "./Zoom";
 import { type Label, Overlay } from "./Overlay";
@@ -367,7 +367,7 @@ export function Plot2D() {
     setTrace(previous => previous?.feature ? previous : null);
     const r = useScene.getState().result;
     if (!r || r.mode !== "2d" || !renderer.current) return;
-    const b = build2D(r, useGraph.getState().rows, useGraph.getState().settings.projector ? PROJECTOR_SCALE : 1);
+    const b = build2D(r, useGraph.getState().rows, useGraph.getState().settings.projector ? PROJECTOR_SCALE : 1, logAxes(useGraph.getState().settings));
     built.current = b;
     curveIndex.current = new CurveIndex(b.pick.curves, r.bounds);
     revision.current++;
@@ -554,7 +554,8 @@ export function Plot2D() {
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0) return;
+    // A third touch (a resting palm) must not take over a two-finger gesture.
+    if (e.button !== 0 || pointers.current.size >= 2) return;
     traceRequest.current?.abort(); clickRequest.current?.abort();
     host.current!.setPointerCapture(e.pointerId);
     const p = local(e);
@@ -710,7 +711,7 @@ export function Plot2D() {
     const t = transform(from);
     const w = toWorld(at.x, at.y, t);
     const nw = (from.xMax - from.xMin) * factor, nh = (from.yMax - from.yMin) * factor;
-    if (nw < 1e-9 || nw > 1e9) return;
+    if (zoomBlocked(nw, factor)) return;
     const fx = to.x / t.width, fy = to.y / t.height;
     useGraph.getState().setView({ xMin: w.x - nw * fx, xMax: w.x + nw * (1 - fx), yMin: w.y - nh * (1 - fy), yMax: w.y + nh * fy });
   };
